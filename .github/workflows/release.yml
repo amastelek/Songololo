@@ -66,5 +66,10 @@ jobs:
             echo
             echo "Install or update: unzip songololo.zip, then \`cd songololo && sudo sh install-hub.sh\`. See INSTALL.md."
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" songololo.zip songololo.zip.sha256 \
-            --title "Songololo $ver" --notes-file notes.md
+          # a release made on github.com creates the tag too: then just add the files
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" songololo.zip songololo.zip.sha256 --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" songololo.zip songololo.zip.sha256 \
+              --title "Songololo $ver" --notes-file notes.md
+          fi
