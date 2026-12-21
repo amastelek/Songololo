@@ -9,6 +9,7 @@ import {
 	FingerprintIcon,
 	HeartPulseIcon,
 	KeyRoundIcon,
+	RadarIcon,
 	SettingsIcon,
 } from "lucide-react"
 import { lazy, useEffect } from "react"
@@ -28,10 +29,12 @@ const fingerprintsSettingsImport = () => import("./tokens-fingerprints.tsx")
 const alertsHistoryDataTableSettingsImport = () => import("./alerts-history-data-table.tsx")
 const heartbeatSettingsImport = () => import("./heartbeat.tsx")
 const apiKeysSettingsImport = () => import("./api-keys.tsx")
+const nodeScanSettingsImport = () => import("./node-scans.tsx")
 
 const GeneralSettings = lazy(generalSettingsImport)
 const NotificationsSettings = lazy(notificationsSettingsImport)
 const ConfigYamlSettings = lazy(configYamlSettingsImport)
+const NodeScanSettings = lazy(nodeScanSettingsImport)
 const FingerprintsSettings = lazy(fingerprintsSettingsImport)
 const AlertsHistoryDataTableSettings = lazy(alertsHistoryDataTableSettingsImport)
 const HeartbeatSettings = lazy(heartbeatSettingsImport)
@@ -89,6 +92,12 @@ export default function SettingsLayout() {
 			preload: alertsHistoryDataTableSettingsImport,
 		},
 		{
+			title: t`Node scans`,
+			href: getPagePath($router, "settings", { name: "node-scans" }),
+			icon: RadarIcon,
+			preload: nodeScanSettingsImport,
+		},
+		{
 			title: t`Heartbeat`,
 			href: getPagePath($router, "settings", { name: "heartbeat" }),
 			icon: HeartPulseIcon,
@@ -108,7 +117,7 @@ export default function SettingsLayout() {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: no dependencies
 	useEffect(() => {
-		document.title = `${t`Settings`} / Beszel`
+		document.title = `${t`Settings`} / Songololo`
 		// @ts-expect-error redirect to account page if no page is specified
 		if (!page?.params?.name) {
 			redirectPage($router, "settings", { name: "general" })
@@ -159,5 +168,7 @@ function SettingsContent({ name }: { name: string }) {
 			return <HeartbeatSettings />
 		case "api-keys":
 			return <ApiKeysSettings />
+		case "node-scans":
+			return <NodeScanSettings />
 	}
 }

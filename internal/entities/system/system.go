@@ -9,6 +9,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/container"
 	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/proxmox"
+	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/entities/systemd"
 )
 
@@ -233,6 +234,12 @@ type Info struct {
 	LastSeen int64 `json:"ls,omitzero" cbor:"-"`
 
 	InodesPct float64 `json:"ip,omitzero" cbor:"31,keyasint,omitzero"` // root filesystem inode used percent
+
+	// SNMP poller (fork addition, keys kept far from upstream's range).
+	// SnmpCapable tells the hub the agent can poll SNMP targets, so targets are only synced to fork agents.
+	SnmpCapable bool `json:"snc,omitzero" cbor:"100,keyasint,omitempty"`
+	// Snmp is [totalNodes, downNodes], set whenever the agent has SNMP targets (including [0, 0]).
+	Snmp []uint16 `json:"snmp,omitempty" cbor:"101,keyasint,omitempty"`
 }
 
 // Data that does not change during process lifetime and is not needed in All Systems table
@@ -265,4 +272,8 @@ type CombinedData struct {
 	Monitors               map[string]monitor.Result `cbor:"6,keyasint"`
 	// Proxmox holds Proxmox VE guests on the agent's node. Only meaningful when Info.Proxmox is set.
 	Proxmox []*proxmox.Guest `json:"-" cbor:"7,keyasint,omitempty"`
+	// Snmp holds the latest result of each SNMP target polled by the agent. Only meaningful when Info.Snmp is set.
+	Snmp []*snmp.Node `json:"-" cbor:"100,keyasint,omitempty"`
+	// SnmpUpdated is set when Snmp holds a fresh snapshot (possibly empty). Realtime requests leave it out.
+	SnmpUpdated bool `json:"-" cbor:"101,keyasint,omitempty"`
 }

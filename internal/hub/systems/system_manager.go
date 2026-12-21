@@ -365,6 +365,7 @@ func (sm *SystemManager) AddWebSocketSystem(systemId string, agentVersion semver
 	system.WsConn = wsConn
 	system.setAgentVersion(agentVersion)
 	system.monitorsNeedSync.Store(true)
+	system.snmpNeedSync.Store(true)
 
 	if err := sm.AddRecord(systemRecord, system); err != nil {
 		return err

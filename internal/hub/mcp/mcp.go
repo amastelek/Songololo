@@ -93,7 +93,7 @@ func newServer(app core.App) *mcpsdk.Server {
 		Name:    "beszel",
 		Version: beszel.Version,
 	}, &mcpsdk.ServerOptions{
-		Instructions: "Beszel is a lightweight server monitoring hub. " +
+		Instructions: "Songololo (a Beszel fork with SNMP polling) is a lightweight server and network monitoring hub. " +
 			"Use list_systems to see monitored systems and their current usage (including battery and Wi-Fi signal), " +
 			"get_system for hardware details and current sensors, get_system_stats " +
 			"for historical metrics, get_container_stats for historical container usage " +

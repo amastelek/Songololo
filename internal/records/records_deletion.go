@@ -25,6 +25,10 @@ func (rm *RecordManager) DeleteOldRecords() {
 		if err != nil {
 			slog.Error("Error deleting old proxmox guest records", "err", err)
 		}
+		err = deleteOldSnmpNodeRecords(txApp)
+		if err != nil {
+			slog.Error("Error deleting old SNMP node records", "err", err)
+		}
 		err = deleteOldSystemdServiceRecords(txApp)
 		if err != nil {
 			slog.Error("Error deleting old systemd service records", "err", err)
@@ -63,7 +67,7 @@ func deleteOldAlertsHistory(app core.App, countToKeep, countBeforeDeletion int) 
 // Deletes system_stats records older than what is displayed in the UI
 func deleteOldSystemStats(app core.App) error {
 	// Collections to process
-	collections := [4]string{"system_stats", "container_stats", "network_monitor_stats", "pve_stats"}
+	collections := [5]string{"system_stats", "container_stats", "network_monitor_stats", "pve_stats", "snmp_stats"}
 
 	// Record types and their retention periods
 	type RecordDeletionData struct {
@@ -142,5 +146,17 @@ func deleteOldQuietHours(app core.App) error {
 		return err
 	}
 
+	return nil
+}
+
+// Deletes snmp_nodes records that haven't been updated in the last 10 minutes,
+// which covers agents that stopped reporting SNMP data (fork addition).
+// snmp_energy is kept: it is the monthly kWh history.
+func deleteOldSnmpNodeRecords(app core.App) error {
+	tenMinutesAgo := time.Now().UTC().Add(-10 * time.Minute)
+	_, err := app.DB().NewQuery("DELETE FROM snmp_nodes WHERE updated < {:updated}").Bind(dbx.Params{"updated": tenMinutesAgo.UnixMilli()}).Execute()
+	if err != nil {
+		return fmt.Errorf("failed to delete old snmp_nodes records: %v", err)
+	}
 	return nil
 }

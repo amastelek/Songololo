@@ -26,6 +26,17 @@ export function LazyProxmoxTable({ systemId }: { systemId: string }) {
 	)
 }
 
+export const SnmpTable = lazy(() => import("../../snmp-table/snmp-table"))
+
+export function LazySnmpTable({ systemId }: { systemId: string }) {
+	const { isIntersecting, ref } = useIntersectionObserver({ rootMargin: "90px" })
+	return (
+		<div ref={ref} className={cn(isIntersecting && "contents")}>
+			{isIntersecting && <SnmpTable key={systemId} systemId={systemId} />}
+		</div>
+	)
+}
+
 const SmartTable = lazy(() => import("./smart-table"))
 
 export function LazySmartTable({ systemId }: { systemId: string }) {

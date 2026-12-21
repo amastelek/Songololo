@@ -29,7 +29,10 @@ import type { BeszelInfo, UpdateInfo } from "./types"
 const LoginPage = lazy(() => import("@/components/login/login.tsx"))
 const Home = lazy(() => import("@/components/routes/home.tsx"))
 const Containers = lazy(() => import("@/components/routes/containers.tsx"))
+const Nodes = lazy(() => import("@/components/routes/nodes.tsx"))
 const Proxmox = lazy(() => import("@/components/routes/proxmox.tsx"))
+const Snmp = lazy(() => import("@/components/routes/snmp.tsx"))
+const Energy = lazy(() => import("@/components/routes/energy.tsx"))
 const Smart = lazy(() => import("@/components/routes/smart.tsx"))
 const Monitors = lazy(() => import("@/components/routes/monitors.tsx"))
 const SystemDetail = lazy(() => import("@/components/routes/system.tsx"))
@@ -80,8 +83,14 @@ const App = memo(() => {
 		return <SystemDetail id={page.params.id} />
 	} else if (page.route === "containers") {
 		return <Containers />
+	} else if (page.route === "nodes") {
+		return <Nodes />
 	} else if (page.route === "proxmox") {
 		return <Proxmox />
+	} else if (page.route === "snmp") {
+		return <Snmp />
+	} else if (page.route === "energy") {
+		return <Energy />
 	} else if (page.route === "smart") {
 		return <Smart />
 	} else if (page.route === "monitors") {

@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
-import { ChevronDownIcon, ExternalLinkIcon } from "lucide-react"
+import { ChevronDownIcon } from "lucide-react"
 import { memo, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,24 +14,22 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { isReadOnlyUser, pb } from "@/lib/api"
 import { SystemStatus } from "@/lib/enums"
 import { $publicKey } from "@/lib/stores"
 import { $tags, addTags } from "@/lib/tags"
-import { cn, generateToken, tokenMap, useBrowserStorage } from "@/lib/utils"
+import { cn, generateToken, tokenMap } from "@/lib/utils"
 import type { SystemRecord } from "@/types"
 import {
-	copyDockerCompose,
-	copyDockerRun,
+	copyAgentEnv,
 	copyLinuxCommand,
-	copyWindowsCommand,
+	copyLinuxReplaceCommand,
 	type DropdownItem,
 	InstallDropdown,
 } from "./install-dropdowns"
 import { $router, basePath, Link, navigate } from "./router"
 import { DropdownMenu, DropdownMenuTrigger } from "./ui/dropdown-menu"
-import { AppleIcon, DockerIcon, FreeBsdIcon, TuxIcon, WindowsIcon } from "./ui/icons"
+import { TuxIcon } from "./ui/icons"
 import { InputCopy } from "./ui/input-copy"
 import { TagInput } from "./tags/tag-input"
 
@@ -65,13 +63,30 @@ let nextSystemToken: string | null = null
  * @param {function} props.setOpen - Function to set the open state of the dialog.
  * @param {SystemRecord} [props.system] - Optional system record for editing an existing system.
  */
+interface AgentPlatforms {
+	platforms: string[]
+	dirs: string[]
+	installDir: string
+}
+
+/** Which agent binaries the hub can serve (Songololo) */
+function useAgentPlatforms() {
+	const [data, setData] = useState<AgentPlatforms | null>(null)
+	useEffect(() => {
+		pb.send<AgentPlatforms>("/api/beszel/agent/platforms", { requestKey: null })
+			.then(setData)
+			.catch(() => {})
+	}, [])
+	return data
+}
+
 export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => void; system?: SystemRecord }) => {
 	const { t } = useLingui()
 	const publicKey = useStore($publicKey)
 	const port = useRef<HTMLInputElement>(null)
 	const [hostValue, setHostValue] = useState(system?.host ?? "")
 	const isUnixSocket = hostValue.startsWith("/")
-	const [tab, setTab] = useBrowserStorage("as-tab", "docker")
+	const agentPlatforms = useAgentPlatforms()
 	const [token, setToken] = useState(system?.token ?? "")
 	const [tags, setTags] = useState<string[]>(system?.tags ?? [])
 
@@ -141,65 +156,38 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 				setHostValue(system?.host ?? "")
 			}}
 		>
-			<Tabs value={tab} onValueChange={setTab}>
+			<div>
 				<DialogHeader>
 					<DialogTitle className="mb-1 pb-1 max-w-100 truncate pr-8">
 						{system ? <Trans>Edit System</Trans> : <Trans>Add System</Trans>}
 					</DialogTitle>
-					<TabsList className="grid w-full grid-cols-2">
-						<TabsTrigger value="docker">Docker</TabsTrigger>
-						<TabsTrigger value="binary">
-							<Trans>Binary</Trans>
-						</TabsTrigger>
-					</TabsList>
 				</DialogHeader>
-				{/* Keep both translations in the same grid cell so tab changes do not resize the dialog. */}
 				<DialogDescription asChild className="mb-3 leading-relaxed">
-					<div className="grid">
-						{/* Docker (set tab index to prevent auto focusing content in edit system dialog) */}
-						<TabsContent
-							value="docker"
-							forceMount
-							tabIndex={-1}
-							className="col-start-1 row-start-1 data-[state=inactive]:invisible"
-						>
-							<p className="w-0 min-w-full">
+					<div>
+						<p className="w-0 min-w-full">
+							<Trans>
+								Add the system, then run the install command on it as root. It downloads the Songololo agent from
+								this hub, so the machine only needs to reach the hub. Or register agents automatically with a{" "}
+								<Link
+									onClick={() => setOpen(false)}
+									href={getPagePath($router, "settings", { name: "tokens" })}
+									className="link"
+								>
+									universal token
+								</Link>
+								.
+							</Trans>
+						</p>
+						{agentPlatforms && agentPlatforms.platforms.length === 0 && (
+							<p className="w-0 min-w-full mt-2 text-destructive">
 								<Trans>
-									Copy the
-									<code className="bg-muted px-1 rounded-sm leading-3">docker-compose.yml</code> content for the agent
-									below, or register agents automatically with a{" "}
-									<Link
-										onClick={() => setOpen(false)}
-										href={getPagePath($router, "settings", { name: "tokens" })}
-										className="link"
-									>
-										universal token
-									</Link>
-									.
+									This hub has no agent binaries to serve yet. On the hub, run{" "}
+									<code className="bg-muted px-1 rounded-sm">sh install-hub.sh</code> from the release folder, or copy
+									its <code className="bg-muted px-1 rounded-sm">bin/linux-*</code> folders to{" "}
+									<code className="bg-muted px-1 rounded-sm">{agentPlatforms.installDir}</code>.
 								</Trans>
 							</p>
-						</TabsContent>
-						{/* Binary */}
-						<TabsContent
-							value="binary"
-							forceMount
-							tabIndex={-1}
-							className="col-start-1 row-start-1 data-[state=inactive]:invisible"
-						>
-							<p className="w-0 min-w-full">
-								<Trans>
-									Copy the installation command for the agent below, or register agents automatically with a{" "}
-									<Link
-										onClick={() => setOpen(false)}
-										href={getPagePath($router, "settings", { name: "tokens" })}
-										className="link"
-									>
-										universal token
-									</Link>
-									.
-								</Trans>
-							</p>
-						</TabsContent>
+						)}
 					</div>
 				</DialogDescription>
 				<form onSubmit={handleSubmit as any}>
@@ -245,66 +233,29 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 						<TagInput id="tags" name="newTag" value={tags} onChange={setTags} />
 					</div>
 					<DialogFooter className="flex justify-end gap-x-2 gap-y-3 flex-col mt-5">
-						<div className="grid">
-							{/* Docker */}
-							<div className={cn("col-start-1 row-start-1", tab !== "docker" && "invisible")}>
-								<CopyButton
-									text={t({ message: "Copy docker compose", context: "Button to copy docker compose file content" })}
-									onClick={async () =>
-										copyDockerCompose(isUnixSocket ? hostValue : port.current?.value, publicKey, token)
-									}
-									icon={<DockerIcon className="size-4 -me-0.5" />}
-									dropdownItems={[
-										{
-											text: t({ message: "Copy docker run", context: "Button to copy docker run command" }),
-											onClick: async () =>
-												copyDockerRun(isUnixSocket ? hostValue : port.current?.value, publicKey, token),
-											icons: [DockerIcon],
-										},
-									]}
-								/>
-							</div>
-							{/* Binary */}
-							<div className={cn("col-start-1 row-start-1", tab !== "binary" && "invisible")}>
-								<CopyButton
-									text={t`Copy Linux command`}
-									icon={<TuxIcon className="size-4" />}
-									onClick={async () =>
-										copyLinuxCommand(isUnixSocket ? hostValue : port.current?.value, publicKey, token)
-									}
-									dropdownItems={[
-										{
-											text: t({ message: "Homebrew command", context: "Button to copy install command" }),
-											onClick: async () =>
-												copyLinuxCommand(isUnixSocket ? hostValue : port.current?.value, publicKey, token, true),
-											icons: [AppleIcon, TuxIcon],
-										},
-										{
-											text: t({ message: "Windows command", context: "Button to copy install command" }),
-											onClick: async () =>
-												copyWindowsCommand(isUnixSocket ? hostValue : port.current?.value, publicKey, token),
-											icons: [WindowsIcon],
-										},
-										{
-											text: t({ message: "FreeBSD command", context: "Button to copy install command" }),
-											onClick: async () =>
-												copyLinuxCommand(isUnixSocket ? hostValue : port.current?.value, publicKey, token),
-											icons: [FreeBsdIcon],
-										},
-										{
-											text: t`Manual setup instructions`,
-											url: "https://beszel.dev/guide/agent-installation#binary",
-											icons: [ExternalLinkIcon],
-										},
-									]}
-								/>
-							</div>
-						</div>
+						<CopyButton
+							text={t`Copy Linux command`}
+							icon={<TuxIcon className="size-4" />}
+							onClick={async () => copyLinuxCommand(isUnixSocket ? hostValue : port.current?.value, publicKey, token)}
+							dropdownItems={[
+								{
+									text: t`Command that replaces beszel-agent`,
+									onClick: async () =>
+										copyLinuxReplaceCommand(isUnixSocket ? hostValue : port.current?.value, publicKey, token),
+									icons: [TuxIcon],
+								},
+								{
+									text: t`Copy agent settings (env file)`,
+									onClick: async () => copyAgentEnv(isUnixSocket ? hostValue : port.current?.value, publicKey, token),
+									icons: [TuxIcon],
+								},
+							]}
+						/>
 						{/* Save */}
 						<Button>{system ? <Trans>Save System</Trans> : <Trans>Add System</Trans>}</Button>
 					</DialogFooter>
 				</form>
-			</Tabs>
+			</div>
 		</DialogContent>
 	)
 }

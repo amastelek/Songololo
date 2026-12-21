@@ -4,15 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
 
 	"github.com/fxamacker/cbor/v2"
+	"github.com/henrygd/beszel/agent/netifs"
 	"github.com/henrygd/beszel/internal/common"
+	"github.com/henrygd/beszel/internal/entities/hostif"
 	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/smart"
+	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/lxzan/gws"
 
 	"log/slog"
+	"time"
 )
 
 // HandlerContext provides context for request handlers
@@ -61,6 +66,12 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.GetZfsData, &GetZfsDataHandler{})
 	registry.Register(common.GetPackageUpdates, &GetPackageUpdatesHandler{})
 	registry.Register(common.GetProxmoxGuestDetails, &GetProxmoxGuestDetailsHandler{})
+	// SNMP poller (fork addition)
+	registry.Register(common.SyncSnmpTargets, &SyncSnmpTargetsHandler{})
+	registry.Register(common.TestSnmpTarget, &TestSnmpTargetHandler{})
+	registry.Register(common.SnmpDiscovery, &SnmpDiscoveryHandler{})
+	registry.Register(common.HostInterfaces, &HostInterfacesHandler{})
+	registry.Register(common.NodeScan, &NodeScanHandler{})
 
 	return registry
 }
@@ -321,4 +332,91 @@ func (h *GetProxmoxGuestDetailsHandler) Handle(hctx *HandlerContext) error {
 		return proxmoxUserError(err)
 	}
 	return hctx.SendResponse(details, hctx.RequestID)
+}
+
+////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////
+
+// SyncSnmpTargetsHandler replaces the SNMP targets the agent polls (fork addition).
+type SyncSnmpTargetsHandler struct{}
+
+func (h *SyncSnmpTargetsHandler) Handle(hctx *HandlerContext) error {
+	if hctx.Agent.snmpManager == nil {
+		return errors.New("SNMP poller is not available")
+	}
+	var req snmp.SyncRequest
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	return hctx.SendResponse(hctx.Agent.snmpManager.HandleSync(req), hctx.RequestID)
+}
+
+// TestSnmpTargetHandler polls one SNMP target immediately (fork addition).
+type TestSnmpTargetHandler struct{}
+
+func (h *TestSnmpTargetHandler) Handle(hctx *HandlerContext) error {
+	if hctx.Agent.snmpManager == nil {
+		return errors.New("SNMP poller is not available")
+	}
+	var req snmp.TestRequest
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	if req.Target.Host == "" {
+		return errors.New("host is required")
+	}
+	return hctx.SendResponse(hctx.Agent.snmpManager.Test(req.Target), hctx.RequestID)
+}
+
+// HostInterfacesHandler reads the host's network interfaces (fork addition).
+type HostInterfacesHandler struct{}
+
+func (h *HostInterfacesHandler) Handle(hctx *HandlerContext) error {
+	var req hostif.Request
+	if len(hctx.Request.Data) > 0 {
+		if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+			return err
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	return hctx.SendResponse(netifs.Collect(ctx, req), hctx.RequestID)
+}
+
+// SnmpDiscoveryHandler starts, reads or cancels an SNMP discovery job (fork addition).
+// The scan runs in the background, so this returns right away.
+type SnmpDiscoveryHandler struct{}
+
+func (h *SnmpDiscoveryHandler) Handle(hctx *HandlerContext) error {
+	if hctx.Agent.snmpManager == nil {
+		return errors.New("SNMP poller is not available")
+	}
+	var req snmp.DiscoveryRequest
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	state, err := hctx.Agent.snmpManager.discovery.Handle(req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(state, hctx.RequestID)
+}
+
+// NodeScanHandler starts or reads a Nodes-app scan of one address (fork addition).
+// The scan runs in the background, so this returns right away.
+type NodeScanHandler struct{}
+
+func (h *NodeScanHandler) Handle(hctx *HandlerContext) error {
+	if hctx.Agent.nodeScans == nil {
+		return errors.New("node scans are not available on this agent")
+	}
+	var req nodescanent.Request
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	state, err := hctx.Agent.nodeScans.Handle(req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(state, hctx.RequestID)
 }

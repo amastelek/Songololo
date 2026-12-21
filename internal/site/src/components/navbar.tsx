@@ -2,13 +2,16 @@ import { Trans } from "@lingui/react/macro"
 import { getPagePath } from "@nanostores/router"
 import {
 	ContainerIcon,
+	EthernetPortIcon,
 	DatabaseBackupIcon,
 	HardDriveIcon,
 	LogOutIcon,
 	LogsIcon,
 	MenuIcon,
 	NetworkIcon,
+	PlugZapIcon,
 	PlusIcon,
+	RouterIcon,
 	SearchIcon,
 	ServerIcon,
 	SettingsIcon,
@@ -61,10 +64,16 @@ export default function Navbar() {
 			<Link
 				href={basePath}
 				aria-label="Home"
-				className="p-2 ps-0 me-3 group"
+				className="p-2 ps-0 me-3 group flex items-center gap-1.5"
 				onMouseEnter={runOnce(() => import("@/components/routes/home"))}
 			>
+				<span aria-hidden="true" className="text-lg md:text-xl leading-none">
+					🐛
+				</span>
 				<Logo className="h-[1.2rem] md:h-5 fill-foreground" />
+				<span className="self-end text-[0.7rem] font-medium text-muted-foreground tabular-nums leading-none mb-px">
+					v{globalThis.BESZEL.HUB_VERSION}
+				</span>
 			</Link>
 			<Button
 				variant="outline"
@@ -105,6 +114,18 @@ export default function Navbar() {
 							>
 								<ContainerIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
 								<Trans>All Containers</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "nodes"))} className="flex items-center">
+								<EthernetPortIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>Nodes</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "snmp"))} className="flex items-center">
+								<RouterIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>SNMP Nodes</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "energy"))} className="flex items-center">
+								<PlugZapIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>Energy</Trans>
 							</DropdownMenuItem>
 							{hasProxmox && (
 								<DropdownMenuItem
@@ -183,6 +204,48 @@ export default function Navbar() {
 					</TooltipTrigger>
 					<TooltipContent>
 						<Trans>All Containers</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "nodes")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="Nodes"
+						>
+							<EthernetPortIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>Nodes</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "snmp")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="SNMP"
+						>
+							<RouterIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>SNMP Nodes</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "energy")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="Energy"
+						>
+							<PlugZapIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>Energy</Trans>
 					</TooltipContent>
 				</Tooltip>
 				{hasProxmox && (

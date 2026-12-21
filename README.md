@@ -1,0 +1,358 @@
+# Songololo
+
+**Version in this package: 0.23.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+
+Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
+web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
+**SNMP Nodes** on that agent's system page, in the same way as Docker containers and
+Proxmox guests. A separate page lists all nodes and another reports energy per month.
+
+Based on henrygd/beszel at commit `11b0824` (after 0.21.2, on the way to 0.22); this
+repository keeps Beszel's full history, with Songololo on top. Beszel's own README is in
+[README-BESZEL.md](README-BESZEL.md). The agent and hub still speak the Beszel protocol, and the
+API paths stay under `/api/beszel/`, so upstream agents keep working with the hub.
+
+Install: see [INSTALL.md](INSTALL.md), which also covers building from source.
+
+The binaries are built with `-tags no_self_update`, so `update` can't replace them with
+upstream Beszel releases.
+
+## What gets polled
+
+The agent ports the collectors from the NeDi `envi.py` module (same OIDs and scales):
+
+| Profile | Devices | Readings |
+| --- | --- | --- |
+| `apc-rpdu2` | APC/Schneider rack PDUs (AP84xx/AP86xx/AP88xx, rPDU2) | power, peak, VA, PF, kWh counter per PDU, phase current/voltage/power |
+| `apc-rpdu` | 1st generation APC rack PDUs | power, VA, bank loads (no kWh counter: integrated on the hub) |
+| `apc-isx` | APC/Schneider InfraStruXure PDR/PDU panels, PDM modules | system power and kWh, phases, subfeeds, PDM outputs, breakers |
+| `modbus` | Schneider PowerLogic meters over Modbus TCP (PM5xxx, PM8xxx, iEM) | kWh counter (register 3204 INT64 by default) |
+| `liebert` | Liebert/Vertiv CRAC/CRAH/PDX (LIEBERT-GP), older units via env tables | return/supply air, humidity, setpoints, fan, compressor, alarms |
+| `pcoweb` | Airedale (Carel pCOWeb card) | analog/integer/digital variables, named through labels |
+| `mikrotik` | MikroTik RouterOS v6/v7 | CPU, memory, temperatures, voltage, current, power, fans, PSU, wireless clients |
+| `unifi-ap` | UniFi APs (UBNT-UniFi-MIB) | radios, channels, stations per radio/VAP, CPU, memory |
+| `printer` | any printer or MFP with the Printer MIB (Canon, HP, Ricoh, Kyocera, Xerox, Konica Minolta, Brother, Lexmark, Epson...) | toner/ink/drum/waste levels per colour, paper trays, status, error flags, page count, alerts, panel text |
+| `cisco-env` | Cisco IOS, IOS-XE, NX-OS (CISCO-ENVMON, CISCO-ENTITY-SENSOR, CISCO-ENTITY-FRU-CONTROL) | temperatures with thresholds and state, fans, power supplies |
+| (any) | everything with SNMP | system group, CPU/memory (HOST-RESOURCES, UCD, Cisco), ENTITY-SENSOR temperatures, PoE budget, IF-MIB interfaces with rates and errors |
+
+Detection runs on the first poll and again every 24 hours.
+
+### Printers
+
+Every device is checked for the Printer MIB (RFC 3805) at detection, whatever its
+vendor. A printer's node sheet shows **Toner and supplies** (a level bar per toner, ink,
+drum and waste container, in its colour, red at 10 % and amber at 25 %) and **Paper
+trays**, plus status, error flags (low toner, jammed, door open...), page count, current
+alerts and the panel text. The overview lists the lowest supply. Where a printer only
+says "some left" or "unknown" the bar is hatched. Printers list their RAM with nothing
+used, so memory isn't shown for them.
+
+### Devices that report as Net-SNMP
+
+Many devices run the stock Net-SNMP agent and report its generic sysObjectID
+(`1.3.6.1.4.1.8072.3.2.10`): UniFi switches and gateways, NAS boxes, OpenWrt routers,
+appliances on embedded Linux. For these the agent works out the maker at detection time
+from, in order:
+
+1. a vendor MIB the device implements (the first enterprise subtree other than UCD and
+   Net-SNMP, e.g. 6574 Synology, 24681 QNAP),
+2. the SNMP configuration (UniFi switches and gateways use the VACM group `UBNT_public`),
+3. the enterprise number in the SNMP engine ID,
+4. the IEEE registered maker of its MAC address (bridge address, engine ID or first port).
+
+The node sheet shows how the vendor was found ("Vendor identified by") and the MAC maker.
+Makers of network chips and mainboards (Intel, Realtek, Broadcom, ASUS...) are shown as
+the MAC maker but not used as the vendor, so a Linux server stays "Net-SNMP".
+
+The MAC registry is built into the agent (`tools/gen-oui.py` regenerates it). Where the
+agent's host has a newer copy it is read too: `/usr/share/hwdata/oui.txt` (openSUSE,
+Fedora: `hwdata`), `/usr/share/ieee-data/oui.txt` (Debian, Ubuntu: `ieee-data`), or a file
+named by `SONGOLOLO_OUI_FILE`.
+
+UniFi switches don't give temperature, fan, PSU or PoE readings over SNMP; only the UniFi
+Network controller has them.
+
+Memory on Linux-based devices (HOST-RESOURCES or UCD) is counted the way `free` counts
+it: buffers and page cache are not "used".
+
+## Using it
+
+1. Install `songololo-hub` (see INSTALL.md). The hub serves the agent and an installer at
+   `/api/beszel/agent/install.sh`, so **Add System > Copy Linux command** installs the agent on
+   any Linux box (amd64/arm64) that can reach the hub. The agent needs no extra setup; it advertises the SNMP poller to the hub.
+   Upstream Beszel agents keep working but get no SNMP devices.
+2. Open **SNMP Nodes** (router icon in the top bar) or a system page, and use **Add device**
+   or **Discover**. Each device is polled by the agent you pick, from that agent's network.
+3. **Test** in the device dialog makes the agent poll the settings once and shows what it found.
+
+### Discovery
+
+**Discover** asks an agent to scan IPs, CIDRs (`10.0.0.0/24`) and ranges (`10.0.1.10-50`,
+`10.0.1.10-10.0.2.20`) with a list of v2c communities and optionally one SNMPv3 user, tried
+in order. With *Follow LLDP/CDP neighbors* on, management addresses from the LLDP-MIB and
+CISCO-CDP-MIB tables of every device found are probed too, so one seed switch can map a
+network. The scan runs in the background on the agent (64 parallel probes, up to 4096
+addresses by default, 65536 at most); the dialog shows progress and the devices found with
+their vendor, model and detected profile. Hosts already configured are marked, and the
+selected ones are added with the credential that answered.
+
+API: `POST /api/beszel/snmp/discover` with `{"system": id, "op": "start"|"status"|"cancel",
+"ranges": [...], "credentials": [{"version":"2c","community":"public"}, ...], "neighbors": true,
+"maxHosts": 4096, "port": 161, "timeout": 1}`.
+
+### Energy
+
+The hub keeps one `snmp_energy` row per device, meter and month (hub local time):
+
+* meters with a kWh counter: the counter's delta per interval, so a gap loses nothing; a
+  counter reset falls back to integrating power for that interval;
+* power-only meters: trapezoidal integration of watts, skipping gaps longer than an hour;
+* peak and average watts per month.
+
+The **Energy** page shows the selected month, a projection for the current month, the 11
+months before it, a chart and a CSV export. A device's total uses its `Total` meter when it
+has one, so subfeeds and outputs of a panel aren't counted twice; expand a device to see
+its meters.
+
+### Airedale labels
+
+pCOWeb variables have no names in SNMP. Give them names in the device's labels, one per
+line: `A1=Return air temperature|C|0.1` (variable = label | unit | scale). `A` analog,
+`I` integer, `D` digital.
+
+## Network monitor groups
+
+Network monitors on one system can be put in a group (**Add Group** on the Network Monitors
+page or a system page, or **Edit** on a group row). A group gets its own row and chart, which
+report it like one monitor:
+
+* response, 1h average: the average of the members that answered;
+* 1h min / max: the lowest and highest of the members;
+* loss: the average loss of the members;
+* history: per point, the average of the members' average response, the lowest minimum, the
+  highest maximum and the average loss, with each member charted below.
+
+Pausing or resuming a group row pauses or resumes its monitors. Deleting a group keeps its
+monitors. A monitor belongs to at most one group.
+
+Every system gets an **Internet Probe** group with three ICMP monitors probed every 10 minutes:
+Google 8.8.8.8, Cloudflare 1.1.1.1 and Quad 9 9.9.9.9. Existing systems get it once, when the
+hub first starts with this version; new systems when they are added. A monitor for one of those
+targets that already exists is moved into the group instead of duplicated. Set
+`DEFAULT_MONITORS=false` in `/etc/songololo-hub.env` to stop adding it. The first probe of each
+monitor can take up to 10 minutes, because the agent spreads them over the interval.
+
+## Nodes app
+
+**Nodes** (Ethernet port icon, next to Containers) lists every MAC address the polled
+switches and routers know about, grouped by vendor with its icon, with IP addresses,
+switch/router, port, VLAN, how many MACs share the port, and first/last seen. Click a MAC
+for all its IPs (and which ARP table had each) and every port that sees it.
+
+Every 5 minutes each SNMP device that is a switch (has a bridge) or router (forwards IP,
+or MikroTik/Cisco) is asked for:
+
+* its MAC address table: Q-BRIDGE-MIB with VLANs where the switch has it, else
+  BRIDGE-MIB; Cisco IOS keeps one BRIDGE-MIB per VLAN, read with `community@vlan`
+  (SNMPv3: context `vlan-N`) for every operational VLAN in CISCO-VTP-MIB;
+* its ARP table (IP-MIB ipNetToMedia) and IPv6 neighbours (ipNetToPhysical);
+* its LLDP and CDP neighbours, and its own MAC addresses.
+
+Servers, printers, PDUs and the like aren't asked. The agent sends the tables once with its
+next report; the hub merges all agents' tables and places each MAC:
+
+1. A port is an **uplink** for a MAC if it has an LLDP/CDP neighbour or sees another
+   polled device, other than the device the MAC belongs to.
+2. The MAC goes on the non-uplink port that sees it with the fewest MACs.
+3. If only uplinks see it (wireless clients behind an AP, hosts behind an unmanaged switch),
+   it goes on the uplink with the fewest MACs, marked with a warning sign and the neighbour
+   it is behind.
+4. A MAC only in ARP tables goes on the router interface that has it ("ARP").
+
+Polled switches, routers and APs themselves are marked "polled device". A MAC that hasn't
+been seen for `NODES_RETENTION_DAYS` (hub, default 90) is removed. Vendors come from the
+IEEE registry built into Songololo, updated from the host's `hwdata`/`ieee-data` copy;
+locally administered MACs (phones' random addresses, VMs) show as "Private (random)".
+
+### On an SNMP device
+
+Open a switch or router under **SNMP Nodes**: the Interfaces table has a **Nodes** column with
+the number of MACs each port has learned. Click it for the list: vendor and icon, MAC, IP,
+VLAN, and whether the MAC is on this port or behind it (with the switch and port the Nodes
+app places it on). A port's LLDP/CDP neighbour is shown next to its name, and **Neighbours
+(LLDP / CDP)** lists them all with their port, management address and platform; neighbours
+that are polled devices too are marked. The tables are those of the device's last report
+(every 5 minutes); after a hub restart they appear with the next one.
+
+### When a switch shows no MACs
+
+Each switch and router shows **MAC / ARP tables** in its node sheet (Health), e.g.
+"340 MACs on 29 ports (Q-BRIDGE-MIB), 3 ARP, 1 neighbours", from its last read. Then:
+
+* nothing shown: the agent is older than 0.22.1, or the device hasn't been read yet (first
+  poll, then every 5 minutes);
+* "MAC table empty": the switch answers but its SNMP view leaves the bridge tables out, or it
+  has none. Check with
+  `snmpwalk -v2c -c <community> -On <switch> 1.3.6.1.2.1.17.7.1.2.2.1.2` (Q-BRIDGE) and
+  `1.3.6.1.2.1.17.4.3.1.2` (BRIDGE); UniFi and MikroTik switches need SNMP enabled for the
+  whole tree, which is their default;
+* MACs only on the uplink: the reading should say "Q-BRIDGE-MIB + BRIDGE-MIB". Some switches
+  (UniFi) list only part of their table in Q-BRIDGE; Songololo 0.22.3 and later fill in the
+  rest from BRIDGE-MIB. Compare the two on the switch with
+  `snmpwalk … 1.3.6.1.2.1.17.4.3.1.2 | awk '{print $NF}' | sort -n | uniq -c` (MACs per port);
+* "no interface for port …": the switch reports MACs on bridge ports that match none of its
+  interfaces, so the Nodes column stays empty. Send `snmpwalk -v2c -c <community> -On <switch>
+  1.3.6.1.2.1.17.1.4.1.2` and the first lines of the Q-BRIDGE walk above to get it mapped;
+* MACs listed but the Nodes app is empty: set `NODES_DEBUG=1` in `/etc/songololo-hub.env`,
+  restart the hub, and `journalctl -u songololo-hub | grep "Nodes tables"` shows what each
+  agent sent.
+
+Agents before 0.22.1 could lose a table read while someone had a system page open; update them.
+
+### Security scan
+
+A node's sheet has **Scan**. It scans the node's IP address (pick one when it has several)
+from the agent that polls the node's switch, so the scan starts inside that network:
+
+* **Response time**: four ICMP echoes (average, min-max, replies). A node that doesn't answer
+  pings is timed by TCP connects to its open ports instead, and the sheet says so.
+* **Open ports**: nmap's 1000 most common TCP ports with service and version detection
+  (`nmap -Pn -sV -T4 --top-ports 1000 --open --script vulners`), each with its connect time.
+* **Vulnerabilities**: the `vulners` script that ships with nmap looks the detected versions up
+  on vulners.com. The sheet shows how many it found and the top 5 by CVSS (critical, high,
+  medium, low), each linked to its vulners.com page, with known exploits marked.
+
+Before nmap runs, the agent checks the node is there: an ICMP reply, or any TCP answer
+(even a refusal) on common ports. A node that gives neither is recorded as not replying
+in a few seconds instead of being port-scanned for minutes.
+
+A scan takes one to three minutes. The hub follows it and saves the result per node in
+`node_scans` (one record per MAC, the latest scan), so it's there whenever anyone opens the
+node; close the sheet and come back. Read-only users see results but can't start scans.
+An agent runs at most two scans at once.
+
+Needs agent 0.23.0 or later with `nmap` on its host (the agent installer installs it; add
+`--no-nmap` to leave it out), and outbound HTTPS from the agent's host to vulners.com, which
+gets the product names and versions found (no addresses). Without it the ports are still
+scanned and the sheet says the vulnerability lookup was skipped. vulners matches by version
+number, so a vendor's backported fix can show as vulnerable: treat the list as leads to check.
+Only scan networks you look after; nmap scans can trip intrusion detection.
+
+### Scanning all nodes
+
+The **Scan** column of the Nodes table shows each node's last scan:
+
+* red exclamation: known vulnerabilities (hover for how many, the highest CVSS and when);
+* green dot: scanned, no known vulnerabilities (hover for open ports, and whether vulners ran);
+* grey ring: no result last time, because the node didn't reply or the scan failed;
+* spinner: being scanned now;
+* empty: never scanned.
+
+The line above the table counts the nodes with known vulnerabilities.
+
+**Scan all now** scans every node with an IP address seen in the last 7 days, once per
+address. Each agent takes the nodes behind the switches it polls, two at a time, so it
+takes a while: about a minute per live node per agent, divided by two. The button shows
+progress and stops the run when clicked (scans already going finish). Nodes whose agent
+is down or older than 0.23.0 are skipped and listed.
+
+**Settings > Node scans** runs the same scan weekly. It's on by default, every Tuesday at
+09:00 in the hub's time zone (shown on the page). Admins can switch it off or move it. A run
+the hub missed by less than an hour, say during a restart, still happens; changing the
+schedule never starts a run straight away.
+
+### Vendor icons
+
+The icons are NeDi's `img/oui` set, built into the hub, chosen with NeDi's vendor rules
+(`internal/oui/icon_rules.go`, made to match at the start of a word, so that names like
+NEC or ZTE don't match inside other words). Vendors without one get a badge with their
+initials. To add or replace icons, put files in `<data dir>/vendor-icons` on the hub (or the
+folder `VENDOR_ICON_DIR` names), named after the vendor as the Nodes app shows it, lower
+case with dashes (`hikvision.png`, `square-d.svg`), or after a NeDi code (`ubi.png`). PNG,
+SVG, WebP, JPEG and GIF up to 512 KB are served; logos about 16 px high look best.
+
+## Host interfaces
+
+**Interfaces** in a system's menu (the three dots) lists the network interfaces of the host
+the agent runs on, read live: link state (up, no link, admin down), speed and duplex, port
+type, addresses and MAC, driver and firmware, traffic and error counters, and bridge/bond
+membership. Virtual interfaces (veth, docker, tunnels) are hidden until **Show virtual
+interfaces**.
+
+Ports with an SFP, SFP+, SFP28 or QSFP module show it: type and transceiver, connector,
+vendor, part and serial number, wavelength and length, and its digital diagnostics: RX and
+TX optical power in dBm, laser bias, temperature and voltage, per lane for QSFP, against the
+module's own alarm and warning thresholds (green, amber, red). **All module data** shows
+everything `ethtool -m` printed.
+
+This needs `ethtool` on the host (the agent installer installs it) and, for the module
+data, `CAP_NET_ADMIN` for the agent: Linux only lets privileged processes read module
+EEPROMs. The installer grants it; install with `--no-net-admin` to leave it out, and the
+rest still works. Linux agents only.
+
+## Agent settings
+
+| Variable | Default | |
+| --- | --- | --- |
+| `SNMP_WORKERS` | 8 | devices polled at the same time |
+| `SNMP_TABLES_INTERVAL` | `5m` | how often switches and routers are asked for their MAC, ARP and neighbour tables (`0` turns it off) |
+
+Hub: `NODES_RETENTION_DAYS` (90) keeps MACs not seen for that long; `VENDOR_ICON_DIR` names
+the folder for your own vendor icons; `NODES_DEBUG=1` logs the table sizes each agent sends.
+
+Per device: interval (default 60 s, minimum 10 s), timeout (3 s), port, skip interfaces.
+
+## Data model
+
+| Collection | |
+| --- | --- |
+| `snmp_devices` | poll targets: agent, host, protocol, credentials (passwords hidden from the API), interval, labels |
+| `snmp_nodes` | latest poll per device, replaced on each agent update |
+| `snmp_stats` | history (CPU, memory, temperature, power, kWh, traffic), rolled up like system stats |
+| `snmp_energy` | kWh per device, meter and month |
+| `network_nodes` | Nodes app: one record per MAC with vendor, icon, IPs, place, sightings, first/last seen |
+
+Wire format additions (CBOR keys from 100 up, so upstream keys stay free): `Info.SnmpCapable`
+100, `Info.Snmp` 101, `CombinedData.Snmp` 100, `CombinedData.SnmpUpdated` 101; WebSocket
+actions 200 (sync targets), 201 (test), 202 (discovery). Migrations `1799000000_snmp.go`, `1799000001_songololo_name.go` (sets the app name),
+`1799000002_network_monitor_groups.go` (`network_monitor_groups` collection, `group` field on
+`network_monitors`), `1799000003_network_nodes.go` (`network_nodes`). The tables travel on
+`snmp.Node` key 31, sent once per read rather than with every report.
+
+## Versions
+
+Hub and agent carry the same version, shown in the footer, by `songololo-hub --version` and
+`songololo-agent -v`; the systems list shows an agent's version in green when it matches the
+hub's. Songololo is numbered on from the Beszel code it is based on (the hub decides which
+agent features to use by version), so updates go 0.22.0, 0.22.1...
+
+| Version | |
+| --- | --- |
+| 0.23.1 | Scan column in the Nodes table, Scan all now, weekly scan schedule in Settings (on, Tuesday 09:00); nodes that don't reply are skipped in seconds |
+| 0.23.0 | Security scan in the Nodes app: open ports, top 5 vulnerabilities (nmap + vulners), ICMP or TCP response time, saved per node. The agent installer installs nmap (`--no-nmap` to skip) |
+| 0.22.3 | Reads BRIDGE-MIB as well as Q-BRIDGE-MIB and combines them: UniFi switches list only the uplink in Q-BRIDGE, so their access ports had no MACs |
+| 0.22.2 | MACs land on the right port on switches whose bridge-port table is missing or doesn't match their interfaces (some UniFi switches); the "MAC / ARP tables" reading says how many ports the MACs are on |
+| 0.22.1 | Interfaces in the system menu (ethtool, SFP/QSFP module diagnostics); the agent no longer loses MAC tables while a system page is open; "MAC / ARP tables" reading on switches and routers |
+| 0.22.0 | Nodes app (MAC/ARP tables, vendor icons), MACs per port and LLDP/CDP neighbours on SNMP devices, printer supplies, Cisco temperature/fan/PSU, vendor recognition for Net-SNMP devices, network monitor groups and Internet Probe, hub-served agent installer. Turns on the monitor IP-version setting for agents. |
+| 0.21.2 | First Songololo build (SNMP poller, energy, discovery) |
+
+The upstream update check (`CHECK_UPDATES`) is off in Songololo, as it would point at Beszel releases.
+
+## Moving from NeDi
+
+`tools/nedi-import.py` creates Songololo `snmp_devices` from the NeDi `devices` table (SQLite or MySQL):
+
+    BESZEL_PASSWORD=... tools/nedi-import.py --hub https://beszel.example --email you@example.com \
+        --agent edge-01 --sqlite /var/nedi/nedi.db --dry-run
+
+SNMPv3 passwords live in nedi.conf, so v3 devices are created with their user name and
+need their passwords set in the UI.
+
+## Testing done
+
+Against snmpsim with recorded data for each profile above, a fake PowerLogic Modbus
+server, and an SNMPv3 (SHA/AES) agent: hub and agent ran end to end, all devices came up
+with readings, interface rates matched the simulated counters, counter and integrated
+kWh matched, and discovery scanned a range, skipped a wrong community and found a device
+only reachable through an LLDP neighbor entry. Not yet tried against real hardware; MIB
+variations across firmware are the likely place for surprises.

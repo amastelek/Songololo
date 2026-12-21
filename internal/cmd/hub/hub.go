@@ -55,12 +55,12 @@ func getBaseApp() *pocketbase.PocketBase {
 		DefaultDev:     isDev,
 	})
 	baseApp.RootCmd.Version = beszel.Version
-	baseApp.RootCmd.Use = beszel.AppName
+	baseApp.RootCmd.Use = "songololo-hub"
 	baseApp.RootCmd.Short = ""
 	// add update command
 	updateCmd := &cobra.Command{
 		Use:    "update",
-		Short:  "Update " + beszel.AppName + " to the latest version",
+		Short:  "Update to the latest version",
 		Run:    hub.Update,
 		Hidden: ghupdate.SelfUpdateDisabled,
 	}

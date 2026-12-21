@@ -22,14 +22,16 @@ import {
 	LazyNetworkMonitorsTable,
 	LazyPackageUpdatesTable,
 	LazyProxmoxTable,
+	LazySnmpTable,
 	LazySmartTable,
 	LazySystemdTable,
 	LazyZfsTable,
 	ProxmoxTable,
+	SnmpTable,
 	SystemdTable,
 } from "./system/lazy-tables"
 import { LoadAverageChart } from "./system/charts/load-average-chart"
-import { ContainerIcon, CpuIcon, HardDriveIcon, NetworkIcon, PackageIcon, TerminalSquareIcon } from "lucide-react"
+import { ContainerIcon, CpuIcon, HardDriveIcon, NetworkIcon, PackageIcon, RouterIcon, TerminalSquareIcon } from "lucide-react"
 import { GpuIcon, ProxmoxIcon } from "../ui/icons"
 import ContainersTable from "../containers-table/containers-table"
 
@@ -85,6 +87,8 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	const os = details?.os ?? system.info.os
 	const hasGpu = system.info.g !== undefined || hasGpuData || hasGpuPowerData
 	const hasProxmox = pveData.length > 0 || !!system.info?.pvc
+	// fork: agent with the SNMP poller
+	const hasSnmp = !!system.info?.snc || !!system.info?.snmp?.[0]
 	const hasZfs = Object.keys(systemStats.at(-1)?.stats?.z ?? {}).length > 0
 	const hasNetworkMonitors = supportsNetworkMonitors(system)
 	// Counts key the table so it refetches the list only after a new check. The last
@@ -98,6 +102,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	if (hasGpu) tabs.push("gpu")
 	if (hasContainers) tabs.push("containers")
 	if (hasProxmox) tabs.push("proxmox")
+	if (hasSnmp) tabs.push("snmp")
 	if (hasSystemd) tabs.push("services")
 	if (packageUpdates) tabs.push("updates")
 	tabsRef.current = tabs
@@ -192,6 +197,8 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 
 				{hasProxmox && <LazyProxmoxTable systemId={system.id} />}
 
+				{hasSnmp && <LazySnmpTable systemId={system.id} />}
+
 				{hasContainersTable && <LazyContainersTable systemId={system.id} />}
 
 				{hasSystemd && <LazySystemdTable systemId={system.id} />}
@@ -241,6 +248,12 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 						<TabsTrigger value="proxmox" className="w-full flex items-center gap-2">
 							<ProxmoxIcon className="size-3.5" />
 							Proxmox
+						</TabsTrigger>
+					)}
+					{hasSnmp && (
+						<TabsTrigger value="snmp" className="w-full flex items-center gap-2">
+							<RouterIcon className="size-3.5" />
+							SNMP
 						</TabsTrigger>
 					)}
 					{hasSystemd && (
@@ -357,6 +370,12 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 								<ProxmoxTable key={system.id} systemId={system.id} />
 							</>
 						)}
+					</TabsContent>
+				)}
+
+				{hasSnmp && (
+					<TabsContent value="snmp" forceMount className={activeTab === "snmp" ? "contents" : "hidden"}>
+						{mountedTabs.has("snmp") && <SnmpTable key={system.id} systemId={system.id} />}
 					</TabsContent>
 				)}
 

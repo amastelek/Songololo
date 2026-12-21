@@ -190,11 +190,8 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	// get public key and version
 	apiAuth.GET("/info", h.getInfo)
 	apiAuth.GET("/getkey", h.getInfo) // deprecated - keep for compatibility w/ integrations
-	// check for updates
-	if optIn, _ := utils.GetEnv("CHECK_UPDATES"); optIn == "true" {
-		var updateInfo UpdateInfo
-		apiAuth.GET("/update", updateInfo.getUpdate)
-	}
+	// check for updates: not in Songololo, as the check looks at upstream Beszel releases,
+	// which would replace Songololo (CHECK_UPDATES is ignored)
 	// send test notification
 	apiAuth.POST("/test-notification", h.SendTestNotification)
 	// heartbeat status and test
@@ -204,6 +201,22 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/config-yaml", config.GetYamlConfig).BindFunc(requireAdminRole)
 	// handle agent websocket connection
 	apiNoAuth.GET("/agent-connect", h.handleAgentConnect)
+	// Songololo: agent installer and binaries served by the hub
+	apiNoAuth.GET("/agent/install.sh", h.serveAgentInstaller)
+	apiNoAuth.GET("/agent/download/{os}/{arch}", h.serveAgentBinary)
+	apiAuth.GET("/agent/platforms", h.listAgentPlatforms)
+	// Nodes app vendor icons, from <data dir>/vendor-icons (fork addition)
+	apiAuth.GET("/vendor-icons", h.listVendorIcons)
+	apiAuth.GET("/snmp/device/{id}/ports", h.getSnmpDevicePorts)
+	apiAuth.GET("/system-interfaces", h.getHostInterfaces)
+	apiAuth.GET("/nodes/{id}/scan", h.getNodeScan)
+	apiAuth.GET("/nodes/scan-all", h.nodeScanAll)
+	apiAuth.POST("/nodes/scan-all", h.nodeScanAll)
+	apiAuth.DELETE("/nodes/scan-all", h.nodeScanAll)
+	apiAuth.GET("/node-scan-schedule", h.nodeScanSchedule)
+	apiAuth.PUT("/node-scan-schedule", h.nodeScanSchedule)
+	apiAuth.POST("/nodes/{id}/scan", h.startNodeScan)
+	apiNoAuth.GET("/vendor-icon/{file}", h.serveVendorIcon)
 	// get, create, or delete universal tokens (POST keeps tokens out of URLs; GET is kept for legacy clients)
 	apiAuth.GET("/universal-token", h.handleUniversalToken).BindFunc(excludeReadOnlyRole)
 	apiAuth.POST("/universal-token", h.handleUniversalToken).BindFunc(excludeReadOnlyRole)
@@ -225,6 +238,9 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/package-updates", h.getPackageUpdates)
 	// get live details for a Proxmox VE guest
 	apiAuth.GET("/proxmox/guest", h.getProxmoxGuest)
+	// SNMP poller (fork addition): test a device's settings, run discovery on an agent
+	apiAuth.POST("/snmp/test", h.testSnmpTarget).BindFunc(excludeReadOnlyRole)
+	apiAuth.POST("/snmp/discover", h.snmpDiscovery).BindFunc(excludeReadOnlyRole)
 	// /containers routes
 	if enabled, _ := utils.GetEnv("CONTAINER_DETAILS"); enabled != "false" {
 		// get container logs

@@ -1,0 +1,245 @@
+import { t } from "@lingui/core/macro"
+import { useStore } from "@nanostores/react"
+import type { ColumnDef } from "@tanstack/react-table"
+import {
+	ActivityIcon,
+	ArrowDownUpIcon,
+	ClockIcon,
+	CpuIcon,
+	MemoryStickIcon,
+	NetworkIcon,
+	PlugZapIcon,
+	RouterIcon,
+	ServerIcon,
+	TagIcon,
+	ThermometerIcon,
+	UsersIcon,
+	ZapIcon,
+} from "lucide-react"
+import { sortableHeader } from "@/components/ui/data-table-settings"
+import { formatBps, formatKwh, formatWatts, snmpKind } from "@/lib/snmp"
+import { $allSystemsById } from "@/lib/stores"
+import { cn, decimalString, hourWithSeconds, secondsToUptimeString } from "@/lib/utils"
+import type { SnmpNodeRecord } from "@/types"
+import { Badge } from "../ui/badge"
+
+const statusOrder: Record<string, number> = { down: 0, up: 1, pending: 2 }
+
+export function snmpStatusLabel(status: string): string {
+	switch (status) {
+		case "up":
+			return t`Up`
+		case "down":
+			return t`Down`
+		case "pending":
+			return t`Pending`
+		default:
+			return status || t`Unknown`
+	}
+}
+
+export function SnmpStatusBadge({ status, error }: { status: string; error?: string }) {
+	return (
+		<Badge variant="outline" className="dark:border-white/12" title={error || undefined}>
+			<span
+				className={cn("size-2 me-1.5 rounded-full", {
+					"bg-green-500": status === "up" && !error,
+					"bg-yellow-500": (status === "up" && !!error) || status === "pending",
+					"bg-red-500": status === "down",
+				})}
+			></span>
+			{snmpStatusLabel(status)}
+		</Badge>
+	)
+}
+
+const notAvailable = <span className="ms-1.5 text-muted-foreground">-</span>
+
+function pct(v?: number) {
+	if (v === undefined || v === null) return notAvailable
+	return <span className="ms-1 tabular-nums">{`${decimalString(v, v >= 10 ? 1 : 2)}%`}</span>
+}
+
+export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
+	{
+		id: "system",
+		accessorFn: (record) => record.system,
+		sortingFn: (a, b) => {
+			const all = $allSystemsById.get()
+			return (all[a.original.system]?.name ?? "").localeCompare(all[b.original.system]?.name ?? "")
+		},
+		meta: { label: () => t`Agent`, Icon: ServerIcon },
+		header: sortableHeader,
+		cell: ({ getValue }) => {
+			const allSystems = useStore($allSystemsById)
+			return <div className="ms-1.5 max-w-40 truncate">{allSystems[getValue() as string]?.name ?? ""}</div>
+		},
+	},
+	{
+		id: "name",
+		enableHiding: false,
+		sortingFn: (a, b) => a.original.name.localeCompare(b.original.name),
+		accessorFn: (record) => record.name,
+		meta: { label: () => t`Name`, Icon: RouterIcon },
+		header: sortableHeader,
+		cell: ({ row }) => (
+			<div className="ms-1.5 xl:max-w-56 flex flex-col min-w-0 leading-tight">
+				<span className="truncate">{row.original.name}</span>
+				<span className="text-xs text-muted-foreground truncate">{row.original.host}</span>
+			</div>
+		),
+	},
+	{
+		id: "status",
+		accessorFn: (record) => record.status,
+		sortingFn: (a, b) => (statusOrder[a.original.status] ?? 9) - (statusOrder[b.original.status] ?? 9),
+		meta: { label: () => t`Status`, Icon: ActivityIcon },
+		header: sortableHeader,
+		cell: ({ row }) => <SnmpStatusBadge status={row.original.status} error={row.original.error} />,
+	},
+	{
+		id: "kind",
+		accessorFn: (record) => `${snmpKind(record)} ${record.model}`,
+		meta: { label: () => t`Device`, Icon: TagIcon },
+		header: sortableHeader,
+		cell: ({ row }) => (
+			<div className="ms-1.5 flex flex-col min-w-0 max-w-56 leading-tight">
+				<span className="truncate">{row.original.model || snmpKind(row.original) || "-"}</span>
+				<span className="text-xs text-muted-foreground truncate">
+					{row.original.model ? snmpKind(row.original) : ""}
+				</span>
+			</div>
+		),
+	},
+	{
+		id: "cpu",
+		accessorFn: (record) => record.summary?.cpu,
+		invertSorting: true,
+		meta: { label: () => t`CPU`, Icon: CpuIcon },
+		header: sortableHeader,
+		cell: ({ row }) => pct(row.original.summary?.cpu),
+	},
+	{
+		id: "memory",
+		accessorFn: (record) => record.summary?.mem,
+		invertSorting: true,
+		meta: { label: () => t`Memory`, Icon: MemoryStickIcon },
+		header: sortableHeader,
+		cell: ({ row }) => pct(row.original.summary?.mem),
+	},
+	{
+		id: "temp",
+		accessorFn: (record) => record.summary?.temp,
+		invertSorting: true,
+		meta: { label: () => t`Temp`, Icon: ThermometerIcon },
+		header: sortableHeader,
+		cell: ({ row }) => {
+			const v = row.original.summary?.temp
+			return v === undefined ? notAvailable : <span className="ms-1 tabular-nums">{decimalString(v, 1)} °C</span>
+		},
+	},
+	{
+		id: "power",
+		accessorFn: (record) => record.summary?.power,
+		invertSorting: true,
+		meta: { label: () => t`Power`, Icon: ZapIcon },
+		header: sortableHeader,
+		cell: ({ row }) => {
+			const s = row.original.summary
+			if (s?.power === undefined && s?.energy === undefined) return notAvailable
+			return (
+				<div className="ms-1 flex flex-col leading-tight tabular-nums">
+					<span>{formatWatts(s?.power)}</span>
+					{s?.energy !== undefined && <span className="text-xs text-muted-foreground">{formatKwh(s.energy, 0)}</span>}
+				</div>
+			)
+		},
+	},
+	{
+		id: "poe",
+		accessorFn: (record) => record.summary?.poeUsed,
+		invertSorting: true,
+		meta: { label: () => "PoE", Icon: PlugZapIcon },
+		header: sortableHeader,
+		cell: ({ row }) => {
+			const s = row.original.summary
+			if (s?.poeUsed === undefined) return notAvailable
+			return (
+				<span className="ms-1 tabular-nums">
+					{formatWatts(s.poeUsed)}
+					{s.poeBudget !== undefined && <span className="text-muted-foreground"> / {formatWatts(s.poeBudget)}</span>}
+				</span>
+			)
+		},
+	},
+	{
+		id: "net",
+		accessorFn: (record) => (record.netIn || 0) + (record.netOut || 0),
+		invertSorting: true,
+		meta: { label: () => t`Traffic`, Icon: ArrowDownUpIcon },
+		header: sortableHeader,
+		cell: ({ row }) => {
+			const { netIn, netOut, ifTotal } = row.original
+			if (!ifTotal) return notAvailable
+			return (
+				<div className="ms-1 flex flex-col leading-tight tabular-nums text-xs">
+					<span>↓ {formatBps(netIn)}</span>
+					<span>↑ {formatBps(netOut)}</span>
+				</div>
+			)
+		},
+	},
+	{
+		id: "ports",
+		accessorFn: (record) => record.ifUp,
+		invertSorting: true,
+		meta: { label: () => t`Ports up`, Icon: NetworkIcon },
+		header: sortableHeader,
+		cell: ({ row }) =>
+			row.original.ifTotal ? (
+				<span className="ms-1 tabular-nums">
+					{row.original.ifUp}
+					<span className="text-muted-foreground"> / {row.original.ifTotal}</span>
+				</span>
+			) : (
+				notAvailable
+			),
+	},
+	{
+		id: "clients",
+		accessorFn: (record) => record.summary?.clients,
+		invertSorting: true,
+		meta: { label: () => t`Clients`, Icon: UsersIcon },
+		header: sortableHeader,
+		cell: ({ row }) => {
+			const v = row.original.summary?.clients
+			return v === undefined ? notAvailable : <span className="ms-1 tabular-nums">{v}</span>
+		},
+	},
+	{
+		id: "uptime",
+		accessorFn: (record) => record.uptime,
+		invertSorting: true,
+		meta: { label: () => t`Uptime`, Icon: ClockIcon },
+		header: sortableHeader,
+		cell: ({ row }) =>
+			row.original.uptime ? (
+				<span className="ms-1 tabular-nums">{secondsToUptimeString(row.original.uptime)}</span>
+			) : (
+				notAvailable
+			),
+	},
+	{
+		id: "polled",
+		accessorFn: (record) => record.polled,
+		invertSorting: true,
+		meta: { label: () => t`Polled`, Icon: ClockIcon },
+		header: sortableHeader,
+		cell: ({ row }) =>
+			row.original.polled ? (
+				<span className="ms-1 tabular-nums text-muted-foreground">{hourWithSeconds(new Date(row.original.polled).toISOString())}</span>
+			) : (
+				notAvailable
+			),
+	},
+]

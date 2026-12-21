@@ -4,6 +4,7 @@ import { getPagePath } from "@nanostores/router"
 import {
 	BellIcon,
 	CopyIcon,
+	EthernetPortIcon,
 	MoreHorizontalIcon,
 	NetworkIcon,
 	PauseCircleIcon,
@@ -42,6 +43,9 @@ import { cn, copyToClipboard, supportsNetworkMonitors } from "@/lib/utils"
 import type { SystemRecord } from "@/types"
 
 // loaded on first use so the systems table doesn't pull in the monitor dialog
+const SystemInterfacesSheet = lazy(() =>
+	import("@/components/system-interfaces").then((m) => ({ default: m.SystemInterfacesSheet }))
+)
 const SystemAddMonitorDialog = lazy(() =>
 	import("@/components/network-monitors-table/monitor-dialog").then((m) => ({ default: m.SystemAddMonitorDialog }))
 )
@@ -82,6 +86,8 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 	const alertsOpened = useRef(false)
 	const [addMonitorOpen, setAddMonitorOpen] = useState(false)
 	const addMonitorOpened = useRef(false)
+	const [interfacesOpen, setInterfacesOpen] = useState(false)
+	const interfacesOpened = useRef(false)
 	const { t } = useLingui()
 	const { id, status, host, name } = system
 	const canAddMonitor = !isReadOnlyUser() && supportsNetworkMonitors(system)
@@ -153,6 +159,16 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 								<Trans>Add {{ foo: t`Monitor` }}</Trans>
 							</DropdownMenuItem>
 						)}
+						<DropdownMenuItem
+							disabled={status !== SystemStatus.Up}
+							onSelect={() => {
+								interfacesOpened.current = true
+								setInterfacesOpen(true)
+							}}
+						>
+							<EthernetPortIcon className="me-2.5 size-4" />
+							<Trans>Interfaces</Trans>
+						</DropdownMenuItem>
 						<DropdownMenuItem onClick={() => copyToClipboard(name)}>
 							<CopyIcon className="me-2.5 size-4" />
 							<Trans>Copy name</Trans>
@@ -184,6 +200,12 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 				{canAddMonitor && addMonitorOpened.current && (
 					<Suspense fallback={null}>
 						<SystemAddMonitorDialog systemId={id} open={addMonitorOpen} setOpen={setAddMonitorOpen} />
+					</Suspense>
+				)}
+				{/* host network interfaces */}
+				{interfacesOpened.current && (
+					<Suspense fallback={null}>
+						<SystemInterfacesSheet system={system} open={interfacesOpen} setOpen={setInterfacesOpen} />
 					</Suspense>
 				)}
 				{/* deletion dialog */}
@@ -226,6 +248,7 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 		editOpen,
 		alertsOpen,
 		addMonitorOpen,
+		interfacesOpen,
 		canAddMonitor,
 		variant,
 		showAlerts,

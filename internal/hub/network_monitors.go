@@ -215,7 +215,7 @@ func copyMonitorToNewRecord(oldRecord *core.Record, newID string) *core.Record {
 	collection := oldRecord.Collection()
 	newRecord := core.NewRecord(collection)
 	newRecord.Id = newID
-	fields := []string{"system", "name", "target", "protocol", "port", "server", "interval", "enabled", "skipTlsVerify", "ipVersion", "statusCodes"}
+	fields := []string{"system", "name", "target", "protocol", "port", "server", "interval", "enabled", "skipTlsVerify", "ipVersion", "statusCodes", "group"}
 	for _, field := range fields {
 		newRecord.Set(field, oldRecord.Get(field))
 	}

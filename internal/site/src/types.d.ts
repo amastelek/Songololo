@@ -108,6 +108,10 @@ export interface SystemInfo {
 	pve?: [number, number]
 	/** proxmox monitoring is configured on the agent */
 	pvc?: boolean
+	/** agent can poll SNMP targets (fork addition) */
+	snc?: boolean
+	/** SNMP nodes [total, down], set once the agent has SNMP targets */
+	snmp?: [number, number]
 	/** containers [running, withIssues] (issues: unhealthy running + crashed stopped) */
 	cn?: [number, number]
 }
@@ -521,6 +525,9 @@ export interface UserSettings {
 	pveCols?: Record<string, boolean>
 	pveSortMode?: Array<{ id: string; desc: boolean }>
 	pveSortModeSystem?: Array<{ id: string; desc: boolean }>
+	snmpCols?: Record<string, boolean>
+	snmpSortMode?: Array<{ id: string; desc: boolean }>
+	snmpSortModeSystem?: Array<{ id: string; desc: boolean }>
 	grid?: boolean
 	displayMode?: "default" | "tabs"
 	/** Sync hover position across charts (#611) */
@@ -828,6 +835,19 @@ export interface NetworkMonitorRecord {
 	/** Latest TLS certificate details, reported for HTTPS targets. */
 	certInfo?: MonitorCertInfo | null
 	updated: string
+	/** Songololo: id of the monitor group the monitor belongs to, if any */
+	group?: string
+	/** Songololo: set on the synthetic row that reports a group like one monitor (member ids) */
+	groupMembers?: string[]
+	/** Songololo: the network_monitor_groups record id of a group row */
+	groupId?: string
+}
+
+/** Songololo: a group of network monitors on one system, reported together */
+export interface NetworkMonitorGroupRecord {
+	id: string
+	system: string
+	name: string
 }
 
 /** Leaf TLS certificate details reported by the agent. Timestamps are Unix milliseconds. */
@@ -867,4 +887,206 @@ export interface NetworkMonitorStatsRecord {
 	type?: string
 	stats: Record<string, MonitorStats>
 	created: number // unix timestamp (ms) for Recharts xAxis
+}
+
+/* SNMP poller (fork addition) */
+
+export type SnmpVersion = "1" | "2c" | "3" | "modbus"
+
+export interface SnmpDeviceRecord extends RecordModel {
+	id: string
+	system: string
+	name: string
+	host: string
+	port: number
+	version: SnmpVersion
+	community: string
+	user: string
+	authProto: "" | "MD5" | "SHA" | "SHA224" | "SHA256" | "SHA384" | "SHA512"
+	/** hidden by the API; only sent when changed */
+	authPass?: string
+	privProto: "" | "DES" | "AES" | "AES192" | "AES256" | "AES192C" | "AES256C"
+	privPass?: string
+	context: string
+	interval: number
+	timeout: number
+	modbusUnit: number
+	modbusReg: number
+	modbusType: "" | "int64" | "uint32" | "float32"
+	modbusScale: number
+	skipInterfaces: boolean
+	labels: Record<string, string> | null
+	enabled: boolean
+	notes: string
+}
+
+export interface SnmpMetric {
+	/** category: power, cooling, health, wireless, printer, supplies, paper (text "colour|kind|detail") */
+	c: string
+	k: string
+	l: string
+	v?: number
+	u?: string
+	t?: string
+}
+
+export interface SnmpMeter {
+	n: string
+	/** watts */
+	w?: number
+	/** kWh counter */
+	k?: number
+}
+
+export interface SnmpInterface {
+	i: number
+	n: string
+	a?: string
+	/** oper status: 1 up, 2 down, 3 testing, 5 dormant, 7 lowerLayerDown */
+	o: number
+	ad: number
+	/** bits per second */
+	s?: number
+	/** bytes per second */
+	ib?: number
+	ob?: number
+	ie?: number
+	oe?: number
+	id?: number
+	od?: number
+	m?: string
+	t?: number
+}
+
+export interface SnmpNodeSummary {
+	cpu?: number
+	mem?: number
+	temp?: number
+	power?: number
+	energy?: number
+	clients?: number
+	poeUsed?: number
+	poeBudget?: number
+}
+
+export interface SnmpNodeRecord extends RecordModel {
+	id: string
+	system: string
+	device: string
+	name: string
+	host: string
+	/** up, down, pending */
+	status: string
+	profiles: string
+	model: string
+	vendor: string
+	sysDescr: string
+	sysObjectId: string
+	sysName: string
+	location: string
+	contact: string
+	uptime: number
+	summary: SnmpNodeSummary | null
+	netIn: number
+	netOut: number
+	ifUp: number
+	ifTotal: number
+	metrics?: SnmpMetric[] | null
+	meters?: SnmpMeter[] | null
+	interfaces?: SnmpInterface[] | null
+	pollMs: number
+	polled: number
+	error: string
+	updated: number
+}
+
+export interface SnmpEnergyRecord extends RecordModel {
+	id: string
+	system: string
+	device: string
+	name: string
+	meter: string
+	/** YYYYMM */
+	ymonth: number
+	kwh: number
+	peakw: number
+	wsum: number
+	samples: number
+	src: string
+	firstts: number
+	lastts: number
+	lastw: number
+	hasw: boolean
+}
+
+export interface SnmpNodeStats {
+	i: string
+	n: string
+	c?: number
+	m?: number
+	t?: number
+	p?: number
+	k?: number
+	b?: [number, number]
+}
+
+export interface SnmpStatsRecord extends RecordModel {
+	system: string
+	stats: SnmpNodeStats[]
+	type: string
+	created: string
+}
+
+export interface SnmpDiscovered {
+	host: string
+	sysName?: string
+	sysDescr?: string
+	sysObjectId?: string
+	vendor?: string
+	model?: string
+	location?: string
+	cred: number
+	profiles?: string[]
+	via?: string
+}
+
+export interface SnmpDiscoveryState {
+	running: boolean
+	probed: number
+	total: number
+	found: SnmpDiscovered[]
+	started?: number
+	finished?: number
+	error?: string
+}
+
+/** Nodes app: a MAC address seen by the polled switches and routers (fork addition) */
+export interface NetworkNodeRecord {
+	id: string
+	mac: string
+	vendor: string
+	/** organisation the MAC prefix is registered to */
+	org: string
+	/** built-in vendor icon code (NeDi img/oui name), "" if none */
+	icon: string
+	/** latest IPv4, else IPv6 */
+	ip: string
+	ips: { ip: string; router: string; port?: string; seen: number }[] | null
+	system: string
+	device: string
+	device_name: string
+	port: string
+	if_index: number
+	vlan: number
+	/** MACs learned on that port */
+	port_macs: number
+	/** only seen on ports facing other network gear */
+	uplink: boolean
+	via: string
+	/** a polled switch, router or AP itself */
+	infra: boolean
+	sightings: { device: string; port: string; vlan?: number; macs: number; uplink?: boolean; via?: string }[] | null
+	first_seen: number
+	last_seen: number
+	moved: number
 }

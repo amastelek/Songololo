@@ -1,0 +1,429 @@
+package systems
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/blang/semver"
+	"github.com/henrygd/beszel/internal/common"
+	"github.com/henrygd/beszel/internal/entities/hostif"
+	"github.com/henrygd/beszel/internal/entities/nodescan"
+	"github.com/henrygd/beszel/internal/entities/snmp"
+
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+)
+
+// SNMP poller support on the hub (fork addition).
+//
+// snmp_devices records are synced to the agent of their system. The agent polls
+// them and returns one snmp.Node per device with every regular data request,
+// which createSnmpRecords stores as the system's snmp_nodes snapshot, a
+// snmp_stats chart sample and monthly energy in snmp_energy.
+
+// SnmpNodeId returns the snmp_nodes record id for a device on a system.
+func SnmpNodeId(systemId, deviceId string) string {
+	return MakeStableHashId(systemId, "snmp", deviceId)
+}
+
+// snmpEnergyId returns the snmp_energy record id for a device meter and month.
+func snmpEnergyId(systemId, deviceId, meter string, ymonth int) string {
+	return MakeStableHashId(systemId, "snmpe", deviceId, meter, fmt.Sprint(ymonth))
+}
+
+// TablesHook receives the MAC/ARP/neighbour tables carried by an agent's nodes (the
+// Nodes app, set by the hub). It must not block.
+var TablesHook func(systemId string, nodes []*snmp.Node)
+
+// createSnmpRecords stores a fresh SNMP snapshot from the agent.
+func createSnmpRecords(app core.App, nodes []*snmp.Node, systemId string) error {
+	if TablesHook != nil {
+		TablesHook(systemId, nodes)
+	}
+	if err := replaceSnmpNodeRecords(app, nodes, systemId); err != nil {
+		return err
+	}
+	for _, n := range nodes {
+		if n == nil || n.Status != snmp.StatusUp || len(n.Meters) == 0 {
+			continue
+		}
+		ts := n.Polled / 1000
+		if ts <= 0 {
+			ts = time.Now().Unix()
+		}
+		for _, m := range n.Meters {
+			if m.Watts == nil && m.Kwh == nil {
+				continue
+			}
+			if err := accountSnmpEnergy(app, systemId, n.ID, n.Name, m, ts); err != nil {
+				return err
+			}
+		}
+	}
+	stats := snmp.NodeStats(nodes)
+	if len(stats) == 0 {
+		return nil
+	}
+	collection, err := app.FindCachedCollectionByNameOrId("snmp_stats")
+	if err != nil {
+		return err
+	}
+	record := core.NewRecord(collection)
+	record.Set("system", systemId)
+	record.Set("stats", stats)
+	record.Set("type", "1m")
+	return app.SaveNoValidate(record)
+}
+
+const insertSnmpNodeSQL = `
+INSERT INTO snmp_nodes (
+	id, system, device, name, host, status, profiles, model, vendor, sysDescr, sysObjectId, sysName,
+	location, contact, uptime, summary, netIn, netOut, ifUp, ifTotal, metrics, meters, interfaces,
+	pollMs, polled, error, updated
+) VALUES (
+	{:id}, {:system}, {:device}, {:name}, {:host}, {:status}, {:profiles}, {:model}, {:vendor}, {:sysDescr}, {:sysObjectId}, {:sysName},
+	{:location}, {:contact}, {:uptime}, {:summary}, {:netIn}, {:netOut}, {:ifUp}, {:ifTotal}, {:metrics}, {:meters}, {:interfaces},
+	{:pollMs}, {:polled}, {:error}, {:updated}
+) ON CONFLICT(id) DO NOTHING`
+
+// nodeSummary holds the optional headline values of a node; missing values are left out.
+type nodeSummary struct {
+	Cpu       *float64 `json:"cpu,omitempty"`
+	Mem       *float64 `json:"mem,omitempty"`
+	Temp      *float64 `json:"temp,omitempty"`
+	Power     *float64 `json:"power,omitempty"`
+	Energy    *float64 `json:"energy,omitempty"`
+	Clients   *float64 `json:"clients,omitempty"`
+	PoeUsed   *float64 `json:"poeUsed,omitempty"`
+	PoeBudget *float64 `json:"poeBudget,omitempty"`
+}
+
+func jsonString(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "null"
+	}
+	return string(b)
+}
+
+// replaceSnmpNodeRecords replaces the system's snmp_nodes rows. Runs inside the update transaction.
+func replaceSnmpNodeRecords(app core.App, nodes []*snmp.Node, systemId string) error {
+	if _, err := app.DB().Delete("snmp_nodes", dbx.HashExp{"system": systemId}).Execute(); err != nil {
+		return err
+	}
+	insert := app.DB().NewQuery(insertSnmpNodeSQL).Prepare()
+	defer insert.Close()
+	updated := time.Now().UTC().UnixMilli()
+	for _, n := range nodes {
+		if n == nil || n.ID == "" {
+			continue
+		}
+		metrics, meters, ifs := n.Metrics, n.Meters, n.Interfaces
+		if metrics == nil {
+			metrics = []snmp.Metric{}
+		}
+		if meters == nil {
+			meters = []snmp.Meter{}
+		}
+		if ifs == nil {
+			ifs = []snmp.Interface{}
+		}
+		_, err := insert.Bind(dbx.Params{
+			"id":          SnmpNodeId(systemId, n.ID),
+			"system":      systemId,
+			"device":      n.ID,
+			"name":        n.Name,
+			"host":        n.Host,
+			"status":      n.Status,
+			"profiles":    strings.Join(n.Profiles, ","),
+			"model":       n.Model,
+			"vendor":      n.Vendor,
+			"sysDescr":    n.SysDescr,
+			"sysObjectId": n.SysObjectID,
+			"sysName":     n.SysName,
+			"location":    n.Location,
+			"contact":     n.Contact,
+			"uptime":      n.Uptime,
+			"summary": jsonString(nodeSummary{
+				Cpu: n.Cpu, Mem: n.Mem, Temp: n.Temp, Power: n.Power, Energy: n.Energy,
+				Clients: n.Clients, PoeUsed: n.PoeUsed, PoeBudget: n.PoeBudget,
+			}),
+			"netIn":      n.InBps,
+			"netOut":     n.OutBps,
+			"ifUp":       n.IfUp,
+			"ifTotal":    n.IfTotal,
+			"metrics":    jsonString(metrics),
+			"meters":     jsonString(meters),
+			"interfaces": jsonString(ifs),
+			"pollMs":     n.PollMs,
+			"polled":     n.Polled,
+			"error":      n.Error,
+			"updated":    updated,
+		}).Execute()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// snmpMaxGap is the longest gap over which power is integrated for meters without a kWh counter.
+const snmpMaxGap = 3600
+
+type snmpEnergyRow struct {
+	Id      string  `db:"id"`
+	Ymonth  int     `db:"ymonth"`
+	Kwh     float64 `db:"kwh"`
+	Peakw   float64 `db:"peakw"`
+	Wsum    float64 `db:"wsum"`
+	Samples int     `db:"samples"`
+	Src     string  `db:"src"`
+	Lastts  int64   `db:"lastts"`
+	Lastw   float64 `db:"lastw"`
+	Hasw    bool    `db:"hasw"`
+	Lastctr float64 `db:"lastctr"`
+	Hasctr  bool    `db:"hasctr"`
+}
+
+// accountSnmpEnergy adds one meter sample to its monthly totals.
+//
+// kWh comes from counter differences when the meter has a counter, so polling gaps
+// lose nothing; a counter reset is bridged by integrating that interval. Meters
+// that report only watts are integrated (trapezoidal), skipping gaps over snmpMaxGap.
+// Power derived from a counter feeds the average but not the peak (counters are coarse).
+// A sample with a timestamp already seen (same agent poll sent twice) is ignored.
+func accountSnmpEnergy(app core.App, systemId, deviceId, name string, m snmp.Meter, ts int64) error {
+	var last snmpEnergyRow
+	err := app.DB().NewQuery(`SELECT id, ymonth, kwh, peakw, wsum, samples, src, lastts, lastw, hasw, lastctr, hasctr
+		FROM snmp_energy WHERE system = {:system} AND device = {:device} AND meter = {:meter}
+		ORDER BY ymonth DESC LIMIT 1`).
+		Bind(dbx.Params{"system": systemId, "device": deviceId, "meter": m.Name}).One(&last)
+	haveLast := err == nil
+	if haveLast && ts <= last.Lastts {
+		return nil
+	}
+	var dt int64
+	if haveLast && last.Lastts > 0 {
+		dt = ts - last.Lastts
+	}
+	add, src := 0.0, ""
+	watts := m.Watts
+	integrate := func() {
+		w := *watts
+		if last.Hasw {
+			w = (w + last.Lastw) / 2
+		}
+		add, src = w*float64(dt)/3.6e6, "I"
+	}
+	switch {
+	case m.Kwh != nil && haveLast && last.Hasctr && dt > 0:
+		if *m.Kwh >= last.Lastctr {
+			add, src = *m.Kwh-last.Lastctr, "C"
+		} else if watts != nil && dt <= snmpMaxGap { // counter reset
+			integrate()
+		}
+	case watts != nil && dt > 0 && dt <= snmpMaxGap:
+		integrate()
+	}
+	derived := false
+	if watts == nil && src == "C" && dt > 0 {
+		w := add * 3.6e6 / float64(dt)
+		watts, derived = &w, true
+	}
+
+	ym := ymonth(ts)
+	var row snmpEnergyRow
+	if haveLast && last.Ymonth == ym {
+		row = last
+	} else {
+		row = snmpEnergyRow{Id: snmpEnergyId(systemId, deviceId, m.Name, ym), Ymonth: ym}
+	}
+	row.Kwh += add
+	if watts != nil {
+		row.Wsum += *watts
+		row.Samples++
+		if !derived && *watts > row.Peakw {
+			row.Peakw = *watts
+		}
+	}
+	if src != "" && !strings.Contains(row.Src, src) {
+		row.Src += src
+	}
+	row.Lastts = ts
+	row.Hasw, row.Lastw = watts != nil, 0
+	if watts != nil {
+		row.Lastw = *watts
+	}
+	row.Hasctr, row.Lastctr = m.Kwh != nil, 0
+	if m.Kwh != nil {
+		row.Lastctr = *m.Kwh
+	}
+	params := dbx.Params{
+		"id": row.Id, "system": systemId, "device": deviceId, "name": name, "meter": m.Name, "ymonth": row.Ymonth,
+		"kwh": row.Kwh, "peakw": row.Peakw, "wsum": row.Wsum, "samples": row.Samples, "src": row.Src,
+		"ts": ts, "lastw": row.Lastw, "hasw": row.Hasw, "lastctr": row.Lastctr, "hasctr": row.Hasctr,
+	}
+	_, err = app.DB().NewQuery(`INSERT INTO snmp_energy
+		(id, system, device, name, meter, ymonth, kwh, peakw, wsum, samples, src, firstts, lastts, lastw, hasw, lastctr, hasctr)
+		VALUES ({:id}, {:system}, {:device}, {:name}, {:meter}, {:ymonth}, {:kwh}, {:peakw}, {:wsum}, {:samples}, {:src}, {:ts}, {:ts}, {:lastw}, {:hasw}, {:lastctr}, {:hasctr})
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name, kwh = excluded.kwh, peakw = excluded.peakw, wsum = excluded.wsum,
+		samples = excluded.samples, src = excluded.src, lastts = excluded.lastts, lastw = excluded.lastw, hasw = excluded.hasw,
+		lastctr = excluded.lastctr, hasctr = excluded.hasctr`).Bind(params).Execute()
+	return err
+}
+
+// ymonth returns the calendar month of a unix time in the hub's local time zone as YYYYMM.
+func ymonth(ts int64) int {
+	t := time.Unix(ts, 0).In(time.Local)
+	return t.Year()*100 + int(t.Month())
+}
+
+// ---------------------------------------------------------------- target sync
+
+// SnmpTargetFromRecord builds an agent target from a snmp_devices record.
+func SnmpTargetFromRecord(r *core.Record) snmp.Target {
+	t := snmp.Target{
+		ID:             r.Id,
+		Name:           r.GetString("name"),
+		Host:           strings.TrimSpace(r.GetString("host")),
+		Port:           uint16(r.GetInt("port")),
+		Version:        r.GetString("version"),
+		Community:      r.GetString("community"),
+		User:           r.GetString("user"),
+		AuthProto:      r.GetString("authProto"),
+		AuthPass:       r.GetString("authPass"),
+		PrivProto:      r.GetString("privProto"),
+		PrivPass:       r.GetString("privPass"),
+		Context:        r.GetString("context"),
+		Interval:       uint16(r.GetInt("interval")),
+		Timeout:        uint16(r.GetInt("timeout")),
+		ModbusUnit:     uint8(r.GetInt("modbusUnit")),
+		ModbusReg:      uint16(r.GetInt("modbusReg")),
+		ModbusType:     r.GetString("modbusType"),
+		ModbusScale:    r.GetFloat("modbusScale"),
+		SkipInterfaces: r.GetBool("skipInterfaces"),
+	}
+	var labels map[string]string
+	if err := r.UnmarshalJSONField("labels", &labels); err == nil && len(labels) > 0 {
+		t.Labels = labels
+	}
+	return t
+}
+
+// GetSnmpTargetsForSystem returns the enabled SNMP devices assigned to a system.
+func (sm *SystemManager) GetSnmpTargetsForSystem(systemId string) ([]snmp.Target, error) {
+	records, err := sm.hub.FindAllRecords("snmp_devices", dbx.HashExp{"system": systemId, "enabled": true})
+	if err != nil {
+		return nil, err
+	}
+	targets := make([]snmp.Target, 0, len(records))
+	for _, r := range records {
+		targets = append(targets, SnmpTargetFromRecord(r))
+	}
+	return targets, nil
+}
+
+// MarkSnmpChanged flags a system for a target sync and, if its agent is known to
+// support SNMP and is connected, syncs right away.
+func (sm *SystemManager) MarkSnmpChanged(systemId string) {
+	sys, err := sm.GetSystem(systemId)
+	if err != nil {
+		return // not connected or paused; synced on the next connect
+	}
+	sys.snmpNeedSync.Store(true)
+	if sys.snmpCapable.Load() && sys.GetStatus() == "up" {
+		go sys.syncPendingSnmp()
+	}
+}
+
+// noteSnmpCapability records whether the agent can poll SNMP and syncs pending targets.
+func (sys *System) noteSnmpCapability(capable bool) {
+	sys.snmpCapable.Store(capable)
+	if capable {
+		sys.syncPendingSnmp()
+	}
+}
+
+// syncPendingSnmp sends the full target list if it changed or the agent reconnected.
+func (sys *System) syncPendingSnmp() {
+	if !sys.snmpCapable.Load() || !sys.snmpNeedSync.Swap(false) {
+		return
+	}
+	if err := sys.SyncSnmpTargets(); err != nil {
+		sys.snmpNeedSync.Store(true)
+		sys.manager.hub.Logger().Warn("failed to sync SNMP targets to agent", "system", sys.Id, "err", err)
+	}
+}
+
+// SyncSnmpTargets replaces the agent's SNMP targets with the system's enabled devices.
+func (sys *System) SyncSnmpTargets() error {
+	targets, err := sys.manager.GetSnmpTargetsForSystem(sys.Id)
+	if err != nil {
+		return fmt.Errorf("failed to load SNMP devices: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var resp snmp.SyncResponse
+	return sys.request(ctx, common.SyncSnmpTargets, snmp.SyncRequest{Targets: targets}, &resp)
+}
+
+// TestSnmpTarget asks the agent to poll a target once and returns the result.
+func (sys *System) TestSnmpTarget(t snmp.Target) (*snmp.Node, error) {
+	if !sys.snmpCapable.Load() {
+		return nil, fmt.Errorf("the agent of this system has no SNMP poller (it needs the SNMP build of the agent)")
+	}
+	timeout := time.Duration(max(t.Timeout, 3))*time.Second*4 + 20*time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	var node snmp.Node
+	if err := sys.request(ctx, common.TestSnmpTarget, snmp.TestRequest{Target: t}, &node); err != nil {
+		return nil, err
+	}
+	return &node, nil
+}
+
+// SnmpDiscovery starts, reads or cancels a discovery job on the agent.
+func (sys *System) SnmpDiscovery(req snmp.DiscoveryRequest) (snmp.DiscoveryState, error) {
+	var state snmp.DiscoveryState
+	if !sys.snmpCapable.Load() {
+		return state, fmt.Errorf("the agent of this system has no SNMP poller (it needs the SNMP build of the agent)")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.SnmpDiscovery, req, &state)
+	return state, err
+}
+
+// MinVersionHostInterfaces is the first agent that answers HostInterfaces.
+var MinVersionHostInterfaces = semver.MustParse("0.22.1")
+
+// HostInterfaces asks the agent for its host's network interfaces (fork addition).
+// MinVersionNodeScan is the first agent that scans nodes for the Nodes app.
+var MinVersionNodeScan = semver.MustParse("0.23.0")
+
+// NodeScan starts ("start") or reads ("get") an nmap/vulners scan of one address on
+// the system's agent.
+func (sys *System) NodeScan(op, ip string) (nodescan.State, error) {
+	var out nodescan.State
+	if sys.getAgentVersion().LT(MinVersionNodeScan) {
+		return out, fmt.Errorf("the agent of this system is version %s; update it to %s or later to scan nodes", sys.getAgentVersion(), MinVersionNodeScan)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.NodeScan, nodescan.Request{Op: op, IP: ip}, &out)
+	return out, err
+}
+
+func (sys *System) HostInterfaces(modules bool) (hostif.Response, error) {
+	var out hostif.Response
+	if sys.getAgentVersion().LT(MinVersionHostInterfaces) {
+		return out, fmt.Errorf("the agent of this system is version %s; update it to %s or later to see its interfaces", sys.getAgentVersion(), MinVersionHostInterfaces)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.HostInterfaces, hostif.Request{Modules: modules}, &out)
+	return out, err
+}

@@ -16,8 +16,11 @@ import (
 	"github.com/gliderlabs/ssh"
 	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/agent/deltatracker"
+	"github.com/henrygd/beszel/agent/nodescan"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/common"
+	"github.com/henrygd/beszel/internal/entities/monitor"
+	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/entities/system"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -42,6 +45,8 @@ type Agent struct {
 	netErrorCounters          map[uint16]map[string][4]uint64                       // Previous NIC error and discard counters per cache interval
 	dockerManager             *dockerManager                                        // Manages Docker API requests
 	proxmoxManager            *proxmoxManager                                       // Manages Proxmox VE API requests
+	nodeScans                 *nodescan.Manager                                     // Nodes-app scans (fork addition)
+	snmpManager               *snmpManager                                          // Polls SNMP targets synced from the hub (fork addition)
 	sensorConfig              *SensorConfig                                         // Sensors config
 	tempsReading              atomic.Bool                                           // A temperature read is still running (possibly blocked in the kernel)
 	fansReading               atomic.Bool                                           // A fan read is still running (possibly blocked in the kernel)
@@ -126,6 +131,12 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 
 	// initialize proxmox manager (nil unless PROXMOX_TOKEN is set)
 	agent.proxmoxManager = newProxmoxManager()
+
+	// initialize SNMP poller; it stays idle until the hub syncs targets
+	agent.snmpManager = newSnmpManager()
+	agent.nodeScans = nodescan.NewManager(func(ctx context.Context, ip string) (int64, error) {
+		return monitorICMP(ctx, ip, monitor.IPVersionAuto)
+	})
 
 	// initialize system info
 	agent.refreshSystemDetails()
@@ -244,6 +255,18 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 			slog.Debug("Proxmox", "guests", len(guests))
 		} else {
 			slog.Debug("Proxmox", "err", err)
+		}
+	}
+
+	if a.snmpManager != nil {
+		data.Info.SnmpCapable = true
+		if nodes, ok := a.snmpManager.Nodes(cacheTimeMs == defaultDataCacheTimeMs); ok {
+			data.Info.Snmp = snmp.Counts(nodes)
+			// full node data only on the regular interval; realtime requests get the counts
+			if cacheTimeMs == defaultDataCacheTimeMs {
+				data.Snmp = nodes
+				data.SnmpUpdated = true
+			}
 		}
 	}
 

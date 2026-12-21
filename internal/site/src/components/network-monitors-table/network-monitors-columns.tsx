@@ -20,6 +20,7 @@ import {
 	ShieldOffIcon,
 	Layers2Icon,
 	TagIcon,
+	FolderTreeIcon,
 } from "lucide-react"
 import { t } from "@lingui/core/macro"
 import type { NetworkMonitorRecord, SystemRecord } from "@/types"
@@ -76,10 +77,13 @@ export function getMonitorColumns({
 	onEdit,
 	onDelete,
 	onSetEnabled,
+	groupNames = {},
 }: {
 	onEdit?: (monitor: NetworkMonitorRecord) => void
 	onDelete?: (monitors: NetworkMonitorRecord[]) => void | Promise<void>
 	onSetEnabled?: (monitors: NetworkMonitorRecord[], enabled: boolean) => void | Promise<void>
+	/** Songololo: monitor group names by id */
+	groupNames?: Record<string, string>
 } = {}): ColumnDef<NetworkMonitorRecord>[] {
 	// Sort on the record: a group row has no target value, and its name value is the grouping value.
 	const compareText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
@@ -93,14 +97,15 @@ export function getMonitorColumns({
 		{
 			id: "select",
 			header: ({ table }) => <SelectFilteredRowsCheckbox table={table} />,
-			cell: ({ row }) => (
+			cell: ({ row }) =>
+				row.original.groupMembers ? null : (
 				<Checkbox
 					checked={row.getIsSelected()}
 					onClick={(event) => event.stopPropagation()}
 					onCheckedChange={(value) => row.toggleSelected(!!value)}
 					aria-label={t`Select row`}
 				/>
-			),
+				),
 			aggregatedCell: ({ row, table }) => <SelectGroupCheckbox row={row} table={table} />,
 			enableSorting: false,
 			enableHiding: false,
@@ -117,6 +122,20 @@ export function getMonitorColumns({
 				const primary = systemNameA.localeCompare(systemNameB)
 				if (primary !== 0) {
 					return primary
+				}
+				// Songololo: within a system, each group's row sits right above its monitors;
+				// ungrouped monitors come after the groups
+				const groupOf = (m: NetworkMonitorRecord) => (m.groupMembers ? m.name : groupNames[m.group ?? ""] ?? "")
+				const ga = groupOf(a.original)
+				const gb = groupOf(b.original)
+				if (ga !== gb) {
+					if (!ga) return 1
+					if (!gb) return -1
+					return compareText(ga, gb)
+				}
+				const rowOrder = Number(!!b.original.groupMembers) - Number(!!a.original.groupMembers)
+				if (rowOrder !== 0) {
+					return rowOrder
 				}
 				return a.original.target.localeCompare(b.original.target)
 			},
@@ -156,6 +175,25 @@ export function getMonitorColumns({
 			},
 		},
 		{
+			id: "group",
+			meta: { label: () => t`Group`, Icon: FolderTreeIcon },
+			accessorFn: (record) => (record.groupMembers ? record.name : groupNames[record.group ?? ""] ?? ""),
+			sortingFn: (a, b) => {
+				const va = a.original.groupMembers ? a.original.name : groupNames[a.original.group ?? ""] ?? ""
+				const vb = b.original.groupMembers ? b.original.name : groupNames[b.original.group ?? ""] ?? ""
+				// a group row sorts just before its members
+				return compareText(va, vb) || Number(!!b.original.groupMembers) - Number(!!a.original.groupMembers)
+			},
+			header: sortableHeader,
+			cell: ({ getValue }) => {
+				const name = getValue() as string
+				if (!name) {
+					return <span className="ms-1.5 text-muted-foreground">-</span>
+				}
+				return <span className="ms-1.5 block max-w-40 truncate">{name}</span>
+			},
+		},
+		{
 			id: "target",
 			meta: { label: () => t`Target`, Icon: GlobeIcon },
 			sortingFn: (a, b) => compareText(targetOf(a), targetOf(b)),
@@ -167,6 +205,27 @@ export function getMonitorColumns({
 			cell: ({ row, getValue }) => {
 				const monitor = row.original
 				const { status } = useStore($allSystemsById)[monitor.system] || {}
+				if (monitor.groupMembers) {
+					const count = monitor.groupMembers.length
+					let groupColor = "bg-green-500"
+					if (!monitor.enabled || status === SystemStatus.Paused) {
+						groupColor = "bg-primary/40"
+					} else if (status === SystemStatus.Down || status === SystemStatus.Pending) {
+						groupColor = "bg-yellow-500"
+					} else if (monitor.updated && !monitor.res) {
+						groupColor = "bg-red-500"
+					}
+					return (
+						<div className="ms-1.5 max-w-64 flex gap-2 items-center tabular-nums" title={monitor.target}>
+							<span className={cn("shrink-0 size-2 rounded-full", groupColor)} />
+							<FolderTreeIcon className="size-3.5 shrink-0 text-muted-foreground" />
+							<span className="truncate">
+								<Plural value={count} one="# monitor" other="# monitors" />
+								{count > 0 && <span className="text-muted-foreground"> · {monitor.target}</span>}
+							</span>
+						</div>
+					)
+				}
 
 				let color = "bg-green-500"
 				if (!monitor.enabled || status === SystemStatus.Paused) {
@@ -191,6 +250,14 @@ export function getMonitorColumns({
 			header: sortableHeader,
 			cell: ({ row, getValue }) => {
 				const protocol = getValue() as string
+				if (row.original.groupMembers) {
+					return (
+						<Badge className="uppercase gap-1 bg-sky-500/15! text-sky-700 dark:text-sky-400">
+							<FolderTreeIcon className="size-3" />
+							<Trans>Group</Trans>
+						</Badge>
+					)
+				}
 				if (row.original.skipTlsVerify) {
 					return (
 						<Badge className={cn("uppercase gap-1", protocolColors.insecure)}>
@@ -207,7 +274,10 @@ export function getMonitorColumns({
 			meta: { label: () => t`IP Version`, Icon: Layers2Icon },
 			accessorFn: (record) => record.ipVersion ?? 0,
 			header: sortableHeader,
-			cell: ({ getValue }) => {
+			cell: ({ row, getValue }) => {
+				if (row.original.groupMembers) {
+					return <span className="ms-1.5 text-muted-foreground">-</span>
+				}
 				const ipVersion = getValue() as number
 				return <Badge variant="secondary">{ipVersion ? `IPv${ipVersion}` : <Trans>Auto</Trans>}</Badge>
 			},
@@ -364,14 +434,16 @@ export function getMonitorColumns({
 									</>
 								)}
 							</DropdownMenuItem>
-							<DropdownMenuItem
-								onClick={() => {
-									copyToClipboard(formatBulkMonitorLine(monitor))
-								}}
-							>
-								<CopyIcon className="me-2.5 size-4" />
-								<Trans>Copy bulk config</Trans>
-							</DropdownMenuItem>
+							{!monitor.groupMembers && (
+								<DropdownMenuItem
+									onClick={() => {
+										copyToClipboard(formatBulkMonitorLine(monitor))
+									}}
+								>
+									<CopyIcon className="me-2.5 size-4" />
+									<Trans>Copy bulk config</Trans>
+								</DropdownMenuItem>
+							)}
 							<DropdownMenuSeparator />
 							<DropdownMenuItem
 								onClick={() => {
@@ -379,7 +451,7 @@ export function getMonitorColumns({
 								}}
 							>
 								<Trash2Icon className="me-2.5 size-4" />
-								<Trans>Delete</Trans>
+								{monitor.groupMembers ? <Trans>Delete group</Trans> : <Trans>Delete</Trans>}
 							</DropdownMenuItem>
 						</DropdownMenuContent>
 					</DropdownMenu>

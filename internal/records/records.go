@@ -11,6 +11,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/container"
 	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/proxmox"
+	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/entities/system"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -92,8 +93,8 @@ func (rm *RecordManager) CreateLongerRecords() {
 	err := rm.app.RunInTransaction(func(txApp core.App) error {
 		var err error
 
-		collections := [3]*core.Collection{}
-		for i, name := range [3]string{"system_stats", "container_stats", "pve_stats"} {
+		collections := [4]*core.Collection{}
+		for i, name := range [4]string{"system_stats", "container_stats", "pve_stats", "snmp_stats"} {
 			collections[i], err = txApp.FindCachedCollectionByNameOrId(name)
 			if err != nil {
 				return err
@@ -177,6 +178,8 @@ func (rm *RecordManager) CreateLongerRecords() {
 						longerRecord.Set("stats", AverageContainerStats(shorterRecords))
 					case "pve_stats":
 						longerRecord.Set("stats", AverageProxmoxStats(shorterRecords))
+					case "snmp_stats":
+						longerRecord.Set("stats", AverageSnmpStats(shorterRecords))
 					}
 					if err := txApp.SaveNoValidate(longerRecord); err != nil {
 						txApp.Logger().Error("failed to save longer record", "err", err)
@@ -808,6 +811,64 @@ func AverageProxmoxStatsSlice(records [][]proxmox.GuestStats) []proxmox.GuestSta
 		})
 	}
 	slices.SortFunc(result, func(a, b proxmox.GuestStats) int { return cmp.Compare(a.VMID, b.VMID) })
+	return result
+}
+
+// AverageSnmpStats averages SNMP node chart samples by node id (fork addition).
+// Only answering nodes are stored, so a missing node counts as zero like Proxmox guests.
+func AverageSnmpStats(records []StatsRecord) []snmp.Stats {
+	if len(records) == 0 {
+		return []snmp.Stats{}
+	}
+	type sum struct {
+		name                           string
+		cpu, mem, temp, power, clients float64
+		net                            [2]float64
+		samples                        float64
+	}
+	sums := make(map[string]*sum)
+	for _, record := range records {
+		var ns []snmp.Stats
+		if err := json.Unmarshal(record.Stats, &ns); err != nil {
+			continue
+		}
+		for _, n := range ns {
+			s, ok := sums[n.ID]
+			if !ok {
+				s = &sum{}
+				sums[n.ID] = s
+			}
+			s.name = n.Name
+			s.cpu += n.Cpu
+			s.mem += n.Mem
+			s.temp += n.Temp
+			s.power += n.Power
+			s.clients += n.Clients
+			s.net[0] += float64(n.NetIO[0])
+			s.net[1] += float64(n.NetIO[1])
+			s.samples++
+		}
+	}
+	count := float64(len(records))
+	result := make([]snmp.Stats, 0, len(sums))
+	for id, s := range sums {
+		// temperatures are averaged over the samples that had them, not over the period
+		temp := 0.0
+		if s.samples > 0 {
+			temp = s.temp / s.samples
+		}
+		result = append(result, snmp.Stats{
+			ID:      id,
+			Name:    s.name,
+			Cpu:     twoDecimals(s.cpu / count),
+			Mem:     twoDecimals(s.mem / count),
+			Temp:    twoDecimals(temp),
+			Power:   twoDecimals(s.power / count),
+			Clients: twoDecimals(s.clients / count),
+			NetIO:   [2]uint64{uint64(s.net[0] / count), uint64(s.net[1] / count)},
+		})
+	}
+	slices.SortFunc(result, func(a, b snmp.Stats) int { return cmp.Compare(a.ID, b.ID) })
 	return result
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/proxmox"
 	"github.com/henrygd/beszel/internal/entities/smart"
+	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/henrygd/beszel/internal/entities/systemd"
 	"github.com/henrygd/beszel/internal/entities/zfs"
@@ -63,6 +64,9 @@ type System struct {
 
 	// A fresh connection needs a full monitor configuration sync.
 	monitorsNeedSync atomic.Bool
+	// SNMP poller (fork addition): targets need a sync, and whether the agent can poll SNMP.
+	snmpNeedSync atomic.Bool
+	snmpCapable  atomic.Bool
 	// Serialize persistence from scheduled updates and resumes through commit.
 	recordsMu sync.Mutex
 	// Protected by recordsMu; realtime reads don't consume probes.
@@ -335,6 +339,13 @@ func (sys *System) createRecords(data *system.CombinedData) (*core.Record, error
 			}
 		}
 
+		// SNMP nodes polled by the agent (fork addition), only on regular-interval snapshots
+		if data.SnmpUpdated {
+			if err := createSnmpRecords(txApp, data.Snmp, sys.Id); err != nil {
+				return err
+			}
+		}
+
 		// Update systemd service records when the agent reports a fresh snapshot.
 		// The length check keeps snapshots from older agents working, while the
 		// explicit marker lets newer agents report that a fresh snapshot is empty.
@@ -457,6 +468,7 @@ func sanitizeNilEntries(data *system.CombinedData) {
 	}
 	data.Containers = slices.DeleteFunc(data.Containers, func(c *container.Stats) bool { return c == nil })
 	data.Proxmox = slices.DeleteFunc(data.Proxmox, func(g *proxmox.Guest) bool { return g == nil })
+	data.Snmp = slices.DeleteFunc(data.Snmp, func(n *snmp.Node) bool { return n == nil })
 	maps.DeleteFunc(data.Stats.ExtraFs, func(_ string, fs *system.FsStats) bool { return fs == nil })
 	maps.DeleteFunc(data.Stats.ZfsPools, func(_ string, p *system.ZfsPool) bool { return p == nil })
 }
@@ -862,6 +874,7 @@ func (sys *System) getSSHTransport() (*transport.SSHTransport, error) {
 func (sys *System) onSSHConnect(agentVersion semver.Version) {
 	sys.setAgentVersion(agentVersion)
 	sys.monitorsNeedSync.Store(true)
+	sys.snmpNeedSync.Store(true)
 	sys.manager.resetFailedSmartFetchState(sys.Id)
 	sys.manager.resetFailedZfsFetchState(sys.Id)
 }
@@ -887,6 +900,7 @@ func (sys *System) fetchDataFromAgent(options common.DataRequestOptions) (*syste
 		wsData, err := sys.fetchDataViaWebSocket(options)
 		if err == nil {
 			sys.syncPendingNetworkMonitors()
+			sys.noteSnmpCapability(wsData.Info.SnmpCapable)
 			return wsData, nil
 		}
 		// A slow collection doesn't mean the connection is broken. Closing it
@@ -903,6 +917,7 @@ func (sys *System) fetchDataFromAgent(options common.DataRequestOptions) (*syste
 		return nil, err
 	}
 	sys.syncPendingNetworkMonitors()
+	sys.noteSnmpCapability(sshData.Info.SnmpCapable)
 	return sshData, nil
 }
 

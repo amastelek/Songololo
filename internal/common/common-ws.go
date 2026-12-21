@@ -35,6 +35,21 @@ const (
 	// Add new actions here...
 )
 
+// SNMP poller actions (fork addition). Numbered far from upstream's iota sequence so
+// upstream can keep adding actions without colliding.
+const (
+	// Replace the SNMP targets the agent polls.
+	SyncSnmpTargets WebSocketAction = 200
+	// Poll one SNMP target immediately and return the result.
+	TestSnmpTarget WebSocketAction = 201
+	// Start, read or cancel an SNMP discovery job on the agent.
+	SnmpDiscovery WebSocketAction = 202
+	// Read the agent host's network interfaces, with ethtool and SFP module data.
+	HostInterfaces WebSocketAction = 203
+	// NodeScan starts or reads an nmap/vulners scan of one address (fork addition)
+	NodeScan WebSocketAction = 204
+)
+
 // HubRequest defines the structure for requests sent from hub to agent.
 type HubRequest[T any] struct {
 	Action WebSocketAction `cbor:"0,keyasint"`

@@ -51,14 +51,20 @@ import { isReadOnlyUser, pb, queueUserSettings } from "@/lib/api"
 import { SystemStatus } from "@/lib/enums"
 import { $allSystemsById, $direction, $userSettings, getUserChartTime } from "@/lib/stores"
 import { cn, formatShortDate, matchesTableFilter, parseSemVer } from "@/lib/utils"
-import type { ChartOptions, MonitorCertInfo, NetworkMonitorRecord } from "@/types"
+import type { ChartOptions, MonitorCertInfo, NetworkMonitorGroupRecord, NetworkMonitorRecord } from "@/types"
 import { AddMonitorDialog, EditMonitorDialog, MonitorMultiSelect, SystemMultiSelect } from "./monitor-dialog"
+import { MonitorGroupDialog } from "./monitor-group-dialog"
+import { buildGroupRows, combineGroupStats, isGroupRow, useMonitorGroups } from "@/lib/monitor-groups"
+import { withMonitorGaps } from "@/lib/network-monitor-utils"
+import { chartTimeData } from "@/lib/utils"
 import {
 	ArrowLeftRightIcon,
 	CrosshairIcon,
 	EthernetPortIcon,
 	GlobeIcon,
 	GroupIcon,
+	FolderTreeIcon,
+	FolderPlusIcon,
 	LandmarkIcon,
 	Layers2Icon,
 	LoaderCircleIcon,
@@ -166,6 +172,25 @@ export default function NetworkMonitorsTableNew({
 	const [deleteOpen, setDeleteOpen] = useState(false)
 	const [pendingDelete, setPendingDelete] = useState<NetworkMonitorRecord[]>([])
 	const [editingMonitor, setEditingMonitor] = useState<NetworkMonitorRecord>()
+	// Songololo: monitor groups, shown as rows that report like one monitor
+	const allGroups = useMonitorGroups(systemId)
+	const groups = useMemo(() => {
+		const systems = new Set(monitors.map((m) => m.system))
+		// on the all-systems page, only groups of listed systems (or empty ones on known systems)
+		return systemId ? allGroups : allGroups.filter((g) => systems.has(g.system) || $allSystemsById.get()[g.system])
+	}, [allGroups, monitors, systemId])
+	const groupRows = useMemo(() => buildGroupRows(groups, monitors), [groups, monitors])
+	const groupNames = useMemo(() => Object.fromEntries(groups.map((g) => [g.id, g.name])), [groups])
+	const tableData = useMemo(() => [...groupRows, ...monitors], [groupRows, monitors])
+	const [groupDialogOpen, setGroupDialogOpen] = useState(false)
+	const [editingGroup, setEditingGroup] = useState<NetworkMonitorGroupRecord | null>(null)
+	const openGroupDialog = useCallback(
+		(groupId?: string) => {
+			setEditingGroup(groupId ? (groups.find((g) => g.id === groupId) ?? null) : null)
+			setGroupDialogOpen(true)
+		},
+		[groups]
+	)
 
 	const { toast } = useToast()
 	const canManageMonitors = !isReadOnlyUser()
@@ -200,12 +225,21 @@ export default function NetworkMonitorsTableNew({
 
 	const handleConfirmDelete = async () => {
 		setDeleteOpen(false)
-		const ids = pendingDelete.map((monitor) => monitor.id)
-		if (!ids.length) {
+		const groupIds = pendingDelete.filter(isGroupRow).map((row) => row.groupId as string)
+		const ids = pendingDelete.filter((monitor) => !isGroupRow(monitor)).map((monitor) => monitor.id)
+		if (!ids.length && !groupIds.length) {
 			return
 		}
 
 		try {
+			// deleting a group keeps its monitors, ungrouped
+			for (const groupId of groupIds) {
+				await pb.collection("network_monitor_groups").delete(groupId)
+			}
+			if (!ids.length) {
+				setPendingDelete([])
+				return
+			}
 			if (ids.length === 1) {
 				await pb.collection("network_monitors").delete(ids[0])
 			} else {
@@ -228,7 +262,12 @@ export default function NetworkMonitorsTableNew({
 				return
 			}
 
-			const pendingUpdates = monitorsToUpdate.filter((monitor) => monitor.enabled !== enabled)
+			const memberIds = new Set(monitorsToUpdate.flatMap((m) => m.groupMembers ?? []))
+			const expanded = [
+				...monitorsToUpdate.filter((m) => !isGroupRow(m)),
+				...monitors.filter((m) => memberIds.has(m.id)),
+			]
+			const pendingUpdates = expanded.filter((monitor) => monitor.enabled !== enabled)
 			if (!pendingUpdates.length) {
 				return
 			}
@@ -251,19 +290,22 @@ export default function NetworkMonitorsTableNew({
 				})
 			}
 		},
-		[runMonitorBatch, toast]
+		[runMonitorBatch, toast, monitors]
 	)
 
 	const columns = useMemo(() => {
 		let columns = getMonitorColumns({
-			onEdit: setEditingMonitor,
+			onEdit: (monitor) => (isGroupRow(monitor) ? openGroupDialog(monitor.groupId) : setEditingMonitor(monitor)),
 			onDelete: handleDeleteRequest,
 			onSetEnabled: handleSetEnabled,
+			groupNames,
 		})
+		// the group column only matters once there are groups
+		columns = groups.length ? columns : columns.filter((col) => col.id !== "group")
 		columns = systemId ? columns.filter((col) => col.id !== "system") : columns
 		columns = canManageMonitors ? columns : columns.filter((col) => col.id !== "actions" && col.id !== "select")
 		return columns
-	}, [canManageMonitors, handleDeleteRequest, handleSetEnabled, systemId])
+	}, [canManageMonitors, handleDeleteRequest, handleSetEnabled, systemId, groupNames, groups.length, openGroupDialog])
 
 	// Names are unique per system, so grouping by name only applies to the all-systems table.
 	const canGroupByName = !systemId && monitors.some((monitor) => monitor.name)
@@ -277,7 +319,8 @@ export default function NetworkMonitorsTableNew({
 	}
 
 	const table = useReactTable({
-		data: monitors,
+		data: tableData,
+		enableRowSelection: (row) => !isGroupRow(row.original),
 		columns,
 		getRowId: (row) => row.id,
 		getCoreRowModel: getCoreRowModel(),
@@ -335,7 +378,10 @@ export default function NetworkMonitorsTableNew({
 	})
 
 	const rows = table.getRowModel().rows
-	const selectedMonitors = table.getFilteredSelectedRowModel().rows.map((row) => row.original)
+	const selectedMonitors = table
+		.getFilteredSelectedRowModel()
+		.rows.map((row) => row.original)
+		.filter((monitor) => !isGroupRow(monitor))
 	const visibleColumns = table.getVisibleLeafColumns()
 	const visibleColumnsKey = visibleColumns.map((column) => column.id).join(",")
 
@@ -380,6 +426,23 @@ export default function NetworkMonitorsTableNew({
 								</TableSettingsSection>
 							) : null}
 						</TableSettingsMenu>
+						{canManageMonitors ? (
+							<Button variant="outline" onClick={() => openGroupDialog()} disabled={!monitors.length}>
+								<FolderPlusIcon className="size-4 me-1" />
+								<span className="hidden sm:inline">
+									<Trans>Add Group</Trans>
+								</span>
+							</Button>
+						) : null}
+						{canManageMonitors ? (
+							<MonitorGroupDialog
+								open={groupDialogOpen}
+								setOpen={setGroupDialogOpen}
+								group={editingGroup}
+								systemId={systemId}
+								monitors={monitors}
+							/>
+						) : null}
 						{canManageMonitors ? <AddMonitorDialog systemId={systemId} monitors={monitors} /> : null}
 						{canManageMonitors ? (
 							<EditMonitorDialog
@@ -408,7 +471,11 @@ export default function NetworkMonitorsTableNew({
 										<Trans>Are you sure?</Trans>
 									</AlertDialogTitle>
 									<AlertDialogDescription>
-										<Trans>This will permanently delete all selected records from the database.</Trans>
+										{pendingDelete.length > 0 && pendingDelete.every(isGroupRow) ? (
+											<Trans>This deletes the group. Its monitors and their history are kept.</Trans>
+										) : (
+											<Trans>This will permanently delete all selected records from the database.</Trans>
+										)}
 									</AlertDialogDescription>
 								</AlertDialogHeader>
 								<AlertDialogFooter>
@@ -645,6 +712,33 @@ function NetworkMonitorSheetContent({
 	/** Whether `monitors` covers every system, so other systems' monitors needn't be fetched. */
 	includesAllSystems: boolean
 }) {
+	if (isGroupRow(monitor)) {
+		return <MonitorGroupSheetContent open={open} onOpenChange={onOpenChange} group={monitor} monitors={monitors} />
+	}
+	return (
+		<MonitorSheetContent
+			open={open}
+			onOpenChange={onOpenChange}
+			monitor={monitor}
+			monitors={monitors.filter((m) => !isGroupRow(m))}
+			includesAllSystems={includesAllSystems}
+		/>
+	)
+}
+
+function MonitorSheetContent({
+	open,
+	onOpenChange,
+	monitor,
+	monitors,
+	includesAllSystems,
+}: {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	monitor: NetworkMonitorRecord
+	monitors: NetworkMonitorRecord[]
+	includesAllSystems: boolean
+}) {
 	// Keep monitor exploration independent of the system charts' time range.
 	const [chartTimeStore] = useState(() => {
 		const defaultTime = getUserChartTime()
@@ -815,6 +909,132 @@ function NetworkMonitorSheetContent({
 								chartData={chartData}
 								empty={!hasMonitorStats}
 								showFilter={false}
+							/>
+						</>
+					)}
+				</div>
+			</SheetContent>
+		</Sheet>
+	)
+}
+
+/**
+ * Songololo: a group's sheet. The top charts treat the group as one monitor (average of
+ * its members); the charts below show each member.
+ */
+function MonitorGroupSheetContent({
+	open,
+	onOpenChange,
+	group,
+	monitors,
+}: {
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	group: NetworkMonitorRecord
+	monitors: NetworkMonitorRecord[]
+}) {
+	const [chartTimeStore] = useState(() => {
+		const defaultTime = getUserChartTime()
+		return atom(defaultTime === "1m" ? "1h" : defaultTime)
+	})
+	const chartTime = useStore(chartTimeStore)
+	const direction = useStore($direction)
+	const systems = useStore($allSystemsById)
+	const system = systems[group.system]
+	const [memberFilterStore] = useState(() => atom(""))
+
+	const memberIds = group.groupMembers ?? []
+	const members = useMemo(
+		() => monitors.filter((m) => !isGroupRow(m) && memberIds.includes(m.id)),
+		[monitors, memberIds.join(",")]
+	)
+	const memberStats = useNetworkMonitorStats({
+		systemId: group.system,
+		monitorIds: memberIds.length ? memberIds : [group.id],
+		interval: group.interval,
+		chartTime,
+		enabled: open && memberIds.length > 0,
+	})
+	const groupStats = useMemo(() => {
+		const combined = combineGroupStats(memberStats, memberIds, group.id)
+		return withMonitorGaps(combined, { id: group.id, interval: group.interval }, chartTimeData[chartTime].expectedInterval)
+	}, [memberStats, memberIds.join(","), group.id, group.interval, chartTime])
+
+	const chartData = useMemo<ChartOptions>(
+		() => ({
+			agentVersion: parseSemVer(system?.info?.v),
+			orientation: direction === "rtl" ? "right" : "left",
+			chartTime,
+		}),
+		[system?.info?.v, direction, chartTime]
+	)
+	const hasGroupStats = groupStats.some((record) => record.stats?.[group.id] != null)
+	const hasMemberStats = memberStats.some((record) => record.stats != null)
+	const memberLabel = (m: NetworkMonitorRecord) => m.name || getMonitorTarget(m)
+
+	return (
+		<Sheet open={open} onOpenChange={onOpenChange}>
+			<SheetContent className="w-full sm:max-w-220 overflow-auto p-4 sm:p-6">
+				<SheetHeader className="mb-0 border-b p-0 pb-4">
+					<SheetTitle className="flex items-center gap-2">
+						<FolderTreeIcon className="size-4 text-muted-foreground" />
+						{group.name}
+					</SheetTitle>
+					<SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+						<ServerIcon className="size-3.5 text-muted-foreground" />
+						<Link className="hover:underline" href={getPagePath($router, "system", { id: system?.id ?? "" })}>
+							{system?.name ?? ""}
+						</Link>
+						<Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-70" />
+						<CrosshairIcon className="size-3.5 text-muted-foreground" />
+						<span className="break-all">
+							{members.length ? members.map(memberLabel).join(", ") : <Trans>No monitors in this group</Trans>}
+						</span>
+						<Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-70" />
+						<span>
+							<Trans>Average of the group's monitors</Trans>
+						</span>
+					</SheetDescription>
+				</SheetHeader>
+				<div className="grid gap-4">
+					<div className="flex flex-wrap items-center gap-2">
+						<ChartTimeSelect
+							className="bg-card flex-1 min-w-0 basis-full sm:basis-0"
+							agentVersion={chartData.agentVersion}
+							chartTimeStore={chartTimeStore}
+							allowRealtime={false}
+						/>
+					</div>
+					<AvgMinMaxResponseChart monitorStats={groupStats} monitor={group} chartData={chartData} empty={!hasGroupStats} />
+					<LossChart
+						monitorStats={groupStats}
+						grid={false}
+						monitors={[group]}
+						chartData={chartData}
+						empty={!hasGroupStats}
+						showFilter={false}
+					/>
+					{members.length > 1 && (
+						<>
+							<ResponseChart
+								monitorStats={memberStats}
+								grid={false}
+								monitors={members}
+								chartData={chartData}
+								empty={!hasMemberStats}
+								getLabel={memberLabel}
+								filterStore={memberFilterStore}
+								titlePrefix={t`Monitors`}
+							/>
+							<LossChart
+								monitorStats={memberStats}
+								grid={false}
+								monitors={members}
+								chartData={chartData}
+								empty={!hasMemberStats}
+								getLabel={memberLabel}
+								filterStore={memberFilterStore}
+								titlePrefix={t`Monitors`}
 							/>
 						</>
 					)}

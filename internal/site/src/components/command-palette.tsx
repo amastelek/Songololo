@@ -12,6 +12,9 @@ import {
 	LogsIcon,
 	MailIcon,
 	NetworkIcon,
+	PlugZapIcon,
+	RouterIcon,
+	EthernetPortIcon,
 	Server,
 	ServerIcon,
 	SettingsIcon,
@@ -137,6 +140,48 @@ export default memo(function CommandPalette({ open, setOpen }: { open: boolean; 
 							<ContainerIcon className="me-2 size-4" />
 							<span>
 								<Trans>All Containers</Trans>
+							</span>
+							<CommandShortcut>
+								<Trans>Page</Trans>
+							</CommandShortcut>
+						</CommandItem>
+						<CommandItem
+							onSelect={() => {
+								navigate(getPagePath($router, "nodes"))
+								setOpen(false)
+							}}
+						>
+							<EthernetPortIcon className="me-2 size-4" />
+							<span>
+								<Trans>Nodes</Trans>
+							</span>
+							<CommandShortcut>
+								<Trans>Page</Trans>
+							</CommandShortcut>
+						</CommandItem>
+						<CommandItem
+							onSelect={() => {
+								navigate(getPagePath($router, "snmp"))
+								setOpen(false)
+							}}
+						>
+							<RouterIcon className="me-2 size-4" />
+							<span>
+								<Trans>SNMP Nodes</Trans>
+							</span>
+							<CommandShortcut>
+								<Trans>Page</Trans>
+							</CommandShortcut>
+						</CommandItem>
+						<CommandItem
+							onSelect={() => {
+								navigate(getPagePath($router, "energy"))
+								setOpen(false)
+							}}
+						>
+							<PlugZapIcon className="me-2 size-4" />
+							<span>
+								<Trans>Energy</Trans>
 							</span>
 							<CommandShortcut>
 								<Trans>Page</Trans>

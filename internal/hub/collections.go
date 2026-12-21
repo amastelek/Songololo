@@ -116,6 +116,32 @@ func setCollectionAuthSettings(app core.App) error {
 		return err
 	}
 
+	// SNMP poller (fork addition): nodes, stats and energy are written by the hub only
+	if err := applyCollectionRules(app, []string{"snmp_nodes", "snmp_stats", "snmp_energy", "network_nodes", "node_scans"}, collectionRules{
+		list: &systemScopedReadRule,
+		view: &systemScopedReadRule,
+	}); err != nil {
+		return err
+	}
+	if err := applyCollectionRules(app, []string{"network_monitor_groups"}, collectionRules{
+		list:   &systemScopedReadRule,
+		view:   &systemScopedReadRule,
+		create: &systemScopedWriteRule,
+		update: &systemScopedWriteRule,
+		delete: &systemScopedWriteRule,
+	}); err != nil {
+		return err
+	}
+	if err := applyCollectionRules(app, []string{"snmp_devices"}, collectionRules{
+		list:   &systemScopedReadRule,
+		view:   &systemScopedReadRule,
+		create: &systemScopedWriteRule,
+		update: &systemScopedWriteRule,
+		delete: &systemScopedWriteRule,
+	}); err != nil {
+		return err
+	}
+
 	if err := applyCollectionRules(app, []string{"network_monitors"}, collectionRules{
 		list:   &systemScopedReadRule,
 		view:   &systemScopedReadRule,

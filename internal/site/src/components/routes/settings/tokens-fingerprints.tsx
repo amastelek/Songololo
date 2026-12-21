@@ -3,7 +3,6 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { redirectPage } from "@nanostores/router"
 import {
 	CopyIcon,
-	ExternalLinkIcon,
 	FingerprintIcon,
 	KeyIcon,
 	MoreHorizontalIcon,
@@ -13,10 +12,9 @@ import {
 } from "lucide-react"
 import { memo, useEffect, useMemo, useState } from "react"
 import {
-	copyDockerCompose,
-	copyDockerRun,
+	copyAgentEnv,
 	copyLinuxCommand,
-	copyWindowsCommand,
+	copyLinuxReplaceCommand,
 	type DropdownItem,
 	InstallDropdown,
 } from "@/components/install-dropdowns"
@@ -31,7 +29,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { AppleIcon, DockerIcon, FreeBsdIcon, TuxIcon, WindowsIcon } from "@/components/ui/icons"
+import { TuxIcon } from "@/components/ui/icons"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -258,39 +256,19 @@ const ActionsButtonUniversalToken = memo(({ token, checked }: { token: string; c
 
 	const dropdownItems: DropdownItem[] = [
 		{
-			text: t({ message: "Copy docker compose", context: "Button to copy docker compose file content" }),
-			onClick: () => copyDockerCompose(port, publicKey, token),
-			icons: [DockerIcon],
-		},
-		{
-			text: t({ message: "Copy docker run", context: "Button to copy docker run command" }),
-			onClick: () => copyDockerRun(port, publicKey, token),
-			icons: [DockerIcon],
-		},
-		{
 			text: t`Copy Linux command`,
 			onClick: () => copyLinuxCommand(port, publicKey, token),
 			icons: [TuxIcon],
 		},
 		{
-			text: t({ message: "Homebrew command", context: "Button to copy install command" }),
-			onClick: () => copyLinuxCommand(port, publicKey, token, true),
-			icons: [TuxIcon, AppleIcon],
+			text: t`Command that replaces beszel-agent`,
+			onClick: () => copyLinuxReplaceCommand(port, publicKey, token),
+			icons: [TuxIcon],
 		},
 		{
-			text: t({ message: "Windows command", context: "Button to copy install command" }),
-			onClick: () => copyWindowsCommand(port, publicKey, token),
-			icons: [WindowsIcon],
-		},
-		{
-			text: t({ message: "FreeBSD command", context: "Button to copy install command" }),
-			onClick: () => copyLinuxCommand(port, publicKey, token),
-			icons: [FreeBsdIcon],
-		},
-		{
-			text: t`Manual setup instructions`,
-			url: "https://beszel.dev/guide/agent-installation#binary",
-			icons: [ExternalLinkIcon],
+			text: t`Copy agent settings (env file)`,
+			onClick: () => copyAgentEnv(port, publicKey, token),
+			icons: [TuxIcon],
 		},
 	]
 	return (

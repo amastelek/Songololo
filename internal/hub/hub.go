@@ -16,6 +16,7 @@ import (
 	"github.com/henrygd/beszel/internal/email"
 	"github.com/henrygd/beszel/internal/hub/config"
 	"github.com/henrygd/beszel/internal/hub/heartbeat"
+	"github.com/henrygd/beszel/internal/hub/netnodes"
 	"github.com/henrygd/beszel/internal/hub/systems"
 	"github.com/henrygd/beszel/internal/hub/utils"
 	"github.com/henrygd/beszel/internal/records"
@@ -36,10 +37,13 @@ type Hub struct {
 	hb     *heartbeat.Heartbeat
 	hbStop chan struct{}
 	// sshKeyMu guards pubKey and signer
-	sshKeyMu sync.Mutex
-	pubKey   string
-	signer   ssh.Signer
-	appURL   string
+	sshKeyMu  sync.Mutex
+	pubKey    string
+	signer    ssh.Signer
+	appURL    string
+	netNodes  *netnodes.Manager // Nodes app (fork addition)
+	scanOnce  sync.Once         // Nodes-app scans (fork addition)
+	nodeScans *nodeScans
 }
 
 // NewHub creates a new Hub instance with default configuration
@@ -93,6 +97,15 @@ func (h *Hub) StartHub() error {
 		if err := h.registerCronJobs(e); err != nil {
 			return err
 		}
+		// add the default monitors to Internet Probe groups made by the migration
+		if err := seedPendingMonitorGroups(e.App); err != nil {
+			h.Logger().Warn("failed to add default monitors", "err", err)
+		}
+		// Nodes app: MAC/ARP tables from the agents into network_nodes
+		h.netNodes = netnodes.New(e.App)
+		systems.TablesHook = h.netNodes.Add
+		h.netNodes.Start()
+		go h.runScheduler() // weekly scan of all nodes (fork addition)
 		// start server
 		if err := h.startServer(e); err != nil {
 			return err
@@ -119,6 +132,8 @@ func (h *Hub) StartHub() error {
 	h.App.OnRecordCreate("user_settings").BindFunc(h.um.InitializeUserSettings)
 
 	bindNetworkMonitorsEvents(h)
+	bindSnmpEvents(h) // SNMP poller (fork addition)
+	bindMonitorGroupEvents(h)
 	email.BindAuthEmails(h.App)
 
 	pb, ok := h.App.(*pocketbase.PocketBase)

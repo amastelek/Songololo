@@ -1,0 +1,206 @@
+#!/bin/sh
+# Songololo agent installer, served by the Songololo hub at
+#   <hub>/api/beszel/agent/install.sh
+# It downloads the agent binary from the same hub, so the agent box needs no
+# internet access, only HTTP(S) to the hub.
+#
+#   sh install-agent.sh -k "<public key>" -t "<token>" -url "<hub url>" [-p 45876]
+#   sh install-agent.sh --uninstall
+#
+# Options:
+#   -k KEY         hub public key (required)
+#   -t TOKEN       system or universal token
+#   -url URL       hub URL; the agent connects to it and downloads from it
+#   -p PORT        port (or unix socket path) the agent listens on as fallback (default 45876)
+#   -i             accept the hub's TLS certificate without checking it (self-signed)
+#   -r             stop and disable an existing beszel-agent service
+#   --no-net-admin don't give the agent CAP_NET_ADMIN (it then can't read SFP module data)
+#   --no-ethtool   don't install ethtool when it is missing
+#   --no-nmap      don't install nmap (Nodes-app scans) when it is missing
+#   --uninstall    remove the Songololo agent
+set -eu
+
+KEY=""
+TOKEN=""
+HUB_URL="__HUB_URL__"
+PORT="45876"
+INSECURE=""
+REPLACE=0
+UNINSTALL=0
+
+BIN=/usr/local/bin/songololo-agent
+ENV_FILE=/etc/songololo-agent.env
+UNIT=/etc/systemd/system/songololo-agent.service
+NET_ADMIN=1
+ETHTOOL=1
+NMAP=1
+DATA_DIR=/var/lib/songololo-agent
+AGENT_USER=songololo-agent
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'songololo: %s\n' "$*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-k | --key) KEY="${2:-}"; shift 2 ;;
+	-t | --token) TOKEN="${2:-}"; shift 2 ;;
+	-url | --url | -u) HUB_URL="${2:-}"; shift 2 ;;
+	-p | --port) PORT="${2:-}"; shift 2 ;;
+	-i | --insecure) INSECURE="-k"; shift ;;
+	-r | --replace) REPLACE=1; shift ;;
+	--uninstall) UNINSTALL=1; shift ;;
+	--no-net-admin) NET_ADMIN=0; shift ;;
+	--no-ethtool) ETHTOOL=0; shift ;;
+	--no-nmap) NMAP=0; shift ;;
+	-h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	*) die "unknown option $1 (try --help)" ;;
+	esac
+done
+
+[ "$(id -u)" -eq 0 ] || die "run as root (sudo)"
+command -v systemctl >/dev/null 2>&1 || die "this installer needs systemd"
+
+if [ "$UNINSTALL" -eq 1 ]; then
+	systemctl disable --now songololo-agent 2>/dev/null || true
+	rm -f "$UNIT" "$BIN" "$ENV_FILE"
+	systemctl daemon-reload
+	userdel "$AGENT_USER" 2>/dev/null || true
+	rm -rf "$DATA_DIR"
+	say "Songololo agent removed."
+	exit 0
+fi
+
+[ -n "$KEY" ] || die "missing -k <public key>"
+case "$HUB_URL" in
+http://* | https://*) ;;
+*) die "missing or invalid -url <hub url>" ;;
+esac
+HUB_URL="${HUB_URL%/}"
+
+case "$(uname -s)" in
+Linux) OS=linux ;;
+*) die "unsupported OS $(uname -s): only Linux agents are served by this hub" ;;
+esac
+case "$(uname -m)" in
+x86_64 | amd64) ARCH=amd64 ;;
+aarch64 | arm64) ARCH=arm64 ;;
+*) die "unsupported CPU $(uname -m)" ;;
+esac
+
+if command -v curl >/dev/null 2>&1; then
+	fetch() { curl -fsSL $INSECURE "$1" -o "$2"; }
+elif command -v wget >/dev/null 2>&1; then
+	fetch() {
+		if [ -n "$INSECURE" ]; then wget -q --no-check-certificate -O "$2" "$1"; else wget -q -O "$2" "$1"; fi
+	}
+else
+	die "needs curl or wget"
+fi
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+URL="$HUB_URL/api/beszel/agent/download/$OS/$ARCH"
+say "Downloading agent ($OS/$ARCH) from $HUB_URL ..."
+fetch "$URL" "$TMP/songololo-agent" || die "download failed: $URL
+  (the hub has no agent binaries: run install-hub.sh on the hub, see INSTALL.md)"
+fetch "$URL.sha256" "$TMP/sha256" || die "checksum download failed"
+if command -v sha256sum >/dev/null 2>&1; then
+	want=$(cut -d' ' -f1 "$TMP/sha256")
+	have=$(sha256sum "$TMP/songololo-agent" | cut -d' ' -f1)
+	[ "$want" = "$have" ] || die "checksum mismatch for the downloaded agent"
+fi
+chmod 755 "$TMP/songololo-agent"
+"$TMP/songololo-agent" -v >/dev/null 2>&1 || die "the downloaded agent does not run on this machine"
+
+if systemctl list-unit-files beszel-agent.service >/dev/null 2>&1 &&
+	systemctl is-active --quiet beszel-agent 2>/dev/null; then
+	if [ "$REPLACE" -eq 1 ]; then
+		say "Stopping and disabling beszel-agent ..."
+		systemctl disable --now beszel-agent
+	else
+		say "Warning: beszel-agent is running here. Run again with -r to stop and disable it,"
+		say "         or two agents will report this machine."
+	fi
+fi
+
+systemctl stop songololo-agent 2>/dev/null || true
+install -m 755 "$TMP/songololo-agent" "$BIN"
+
+if ! id "$AGENT_USER" >/dev/null 2>&1; then
+	useradd --system --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin "$AGENT_USER" 2>/dev/null ||
+		useradd -r -d "$DATA_DIR" -s /sbin/nologin "$AGENT_USER"
+fi
+# container stats need the docker socket
+if getent group docker >/dev/null 2>&1; then
+	usermod -aG docker "$AGENT_USER" 2>/dev/null || true
+fi
+mkdir -p "$DATA_DIR"
+chown "$AGENT_USER" "$DATA_DIR"
+chmod 700 "$DATA_DIR"
+
+umask 077
+{
+	printf 'KEY="%s"\n' "$KEY"
+	[ -n "$TOKEN" ] && printf 'TOKEN="%s"\n' "$TOKEN"
+	printf 'HUB_URL="%s"\n' "$HUB_URL"
+	printf 'LISTEN="%s"\n' "$PORT"
+	printf 'DATA_DIR="%s"\n' "$DATA_DIR"
+	printf '# SNMP_WORKERS=8\n'
+} >"$ENV_FILE"
+umask 022
+
+CAPS="CAP_NET_RAW"
+[ "$NET_ADMIN" -eq 1 ] && CAPS="CAP_NET_RAW CAP_NET_ADMIN"
+
+# ethtool gives link details and SFP module readings for the Interfaces view
+if [ "$ETHTOOL" -eq 1 ] && ! command -v ethtool >/dev/null 2>&1 && [ ! -x /usr/sbin/ethtool ] && [ ! -x /sbin/ethtool ]; then
+	say "Installing ethtool..."
+	if command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --no-recommends ethtool >/dev/null 2>&1
+	elif command -v apt-get >/dev/null 2>&1; then apt-get install -y ethtool >/dev/null 2>&1
+	elif command -v dnf >/dev/null 2>&1; then dnf install -y ethtool >/dev/null 2>&1
+	elif command -v apk >/dev/null 2>&1; then apk add --no-cache ethtool >/dev/null 2>&1
+	fi || say "Couldn't install ethtool; install it to see link details and SFP readings."
+fi
+
+# nmap (with its vulners script) scans nodes from the Nodes app
+if [ "$NMAP" -eq 1 ] && ! command -v nmap >/dev/null 2>&1 && [ ! -x /usr/bin/nmap ]; then
+	say "Installing nmap..."
+	if command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --no-recommends nmap >/dev/null 2>&1
+	elif command -v apt-get >/dev/null 2>&1; then apt-get install -y nmap >/dev/null 2>&1
+	elif command -v dnf >/dev/null 2>&1; then dnf install -y nmap >/dev/null 2>&1
+	elif command -v apk >/dev/null 2>&1; then apk add --no-cache nmap nmap-scripts >/dev/null 2>&1
+	fi || say "Couldn't install nmap; install it to scan nodes from the Nodes app."
+fi
+
+cat >"$UNIT" <<EOF
+[Unit]
+Description=Songololo agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=$AGENT_USER
+EnvironmentFile=$ENV_FILE
+ExecStart=$BIN
+Restart=on-failure
+RestartSec=5
+# CAP_NET_RAW: raw ICMP sockets for network monitors (pings fall back to unprivileged sockets
+# or ping without it). CAP_NET_ADMIN: reading SFP/QSFP module EEPROMs (ethtool -m) for the
+# Interfaces view; install with --no-net-admin to leave it out.
+AmbientCapabilities=$CAPS
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now songololo-agent
+sleep 2
+if systemctl is-active --quiet songololo-agent; then
+	say "Songololo agent $("$BIN" -v 2>/dev/null | awk '{print $2}') is running and connecting to $HUB_URL"
+	say "Settings: $ENV_FILE   Logs: journalctl -u songololo-agent -f"
+else
+	journalctl -u songololo-agent -n 20 --no-pager || true
+	die "the agent did not start"
+fi
