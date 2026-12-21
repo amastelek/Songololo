@@ -221,7 +221,7 @@ as `community@vlan`, which IOS allows by default.
 
 ## Building from source
 
-From a clone of https://github.com/amastelek/Songololo. Needs Go 1.27.3 or later and
+From a clone of https://github.com/amastelek/Songololo. Needs Go 1.27.5 or later and
 [Bun](https://bun.sh) for the web UI, which the hub embeds. Build the UI first:
 
 ```bash

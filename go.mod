@@ -2,6 +2,8 @@ module github.com/henrygd/beszel
 
 go 1.27.3
 
+toolchain go1.27.5
+
 require (
 	ganigeorgiev.com/pocketbase/dbx v1.14.0
 	ganigeorgiev.com/pocketbase/ozzo-validation/v4 v4.4.1

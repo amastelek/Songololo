@@ -19,7 +19,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable # newest Go: standard-library fixes land there first
       # the hub embeds the web UI build, which isn't committed; a placeholder lets the
       # packages load without building it
       - name: Placeholder web UI

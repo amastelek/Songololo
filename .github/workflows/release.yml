@@ -28,7 +28,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable # newest Go: standard-library fixes land there first
 
       - uses: oven-sh/setup-bun@v2
 
