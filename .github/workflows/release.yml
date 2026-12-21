@@ -49,7 +49,7 @@ jobs:
 
       - name: Package
         run: |
-          cp README.md INSTALL.md install-hub.sh songololo/
+          cp -r README.md INSTALL.md install-hub.sh tools songololo/
           chmod +x songololo/install-hub.sh
           zip -qr songololo.zip songololo
           sha256sum songololo.zip > songololo.zip.sha256
