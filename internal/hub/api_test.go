@@ -1779,12 +1779,13 @@ func TestUpdateEndpoint(t *testing.T) {
 
 	scenarios := []beszelTests.ApiScenario{
 		{
-			Name:            "update endpoint shouldn't work without auth",
-			Method:          http.MethodGet,
-			URL:             "/api/beszel/update",
-			ExpectedStatus:  401,
-			ExpectedContent: []string{"requires valid"},
-			TestAppFactory:  testAppFactory,
+			// Songololo removes the upstream update check: it would offer Beszel releases
+			Name:               "update endpoint is gone, even with CHECK_UPDATES",
+			Method:             http.MethodGet,
+			URL:                "/api/beszel/update",
+			ExpectedStatus:     404,
+			NotExpectedContent: []string{`"v":`, "requires valid"},
+			TestAppFactory:     testAppFactory,
 		},
 		// leave this out for now since it actually makes a request to github
 		// {

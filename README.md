@@ -12,7 +12,15 @@ repository keeps Beszel's full history, with Songololo on top. Beszel's own READ
 [README-BESZEL.md](README-BESZEL.md). The agent and hub still speak the Beszel protocol, and the
 API paths stay under `/api/beszel/`, so upstream agents keep working with the hub.
 
-Install: see [INSTALL.md](INSTALL.md), which also covers building from source.
+Install: download `songololo.zip` from
+[Releases](https://github.com/amastelek/Songololo/releases) and see [INSTALL.md](INSTALL.md),
+which also covers building from source. `supplemental/` is Beszel's packaging (Docker,
+Debian, guides) and hasn't been adapted for Songololo.
+
+To release: set `Version` in `beszel.go`, add the version's row to [Versions](#versions),
+commit, and push a tag `v<version>`. The Release workflow builds the hub and agent for
+Linux amd64 and arm64 and attaches `songololo.zip` to a GitHub release; it refuses a tag
+that doesn't match `beszel.go`.
 
 The binaries are built with `-tags no_self_update`, so `update` can't replace them with
 upstream Beszel releases.

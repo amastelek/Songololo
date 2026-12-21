@@ -105,7 +105,14 @@ func (h *Hub) StartHub() error {
 		h.netNodes = netnodes.New(e.App)
 		systems.TablesHook = h.netNodes.Add
 		h.netNodes.Start()
-		go h.runScheduler() // weekly scan of all nodes (fork addition)
+		stopScheduler := make(chan struct{})
+		go h.runScheduler(stopScheduler) // weekly scan of all nodes (fork addition)
+		// stop both before the database closes
+		e.App.OnTerminate().BindFunc(func(te *core.TerminateEvent) error {
+			h.netNodes.Stop()
+			close(stopScheduler)
+			return te.Next()
+		})
 		// start server
 		if err := h.startServer(e); err != nil {
 			return err

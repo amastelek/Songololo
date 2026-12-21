@@ -1,9 +1,18 @@
-# Security Policy
+# Security policy
 
-## Reporting a Vulnerability
+Songololo is a fork of [Beszel](https://github.com/henrygd/beszel). Please report security
+problems in Songololo here, not to the Beszel project.
 
-**PLEASE ONLY USE SECURITY ADVISORIES FOR REAL HIGH SEVERITY VULNERABILITIES.**
+## Reporting a vulnerability
 
-If you find a vulnerability in the latest version, and it is not high severity, open an issue instead of an advisory.
+Use **Security → Report a vulnerability** on
+[github.com/amastelek/Songololo](https://github.com/amastelek/Songololo/security/advisories/new)
+to report privately. Include the version (`songololo-hub --version`), what an attacker
+could do, and how to reproduce it. For anything that isn't a security risk, open an issue.
 
-I am overwhelmed with advisories, often erroneous, which are clearly found and written by AI. I don't have the capacity to review all of them.
+If the problem is in code Songololo shares unchanged with Beszel, it's worth reporting it
+to Beszel too: https://github.com/henrygd/beszel/security.
+
+## Supported versions
+
+Only the latest release gets fixes.

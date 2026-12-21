@@ -54,6 +54,7 @@ type Manager struct {
 	retention time.Duration
 	lastPrune time.Time
 	stop      chan struct{}
+	stopOnce  sync.Once
 }
 
 type devTables struct {
@@ -116,8 +117,8 @@ func (m *Manager) Start() {
 	}()
 }
 
-// Stop ends the background loop.
-func (m *Manager) Stop() { close(m.stop) }
+// Stop ends the background loop. Safe to call more than once.
+func (m *Manager) Stop() { m.stopOnce.Do(func() { close(m.stop) }) }
 
 // IP is an address seen for a MAC.
 type IP struct {
@@ -464,6 +465,9 @@ func primaryIP(list []IP) string {
 }
 
 func (m *Manager) prune(now time.Time) {
+	if m.app.DB() == nil { // the hub is shutting down
+		return
+	}
 	cutoff := now.Add(-m.retention).UnixMilli()
 	_, err := m.app.DB().NewQuery("DELETE FROM network_nodes WHERE last_seen < {:cutoff}").Bind(dbx.Params{"cutoff": cutoff}).Execute()
 	if err != nil {

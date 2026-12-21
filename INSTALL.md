@@ -1,6 +1,7 @@
 # Installing Songololo
 
-Ready-built binaries are in `bin/linux-amd64/` and `bin/linux-arm64/` of the release zip.
+Download `songololo.zip` from https://github.com/amastelek/Songololo/releases. Ready-built
+binaries are in its `bin/linux-amd64/` and `bin/linux-arm64/`.
 Use the arm64 ones on ARM boxes. Both run on any systemd distribution (Debian, openSUSE, ...).
 
 ## 1. Hub (server and web UI)

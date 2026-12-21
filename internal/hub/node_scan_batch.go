@@ -300,10 +300,15 @@ func (sc scanSchedule) next(now time.Time) time.Time {
 
 // runScheduler starts the weekly scan when it falls due. A run missed by less than
 // an hour (the hub was restarting) still happens; older ones wait for next week.
-func (h *Hub) runScheduler() {
+func (h *Hub) runScheduler(stop <-chan struct{}) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
-	for range t.C {
+	for {
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+		}
 		sc := h.loadSchedule()
 		if !sc.Enabled {
 			continue

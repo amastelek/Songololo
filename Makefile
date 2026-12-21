@@ -29,12 +29,13 @@ HOST_GLIBC := $(shell \
 	fi)
 
 # Enable glibc build tag for NVML on supported Linux builds.
-AGENT_GO_TAGS :=
+# Songololo: no_self_update keeps `update` from installing upstream Beszel releases.
+AGENT_GO_TAGS := -tags no_self_update
 ifeq ($(NVML),true)
-AGENT_GO_TAGS := -tags glibc
+AGENT_GO_TAGS := -tags glibc,no_self_update
 else ifeq ($(NVML),auto)
 ifeq ($(HOST_GLIBC),true)
-AGENT_GO_TAGS := -tags glibc
+AGENT_GO_TAGS := -tags glibc,no_self_update
 endif
 endif
 
@@ -87,14 +88,14 @@ fetch-smartctl-conditional:
 
 # Update build-agent to include conditional .NET build
 build-agent: tidy build-dotnet-conditional fetch-smartctl-conditional
-	GOOS=$(OS) GOARCH=$(ARCH) go build $(AGENT_GO_TAGS) -o ./build/beszel-agent_$(OS)_$(ARCH)$(EXE_EXT) -ldflags "-w -s" ./internal/cmd/agent
+	GOOS=$(OS) GOARCH=$(ARCH) go build $(AGENT_GO_TAGS) -o ./build/songololo-agent_$(OS)_$(ARCH)$(EXE_EXT) -ldflags "-w -s" ./internal/cmd/agent
 
 build-hub: tidy $(if $(filter false,$(SKIP_WEB)),build-web-ui)
-	GOOS=$(OS) GOARCH=$(ARCH) go build -o ./build/beszel_$(OS)_$(ARCH)$(EXE_EXT) -ldflags "-w -s" ./internal/cmd/hub
+	GOOS=$(OS) GOARCH=$(ARCH) go build -tags no_self_update -o ./build/songololo-hub_$(OS)_$(ARCH)$(EXE_EXT) -ldflags "-w -s" ./internal/cmd/hub
 
 build-hub-dev: tidy
 	mkdir -p ./internal/site/dist && touch ./internal/site/dist/index.html
-	GOOS=$(OS) GOARCH=$(ARCH) go build -tags development -o ./build/beszel-dev_$(OS)_$(ARCH)$(EXE_EXT) -ldflags "-w -s" ./internal/cmd/hub
+	GOOS=$(OS) GOARCH=$(ARCH) go build -tags development -o ./build/songololo-hub-dev_$(OS)_$(ARCH)$(EXE_EXT) -ldflags "-w -s" ./internal/cmd/hub
 
 build: build-agent build-hub
 

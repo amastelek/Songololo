@@ -1,4 +1,7 @@
-name: Make release and binaries
+# Songololo release: on a version tag (v0.23.1), build the hub and agent for Linux amd64
+# and arm64 and attach songololo.zip to a GitHub release. The zip has the layout
+# install-hub.sh expects. No Docker images.
+name: Release
 
 on:
   push:
@@ -6,49 +9,62 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: write # to create the release
 
 jobs:
-  goreleaser:
+  release:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v7
 
-      - name: Set up bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install --no-save --cwd ./internal/site
-
-      - name: Build site
-        run: bun run --cwd ./internal/site build
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: stable
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "9.0.x"
-
-      - name: Build .NET LHM executable for Windows sensors
+      - name: Check the tag matches the version in beszel.go
         run: |
-          dotnet build -c Release ./agent/lhm/beszel_lhm.csproj
-        shell: bash
+          want="${GITHUB_REF_NAME#v}"
+          have=$(sed -n 's/^[[:space:]]*Version = "\(.*\)"/\1/p' beszel.go)
+          if [ "$want" != "$have" ]; then
+            echo "::error::tag $GITHUB_REF_NAME but beszel.go says $have"
+            exit 1
+          fi
 
-      - name: GoReleaser beszel
-        uses: goreleaser/goreleaser-action@v7
+      - uses: actions/setup-go@v7
         with:
-          workdir: ./
-          distribution: goreleaser
-          version: latest
-          args: release --clean
+          go-version-file: go.mod
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Build the web UI
+        working-directory: internal/site
+        run: bun install && bun run build
+
+      - name: Build hub and agent
+        run: |
+          for arch in amd64 arm64; do
+            mkdir -p songololo/bin/linux-$arch
+            for c in hub agent; do
+              CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags no_self_update -trimpath \
+                -ldflags "-s -w" -o songololo/bin/linux-$arch/songololo-$c ./internal/cmd/$c
+            done
+          done
+          ./songololo/bin/linux-amd64/songololo-hub --version
+
+      - name: Package
+        run: |
+          cp README.md INSTALL.md install-hub.sh songololo/
+          chmod +x songololo/install-hub.sh
+          zip -qr songololo.zip songololo
+          sha256sum songololo.zip > songololo.zip.sha256
+
+      - name: Create the release
         env:
-          GITHUB_TOKEN: ${{ secrets.TOKEN || secrets.GITHUB_TOKEN }}
-          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
-          IS_FORK: ${{ github.repository_owner != 'henrygd' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          # the notes are this version's row of the Versions table in README.md
+          row=$(grep -F "| $ver |" README.md | head -1 | awk -F'|' '{print $3}' | sed 's/^ *//; s/ *$//')
+          {
+            echo "${row:-Songololo $ver}"
+            echo
+            echo "Install or update: unzip songololo.zip, then \`cd songololo && sudo sh install-hub.sh\`. See INSTALL.md."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" songololo.zip songololo.zip.sha256 \
+            --title "Songololo $ver" --notes-file notes.md

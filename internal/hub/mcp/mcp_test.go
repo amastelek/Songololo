@@ -1151,8 +1151,11 @@ func TestMcpDiskHealth(t *testing.T) {
 
 func TestMcpNetworkMonitors(t *testing.T) {
 	hub, user, _, server, userSystem := setupHub(t)
-	_, err := beszelTests.CreateRecord(hub, "network_monitors", map[string]any{
-		"system": userSystem.Id, "name": "DNS resolver", "target": "1.1.1.1", "protocol": "icmp", "interval": 60,
+	// Songololo adds Internet Probe monitors to new systems; start from none
+	_, err := hub.DB().NewQuery("DELETE FROM network_monitors").Execute()
+	require.NoError(t, err)
+	_, err = beszelTests.CreateRecord(hub, "network_monitors", map[string]any{
+		"system": userSystem.Id, "name": "DNS resolver", "target": "192.0.2.53", "protocol": "icmp", "interval": 60,
 		// response times are stored in microseconds
 		"enabled": true, "res": 12500, "resAvg1h": 11000, "resMin1h": 9000, "resMax1h": 40250, "loss1h": 0.5,
 	})
@@ -1170,7 +1173,7 @@ func TestMcpNetworkMonitors(t *testing.T) {
 	monitors := data["monitors"].([]any)
 	require.Len(t, monitors, 1)
 	monitor := monitors[0].(map[string]any)
-	require.Equal(t, "1.1.1.1", monitor["target"])
+	require.Equal(t, "192.0.2.53", monitor["target"])
 	require.Equal(t, "DNS resolver", monitor["name"])
 	require.NotContains(t, monitor, "system")
 	require.Equal(t, "icmp", monitor["protocol"])
