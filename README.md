@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.27.9** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.28.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -178,7 +178,8 @@ back), **Read now**,
 on the page) and, for Modbus, **Read registers**: any unit, register (numbered from 1, as
 Schneider's register lists print them), count and function 3 or 4, shown as hex, 16-bit,
 32-bit and float values. Through a gateway, a unit that gets "no answer from that serial
-address" has nothing there, or the bus's baud rate, parity or wiring doesn't match; an
+address" has nothing there or a meter that is switched off, or the bus's baud rate, parity or
+wiring doesn't match (the sheet reminds you to check that the 2-wire meters are on); an
 "illegal data address" means the meter answers but has no register there; "the gateway got
 its own request back" means its serial port is set to 4-wire on a 2-wire bus (or the 4-wire
 pairs are joined), so it hears itself. **Identify**
@@ -478,6 +479,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.28.0 | The Modbus device sheet says, when there are no readings, to check that the 2-wire meters on the serial bus are switched on; "no answer from that serial address" names a switched-off meter as a cause |
 | 0.27.9 | A gateway that gets its own request back (serial port set to 4-wire on a 2-wire bus) is reported as such, instead of its echo being read as a meter's answer |
 | 0.27.8 | **Identify** in the Modbus device sheet asks any unit what it is: device identification at all levels (function 43) and Report Slave ID (function 17), shown field by field and as hex with text |
 | 0.27.7 | The register reader shows what a meter sent when it sends fewer registers than asked for, and says how many came back |

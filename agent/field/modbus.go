@@ -196,7 +196,7 @@ func (e *mbException) Error() string {
 	case 10:
 		return "Modbus exception 10: gateway path unavailable (the gateway has no route to that address)"
 	case 11:
-		return "Modbus exception 11: no answer from that serial address (nothing there, or the bus's baud rate, parity or wiring is wrong)"
+		return "Modbus exception 11: no answer from that serial address (the meter is switched off or not there, or the bus's baud rate, parity or wiring is wrong)"
 	}
 	return fmt.Sprintf("Modbus exception %d", e.code)
 }

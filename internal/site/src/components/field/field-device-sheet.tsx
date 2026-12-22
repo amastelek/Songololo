@@ -330,6 +330,23 @@ export function FieldDeviceSheet({
 					</AlertDialog>
 					{msg && <p className="text-muted-foreground">{msg}</p>}
 
+					{modbus && dev.status !== "reading" && (
+						<div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-amber-700 dark:text-amber-300">
+							{gateway ? (
+								<Trans>
+									No readings? Check that the meters on this gateway's serial bus are switched on. Most are 2-wire
+									RS-485 meters, powered separately from the gateway: when they are off, the gateway answers but every
+									serial address stays silent.
+								</Trans>
+							) : (
+								<Trans>
+									No readings? Check that the meter is switched on. Meters behind a gateway are 2-wire RS-485 meters,
+									powered separately from it: when they are off, the gateway answers but they don't.
+								</Trans>
+							)}
+						</div>
+					)}
+
 					{gateway && (
 						<div className="rounded-md border p-3 space-y-2 text-muted-foreground">
 							<p className="font-medium text-foreground">
@@ -346,8 +363,9 @@ export function FieldDeviceSheet({
 							<p>
 								<Trans>
 									With the reader below: pick a meter's serial address as the unit. "No answer from that serial address"
-									for every unit means the bus settings or wiring are wrong; an "illegal data address" means the meter
-									answers, but has no register there: try the other preset.
+									for every unit means the meters are switched off, or the bus settings or wiring are wrong; an
+									"illegal data address" means the meter answers, but has no register there: try the other preset.
+									"The gateway got its own request back" means its serial port is set to 4-wire on a 2-wire bus.
 								</Trans>
 							</p>
 						</div>
