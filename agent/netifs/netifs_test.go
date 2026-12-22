@@ -1,6 +1,10 @@
 package netifs
 
-import "testing"
+import (
+	"bufio"
+	"strings"
+	"testing"
+)
 
 const sfpPlus = `	Identifier                                : 0x03 (SFP)
 	Extended identifier                       : 0x04 (GBIC/SFP defined by 2-wire interface ID)
@@ -115,5 +119,42 @@ func TestParseEthtool(t *testing.T) {
 	kv := parseEthtool("Settings for eth0:\n\tSupported ports: [ FIBRE ]\n\tSupported link modes:   1000baseT/Full\n\t                        10000baseSR/Full\n\tSpeed: 10000Mb/s\n\tDuplex: Full\n\tAuto-negotiation: off\n\tPort: FIBRE\n\tLink detected: yes\n")
 	if kv["Speed"] != "10000Mb/s" || kv["Port"] != "FIBRE" || kv["Link detected"] != "yes" || kv["Supported link modes"] != "1000baseT/Full 10000baseSR/Full" {
 		t.Errorf("%v", kv)
+	}
+}
+
+func TestParseIPNeigh(t *testing.T) {
+	out := []byte(`[
+{"dst":"10.10.1.1","dev":"eth0","lladdr":"58:d6:1f:9b:50:11","state":["REACHABLE"]},
+{"dst":"10.10.1.40","dev":"eth0","lladdr":"00:11:2d:FF:E2:B4","state":["STALE"]},
+{"dst":"10.10.1.99","dev":"eth0","state":["FAILED"]},
+{"dst":"10.10.1.98","dev":"eth0","lladdr":"00:00:00:00:00:00","state":["INCOMPLETE"]},
+{"dst":"fe80::5ad6:1fff:fe9b:5011","dev":"eth0","lladdr":"58:d6:1f:9b:50:11","router":null,"state":["STALE"]},
+{"dst":"2001:db8::7","dev":"eth0","lladdr":"bc:32:5f:00:00:07","state":["DELAY"]},
+{"dst":"224.0.0.251","dev":"eth0","lladdr":"01:00:5e:00:00:fb","state":["NOARP"]}
+]`)
+	got, err := parseIPNeigh(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"10.10.1.1 58:d6:1f:9b:50:11", "10.10.1.40 00:11:2d:ff:e2:b4", "2001:db8::7 bc:32:5f:00:00:07"}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i, w := range want {
+		if g := got[i].IP + " " + got[i].Mac; g != w || got[i].Port != "eth0" {
+			t.Fatalf("entry %d = %q, want %q", i, g, w)
+		}
+	}
+}
+
+func TestParseProcArp(t *testing.T) {
+	in := `IP address       HW type     Flags       HW address            Mask     Device
+10.10.1.1        0x1         0x2         58:d6:1f:9b:50:11     *        eth0
+10.10.1.99       0x1         0x0         00:00:00:00:00:00     *        eth0
+10.10.1.40       0x1         0x2         00:11:2d:ff:e2:b4     *        br0
+`
+	got := parseProcArp(bufio.NewScanner(strings.NewReader(in)))
+	if len(got) != 2 || got[1].IP != "10.10.1.40" || got[1].Port != "br0" {
+		t.Fatalf("got %+v", got)
 	}
 }

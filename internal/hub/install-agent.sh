@@ -17,6 +17,7 @@
 #   --no-net-admin don't give the agent CAP_NET_ADMIN (it then can't read SFP module data)
 #   --no-ethtool   don't install ethtool when it is missing
 #   --no-nmap      don't install nmap (Nodes-app scans) when it is missing
+#   --no-fastfetch don't install fastfetch (System information) when it is missing
 #   --uninstall    remove the Songololo agent
 set -eu
 
@@ -34,6 +35,7 @@ UNIT=/etc/systemd/system/songololo-agent.service
 NET_ADMIN=1
 ETHTOOL=1
 NMAP=1
+FASTFETCH=1
 DATA_DIR=/var/lib/songololo-agent
 AGENT_USER=songololo-agent
 
@@ -52,7 +54,8 @@ while [ $# -gt 0 ]; do
 	--no-net-admin) NET_ADMIN=0; shift ;;
 	--no-ethtool) ETHTOOL=0; shift ;;
 	--no-nmap) NMAP=0; shift ;;
-	-h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	--no-fastfetch) FASTFETCH=0; shift ;;
+	-h | --help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
 	esac
 done
@@ -171,6 +174,17 @@ if [ "$NMAP" -eq 1 ] && ! command -v nmap >/dev/null 2>&1 && [ ! -x /usr/bin/nma
 	elif command -v dnf >/dev/null 2>&1; then dnf install -y nmap >/dev/null 2>&1
 	elif command -v apk >/dev/null 2>&1; then apk add --no-cache nmap nmap-scripts >/dev/null 2>&1
 	fi || say "Couldn't install nmap; install it to scan nodes from the Nodes app."
+fi
+
+# fastfetch fills the System information view; some older releases don't package it, and
+# the view then shows the agent's own summary
+if [ "$FASTFETCH" -eq 1 ] && ! command -v fastfetch >/dev/null 2>&1; then
+	say "Installing fastfetch..."
+	if command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --no-recommends fastfetch >/dev/null 2>&1
+	elif command -v apt-get >/dev/null 2>&1; then apt-get install -y fastfetch >/dev/null 2>&1
+	elif command -v dnf >/dev/null 2>&1; then dnf install -y fastfetch >/dev/null 2>&1
+	elif command -v apk >/dev/null 2>&1; then apk add --no-cache fastfetch >/dev/null 2>&1
+	fi || say "fastfetch isn't packaged for this system; System information will show the agent's own summary."
 fi
 
 cat >"$UNIT" <<EOF

@@ -106,7 +106,8 @@ func (h *Hub) StartHub() error {
 		systems.TablesHook = h.netNodes.Add
 		h.netNodes.Start()
 		stopScheduler := make(chan struct{})
-		go h.runScheduler(stopScheduler) // weekly scan of all nodes (fork addition)
+		go h.runScheduler(stopScheduler)      // weekly scan of all nodes (fork addition)
+		go h.runHostNeighbours(stopScheduler) // agent hosts' neighbour tables (fork addition)
 		// stop both before the database closes
 		e.App.OnTerminate().BindFunc(func(te *core.TerminateEvent) error {
 			h.netNodes.Stop()

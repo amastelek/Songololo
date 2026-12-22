@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/henrygd/beszel"
+	"github.com/henrygd/beszel/agent/sysinfo"
 	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
 
 	"github.com/fxamacker/cbor/v2"
@@ -72,6 +74,8 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.SnmpDiscovery, &SnmpDiscoveryHandler{})
 	registry.Register(common.HostInterfaces, &HostInterfacesHandler{})
 	registry.Register(common.NodeScan, &NodeScanHandler{})
+	registry.Register(common.HostNeighbours, &HostNeighboursHandler{})
+	registry.Register(common.SystemInfo, &SystemInfoHandler{})
 
 	return registry
 }
@@ -419,4 +423,26 @@ func (h *NodeScanHandler) Handle(hctx *HandlerContext) error {
 		return err
 	}
 	return hctx.SendResponse(state, hctx.RequestID)
+}
+
+// HostNeighboursHandler returns the host's neighbour table for the Nodes app (fork addition).
+type HostNeighboursHandler struct{}
+
+func (h *HostNeighboursHandler) Handle(hctx *HandlerContext) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	tb, err := netifs.Neighbours(ctx)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(tb, hctx.RequestID)
+}
+
+// SystemInfoHandler runs fastfetch and summarises the host (fork addition).
+type SystemInfoHandler struct{}
+
+func (h *SystemInfoHandler) Handle(hctx *HandlerContext) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return hctx.SendResponse(sysinfo.Collect(ctx, beszel.Version), hctx.RequestID)
 }

@@ -227,8 +227,8 @@ export default memo(() => {
 							</CardTitle>
 							<CardDescription>
 								<Trans>
-									MAC addresses in the MAC and ARP tables of your switches and routers, with their IP and switch port.
-									Refreshed every 10 minutes.
+									MAC addresses in the MAC and ARP tables of your switches and routers, and in your agent hosts'
+									neighbour tables, with their IP and switch port. Refreshed every 10 minutes.
 								</Trans>
 							</CardDescription>
 						</div>

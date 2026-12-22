@@ -5,6 +5,7 @@ import {
 	BellIcon,
 	CopyIcon,
 	EthernetPortIcon,
+	InfoIcon,
 	MoreHorizontalIcon,
 	NetworkIcon,
 	PauseCircleIcon,
@@ -43,6 +44,9 @@ import { cn, copyToClipboard, supportsNetworkMonitors } from "@/lib/utils"
 import type { SystemRecord } from "@/types"
 
 // loaded on first use so the systems table doesn't pull in the monitor dialog
+const SystemInfoSheet = lazy(() =>
+	import("@/components/system-info").then((m) => ({ default: m.SystemInfoSheet }))
+)
 const SystemInterfacesSheet = lazy(() =>
 	import("@/components/system-interfaces").then((m) => ({ default: m.SystemInterfacesSheet }))
 )
@@ -88,6 +92,8 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 	const addMonitorOpened = useRef(false)
 	const [interfacesOpen, setInterfacesOpen] = useState(false)
 	const interfacesOpened = useRef(false)
+	const [infoOpen, setInfoOpen] = useState(false)
+	const infoOpened = useRef(false)
 	const { t } = useLingui()
 	const { id, status, host, name } = system
 	const canAddMonitor = !isReadOnlyUser() && supportsNetworkMonitors(system)
@@ -169,6 +175,16 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 							<EthernetPortIcon className="me-2.5 size-4" />
 							<Trans>Interfaces</Trans>
 						</DropdownMenuItem>
+						<DropdownMenuItem
+							disabled={status !== SystemStatus.Up}
+							onSelect={() => {
+								infoOpened.current = true
+								setInfoOpen(true)
+							}}
+						>
+							<InfoIcon className="me-2.5 size-4" />
+							<Trans>System information</Trans>
+						</DropdownMenuItem>
 						<DropdownMenuItem onClick={() => copyToClipboard(name)}>
 							<CopyIcon className="me-2.5 size-4" />
 							<Trans>Copy name</Trans>
@@ -206,6 +222,12 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 				{interfacesOpened.current && (
 					<Suspense fallback={null}>
 						<SystemInterfacesSheet system={system} open={interfacesOpen} setOpen={setInterfacesOpen} />
+					</Suspense>
+				)}
+				{/* host system information (fastfetch) */}
+				{infoOpened.current && (
+					<Suspense fallback={null}>
+						<SystemInfoSheet system={system} open={infoOpen} setOpen={setInfoOpen} />
 					</Suspense>
 				)}
 				{/* deletion dialog */}
@@ -249,6 +271,7 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 		alertsOpen,
 		addMonitorOpen,
 		interfacesOpen,
+		infoOpen,
 		canAddMonitor,
 		variant,
 		showAlerts,

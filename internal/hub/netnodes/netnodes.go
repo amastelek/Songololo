@@ -61,6 +61,7 @@ type devTables struct {
 	system, device, name, host string
 	t                          *snmp.Tables
 	got                        time.Time
+	agentHost                  bool // an agent host's neighbour table, not an SNMP device
 }
 
 // New returns a manager; call Start to run it.
@@ -84,6 +85,41 @@ func (m *Manager) Add(systemId string, nodes []*snmp.Node) {
 			slog.Info("Nodes tables", "device", n.Name, "fdb", len(n.Tables.Fdb), "arp", len(n.Tables.Arp), "own", len(n.Tables.OwnMacs), "links", n.Tables.Links)
 		}
 		m.devs[n.ID] = &devTables{system: systemId, device: n.ID, name: or(n.Name, n.Host), host: n.Host, t: n.Tables, got: time.Now()}
+		m.dirty = true
+	}
+}
+
+// AddHost takes an agent host's neighbour table (fork addition). It is used like a
+// router's ARP table, after every SNMP device's, so it only fills in what no switch
+// or router reports. name is how the host shows in the Nodes app.
+func (m *Manager) AddHost(systemId, name string, tb *snmp.Tables) {
+	if tb == nil {
+		return
+	}
+	tb.Router, tb.Bridge, tb.Fdb, tb.Links, tb.OwnMacs = false, false, nil, nil, nil
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.devs[HostKey(systemId)] = &devTables{system: systemId, device: HostKey(systemId), name: name, t: tb, got: time.Now(), agentHost: true}
+	m.dirty = true
+}
+
+// snmpDevice is the snmp_devices id to store: none for an agent host.
+func snmpDevice(d *devTables) string {
+	if d == nil || d.agentHost {
+		return ""
+	}
+	return d.device
+}
+
+// HostKey is the key of an agent host's tables.
+func HostKey(systemId string) string { return "host:" + systemId }
+
+// RemoveHost drops an agent host's tables, when the feature is switched off.
+func (m *Manager) RemoveHost(systemId string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.devs[HostKey(systemId)]; ok {
+		delete(m.devs, HostKey(systemId))
 		m.dirty = true
 	}
 }
@@ -267,11 +303,17 @@ func (m *Manager) Rebuild(now time.Time) error {
 	ips := map[string][]IP{}
 	arpPlace := map[string]place{}
 	arpOrder := append([]*devTables(nil), devs...)
-	sort.SliceStable(arpOrder, func(i, j int) bool {
-		ri := arpOrder[i].t.Router && !arpOrder[i].t.Bridge
-		rj := arpOrder[j].t.Router && !arpOrder[j].t.Bridge
-		return ri && !rj
-	})
+	// routers first, then switches, then agent hosts (which only fill gaps)
+	rank := func(d *devTables) int {
+		switch {
+		case d.agentHost:
+			return 2
+		case d.t.Router && !d.t.Bridge:
+			return 0
+		}
+		return 1
+	}
+	sort.SliceStable(arpOrder, func(i, j int) bool { return rank(arpOrder[i]) < rank(arpOrder[j]) })
 	for _, d := range arpOrder {
 		ts := d.t.At
 		if ts == 0 {
@@ -343,7 +385,7 @@ func (m *Manager) Rebuild(now time.Time) error {
 				"icon":        oui.IconFor(mac, org, vendor),
 				"ip":          primaryIP(list),
 				"system":      p.dev.system,
-				"device":      p.dev.device,
+				"device":      snmpDevice(p.dev),
 				"device_name": p.dev.name,
 				"port":        p.port,
 				"if_index":    int(p.ifIndex),
@@ -354,7 +396,7 @@ func (m *Manager) Rebuild(now time.Time) error {
 				"infra":       infra[mac] != nil,
 			}
 			changed := isNew
-			moved := !isNew && (rec.GetString("device") != p.dev.device || rec.GetString("port") != p.port)
+			moved := !isNew && (rec.GetString("device") != snmpDevice(p.dev) || rec.GetString("port") != p.port)
 			for k, v := range want {
 				if !sameValue(rec.Get(k), v) {
 					changed = true
@@ -539,6 +581,9 @@ func (m *Manager) FindDevice(mac, name string) (id, devName string) {
 	}
 	short := func(s string) string { s, _, _ = strings.Cut(strings.ToLower(s), "."); return s }
 	for _, d := range m.devs {
+		if d.agentHost {
+			continue
+		}
 		if name != "" && (short(d.name) == short(name) || strings.EqualFold(d.host, name)) {
 			return d.device, d.name
 		}

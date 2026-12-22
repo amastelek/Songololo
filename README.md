@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.24.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.25.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -180,6 +180,17 @@ next report; the hub merges all agents' tables and places each MAC:
    it goes on the uplink with the fewest MACs, marked with a warning sign and the neighbour
    it is behind.
 4. A MAC only in ARP tables goes on the router interface that has it ("ARP").
+5. A MAC only an agent host knows goes on that host's interface, as
+   "‹system› (agent host)" (below).
+
+**Agent hosts' neighbour tables.** Every 10 minutes the hub also asks each agent (0.25.0 and
+later, Linux) for its own host's neighbour table, `ip -j neigh` (ARP and IPv6 neighbours;
+`/proc/net/arp` where `ip` is missing or too old), plus the host's own interfaces and
+addresses. These count like a router's ARP table, after every SNMP device's: they add nodes
+and IP addresses that no switch or router reports, which is all there is on a network
+without SNMP switches, and never move a MAC a switch has on a port. Link-local IPv6, multicast
+and incomplete entries are left out. It's on by default; **Settings > Nodes** switches it off
+(admins). Nodes it found stay listed, ageing out like any other, when it's off.
 
 Polled switches, routers and APs themselves are marked "polled device". A MAC that hasn't
 been seen for `NODES_RETENTION_DAYS` (hub, default 90) is removed. Vendors come from the
@@ -301,6 +312,19 @@ folder `VENDOR_ICON_DIR` names), named after the vendor as the Nodes app shows i
 case with dashes (`hikvision.png`, `square-d.svg`), or after a NeDi code (`ubi.png`). PNG,
 SVG, WebP, JPEG and GIF up to 512 KB are served; logos about 16 px high look best.
 
+## System information
+
+**System information** in a system's menu (the three dots) shows the host the agent runs on:
+[fastfetch](https://github.com/fastfetch-cli/fastfetch)'s output with its logo and colours,
+as it looks in a terminal, and the agent's own summary (host name, OS, host model, kernel,
+uptime, CPU, memory, swap, root disk, local IPs, architecture, agent version). **Copy as text**
+copies it without the colours. fastfetch runs with its defaults (`--config none`), so every
+host shows the same details.
+
+The agent installer installs fastfetch where the system's package manager has it (newer
+releases do, some older ones don't; add `--no-fastfetch` to skip). Without it the view shows
+the agent's summary. Needs agent 0.25.0 or later.
+
 ## Host interfaces
 
 **Interfaces** in a system's menu (the three dots) lists the network interfaces of the host
@@ -358,6 +382,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 
 | Version | |
 | --- | --- |
+| 0.25.0 | System information in the system menu (fastfetch, and the agent's summary of the host); agent hosts' neighbour tables (`ip neigh`) feed the Nodes app, switched in Settings > Nodes; the agent installer installs fastfetch (`--no-fastfetch` to skip) |
 | 0.24.0 | Top errors and Top traffic port reports in the Nodes app; MAC/ARP tables every 10 minutes (was 5); the Network Monitors table lists groups and ungrouped monitors, a group opens to show its monitors; Hikvision, Dahua, iPulse Systems and Vertiv (Apex) logos, APC's for Square D |
 | 0.23.1 | Scan column in the Nodes table, Scan all now, weekly scan schedule in Settings (on, Tuesday 09:00); nodes that don't reply are skipped in seconds |
 | 0.23.0 | Security scan in the Nodes app: open ports, top 5 vulnerabilities (nmap + vulners), ICMP or TCP response time, saved per node. The agent installer installs nmap (`--no-nmap` to skip) |

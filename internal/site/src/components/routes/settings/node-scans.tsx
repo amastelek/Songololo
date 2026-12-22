@@ -27,6 +27,46 @@ function weekdays() {
 	return [t`Sunday`, t`Monday`, t`Tuesday`, t`Wednesday`, t`Thursday`, t`Friday`, t`Saturday`]
 }
 
+/** whether agent hosts' neighbour tables feed the Nodes app */
+function HostNeighbours() {
+	const [st, setSt] = useState<{ enabled: boolean; canEdit: boolean } | null>(null)
+	const [saving, setSaving] = useState(false)
+	useEffect(() => {
+		pb.send<{ enabled: boolean; canEdit: boolean }>("/api/beszel/nodes/host-neighbours", {})
+			.then(setSt)
+			.catch(() => setSt(null))
+	}, [])
+	if (!st) return null
+	const set = async (on: boolean) => {
+		setSaving(true)
+		try {
+			setSt(await pb.send("/api/beszel/nodes/host-neighbours", { method: "PUT", body: { enabled: on } }))
+			toast({ title: t`Settings saved` })
+		} catch (e) {
+			toast({ title: t`Failed to save settings`, description: (e as Error).message, variant: "destructive" })
+		} finally {
+			setSaving(false)
+		}
+	}
+	return (
+		<div className="flex items-center justify-between gap-4 max-w-md">
+			<Label htmlFor="host-neigh" className="grid gap-1 font-normal">
+				<span className="font-medium">
+					<Trans>Agent hosts' neighbour tables</Trans>
+				</span>
+				<span className="text-sm text-muted-foreground leading-relaxed">
+					<Trans>
+						Every 10 minutes each agent sends its host's ARP and neighbour table (ip neigh) and its own
+						addresses. They fill in nodes and IP addresses no SNMP switch or router reports, shown on the
+						host's interface; a switch port always wins.
+					</Trans>
+				</span>
+			</Label>
+			<Switch id="host-neigh" checked={st.enabled} disabled={!st.canEdit || saving} onCheckedChange={set} />
+		</div>
+	)
+}
+
 export default function NodeScanSettings() {
 	const [sc, setSc] = useState<Schedule | null>(null)
 	const [saving, setSaving] = useState(false)
@@ -60,8 +100,19 @@ export default function NodeScanSettings() {
 		<div>
 			<div>
 				<h3 className="text-xl font-medium mb-2">
-					<Trans>Node scans</Trans>
+					<Trans>Nodes</Trans>
 				</h3>
+				<p className="text-sm text-muted-foreground leading-relaxed">
+					<Trans>Where the Nodes app finds devices, and when it scans them.</Trans>
+				</p>
+			</div>
+			<Separator className="my-4" />
+			<HostNeighbours />
+			<Separator className="my-6" />
+			<div>
+				<h4 className="text-lg font-medium mb-2">
+					<Trans>Weekly scan</Trans>
+				</h4>
 				<p className="text-sm text-muted-foreground leading-relaxed">
 					<Trans>
 						Scan every node with an IP address in the Nodes app once a week: open ports, known vulnerabilities and

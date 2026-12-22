@@ -48,6 +48,10 @@ const (
 	HostInterfaces WebSocketAction = 203
 	// NodeScan starts or reads an nmap/vulners scan of one address (fork addition)
 	NodeScan WebSocketAction = 204
+	// HostNeighbours returns the agent host's ARP/neighbour table for the Nodes app (fork addition)
+	HostNeighbours WebSocketAction = 205
+	// SystemInfo returns fastfetch's output and a summary of the agent's host (fork addition)
+	SystemInfo WebSocketAction = 206
 )
 
 // HubRequest defines the structure for requests sent from hub to agent.

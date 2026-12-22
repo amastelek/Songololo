@@ -92,7 +92,7 @@ export default function SettingsLayout() {
 			preload: alertsHistoryDataTableSettingsImport,
 		},
 		{
-			title: t`Node scans`,
+			title: t`Nodes`,
 			href: getPagePath($router, "settings", { name: "node-scans" }),
 			icon: RadarIcon,
 			preload: nodeScanSettingsImport,

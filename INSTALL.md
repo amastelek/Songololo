@@ -208,10 +208,11 @@ SONGOLOLO_PASSWORD='...' python3 tools/nedi-import.py \
 
 Drop `--dry-run` when the list looks right. For MySQL use `--mysql-host` (needs `pip install pymysql`).
 
-The agent installer also installs `ethtool` and `nmap`, and gives the agent `CAP_NET_ADMIN`:
-the system menu's **Interfaces** uses the first and the last for SFP module readings, and the
-Nodes app's **Scan** uses nmap. Add `--no-net-admin`, `--no-ethtool` or `--no-nmap` to the
-install command to leave any of them out. Scans look up vulnerabilities on vulners.com, so
+The agent installer also installs `ethtool`, `nmap` and `fastfetch`, and gives the agent
+`CAP_NET_ADMIN`: the system menu's **Interfaces** uses ethtool and CAP_NET_ADMIN for SFP
+module readings, the Nodes app's **Scan** uses nmap, and **System information** uses fastfetch
+where the system packages it. Add `--no-net-admin`, `--no-ethtool`, `--no-nmap` or
+`--no-fastfetch` to the install command to leave any of them out. Scans look up vulnerabilities on vulners.com, so
 the agent's host needs outbound HTTPS to it.
 
 The **Nodes** page (Ethernet port icon next to Containers) fills in by itself from the

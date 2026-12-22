@@ -12,6 +12,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/hostif"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
 	"github.com/henrygd/beszel/internal/entities/snmp"
+	"github.com/henrygd/beszel/internal/entities/sysinfo"
 	"github.com/henrygd/beszel/internal/hub/portstats"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -403,6 +404,39 @@ func (sys *System) SnmpDiscovery(req snmp.DiscoveryRequest) (snmp.DiscoveryState
 var MinVersionHostInterfaces = semver.MustParse("0.22.1")
 
 // HostInterfaces asks the agent for its host's network interfaces (fork addition).
+// MinVersionHostExtras is the first agent with the System information view and
+// host neighbour tables.
+var MinVersionHostExtras = semver.MustParse("0.25.0")
+
+// SupportsHostExtras says whether the agent is new enough for SystemInfo and HostNeighbours.
+func (sys *System) SupportsHostExtras() bool {
+	return !sys.getAgentVersion().LT(MinVersionHostExtras)
+}
+
+// SystemInfo asks the agent for fastfetch's output and its summary of the host.
+func (sys *System) SystemInfo() (sysinfo.Response, error) {
+	var out sysinfo.Response
+	if !sys.SupportsHostExtras() {
+		return out, fmt.Errorf("the agent of this system is version %s; update it to %s or later for system information", sys.getAgentVersion(), MinVersionHostExtras)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.SystemInfo, nil, &out)
+	return out, err
+}
+
+// HostNeighbours asks the agent for its host's ARP/neighbour table.
+func (sys *System) HostNeighbours() (*snmp.Tables, error) {
+	if !sys.SupportsHostExtras() {
+		return nil, fmt.Errorf("agent %s is older than %s", sys.getAgentVersion(), MinVersionHostExtras)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	var out snmp.Tables
+	err := sys.request(ctx, common.HostNeighbours, nil, &out)
+	return &out, err
+}
+
 // MinVersionNodeScan is the first agent that scans nodes for the Nodes app.
 var MinVersionNodeScan = semver.MustParse("0.23.0")
 
