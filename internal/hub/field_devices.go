@@ -226,6 +226,7 @@ func (h *Hub) followFieldScan(scan *fieldScan, proto, systemId, name string, sys
 				n++
 			}
 		}
+		h.pruneFieldScan(systemId, proto, st.Found)
 		fs.mu.Lock()
 		scan.Found += n
 		scan.Done++
@@ -325,6 +326,7 @@ func (h *Hub) runFieldChecks(stop <-chan struct{}) {
 }
 
 func (h *Hub) checkFieldDevices(proto string) {
+	h.followFieldMacs(proto)
 	recs, err := h.FindRecordsByFilter(fieldCol, "protocol = {:p}", "", 0, 0, dbx.Params{"p": proto})
 	if err != nil || len(recs) == 0 {
 		return
@@ -390,4 +392,57 @@ func (h *Hub) fieldScanRoute(e *core.RequestEvent) error {
 		return e.BadRequestError(err.Error(), nil)
 	}
 	return e.JSON(http.StatusOK, out)
+}
+
+// pruneFieldScan removes, after a scan, the devices saved at an address the scan
+// answered at but that it didn't find again (a unit that was the same meter twice, or
+// is gone from behind a gateway).
+func (h *Hub) pruneFieldScan(systemId, proto string, found []field.Device) {
+	keep := map[string]bool{}
+	ips := map[string]bool{}
+	for _, d := range found {
+		keep[fieldKey(d)] = true
+		ips[d.IP] = true
+	}
+	recs, err := h.FindRecordsByFilter(fieldCol, "protocol = {:p} && system = {:s}", "", 0, 0, dbx.Params{"p": proto, "s": systemId})
+	if err != nil {
+		return
+	}
+	for _, r := range recs {
+		if ips[r.GetString("ip")] && !keep[r.GetString("key")] {
+			_ = h.Delete(r)
+		}
+	}
+}
+
+// followFieldMacs moves devices whose MAC the Nodes app now sees at another address
+// (DHCP gave the meter a new one): the record takes the new address, so the next check
+// reads it there. If the new address already has a record, from a scan, the old one,
+// which nothing answers at any more, is removed.
+func (h *Hub) followFieldMacs(proto string) {
+	// only devices that stopped answering: one that still answers where it is stays put
+	recs, err := h.FindRecordsByFilter(fieldCol, "protocol = {:p} && mac != '' && status = 'offline'", "", 0, 0, dbx.Params{"p": proto})
+	if err != nil {
+		return
+	}
+	for _, r := range recs {
+		var node struct {
+			IP string `db:"ip"`
+		}
+		err := h.DB().Select("COALESCE(ip, '') AS ip").From("network_nodes").
+			Where(dbx.HashExp{"mac": r.GetString("mac")}).OrderBy("last_seen DESC").Limit(1).One(&node)
+		if err != nil || node.IP == "" || node.IP == r.GetString("ip") {
+			continue
+		}
+		d := field.Device{Protocol: proto, IP: node.IP, Unit: uint8(r.GetInt("unit")), Instance: uint32(r.GetInt("instance"))}
+		key := fieldKey(d)
+		if other, err := h.FindFirstRecordByData(fieldCol, "key", key); err == nil && other.Id != r.Id {
+			_ = h.Delete(r) // the meter is already listed at its new address
+			continue
+		}
+		slog.Info("Field device moved", "protocol", proto, "mac", r.GetString("mac"), "from", r.GetString("ip"), "to", node.IP)
+		r.Set("ip", node.IP)
+		r.Set("key", key)
+		_ = h.SaveNoValidate(r)
+	}
 }

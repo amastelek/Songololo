@@ -12,6 +12,7 @@ import {
 	PenBoxIcon,
 	PlayCircleIcon,
 	Trash2Icon,
+	UploadCloudIcon,
 } from "lucide-react"
 import { lazy, memo, Suspense, useMemo, useRef, useState } from "react"
 import { SystemDialog } from "@/components/add-system"
@@ -37,6 +38,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
+import { useToast } from "@/components/ui/use-toast"
 import { isReadOnlyUser, pb } from "@/lib/api"
 import { SystemStatus } from "@/lib/enums"
 import { $alerts } from "@/lib/stores"
@@ -94,8 +96,34 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 	const interfacesOpened = useRef(false)
 	const [infoOpen, setInfoOpen] = useState(false)
 	const infoOpened = useRef(false)
+	const [updateOpen, setUpdateOpen] = useState(false)
 	const { t } = useLingui()
+	const { toast } = useToast()
 	const { id, status, host, name } = system
+	const agentVersion = system.info?.v ?? ""
+	const hubVersion = globalThis.BESZEL.HUB_VERSION
+	const agentCurrent = agentVersion === hubVersion
+
+	/** has the agent download this hub's agent binary and restart into it */
+	async function updateAgent() {
+		toast({ title: t`Updating the agent on ${name}`, description: t`It downloads ${hubVersion} from the hub and restarts.` })
+		try {
+			const res = await pb.send<{ from: string; to: string }>(`/api/beszel/agent/update`, {
+				method: "POST",
+				query: { system: id },
+			})
+			toast({
+				title: t`Agent updated on ${name}`,
+				description: t`${res.from} → ${res.to}. It reconnects in a few seconds.`,
+			})
+		} catch (e) {
+			toast({
+				variant: "destructive",
+				title: t`Couldn't update the agent on ${name}`,
+				description: (e as { message?: string })?.message ?? String(e),
+			})
+		}
+	}
 	const canAddMonitor = !isReadOnlyUser() && supportsNetworkMonitors(system)
 
 	return useMemo(() => {
@@ -185,6 +213,15 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 							<InfoIcon className="me-2.5 size-4" />
 							<Trans>System information</Trans>
 						</DropdownMenuItem>
+						{!isReadOnlyUser() && (
+							<DropdownMenuItem
+								disabled={status !== SystemStatus.Up || agentCurrent}
+								onSelect={() => setUpdateOpen(true)}
+							>
+								<UploadCloudIcon className="me-2.5 size-4" />
+								{agentCurrent ? <Trans>Agent is up to date</Trans> : <Trans>Update agent</Trans>}
+							</DropdownMenuItem>
+						)}
 						<DropdownMenuItem onClick={() => copyToClipboard(name)}>
 							<CopyIcon className="me-2.5 size-4" />
 							<Trans>Copy name</Trans>
@@ -230,6 +267,30 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 						<SystemInfoSheet system={system} open={infoOpen} setOpen={setInfoOpen} />
 					</Suspense>
 				)}
+				{/* agent update */}
+				<AlertDialog open={updateOpen} onOpenChange={setUpdateOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>
+								<Trans>Update the agent on {name}?</Trans>
+							</AlertDialogTitle>
+							<AlertDialogDescription>
+								<Trans>
+									The agent downloads version {hubVersion} from this hub (it runs {agentVersion} now), checks it, replaces
+									itself and restarts. The system shows down for a few seconds.
+								</Trans>
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<AlertDialogCancel>
+								<Trans>Cancel</Trans>
+							</AlertDialogCancel>
+							<AlertDialogAction onClick={() => updateAgent()}>
+								<Trans>Update</Trans>
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
 				{/* deletion dialog */}
 				<AlertDialog open={deleteOpen} onOpenChange={(open) => setDeleteOpen(open)}>
 					<AlertDialogContent>
@@ -272,6 +333,8 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 		addMonitorOpen,
 		interfacesOpen,
 		infoOpen,
+		updateOpen,
+		agentVersion,
 		canAddMonitor,
 		variant,
 		showAlerts,

@@ -118,3 +118,6 @@ type SystemdLogsRequest struct {
 type ProxmoxGuestDetailsRequest struct {
 	VMID uint32 `cbor:"0,keyasint"`
 }
+
+// AgentUpdate asks the agent to replace its binary with the hub's and restart (fork addition).
+const AgentUpdate WebSocketAction = 208

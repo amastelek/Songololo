@@ -3,6 +3,7 @@
 package hub
 
 import (
+	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/hub/systems"
 )
 
@@ -35,4 +36,13 @@ func (h *Hub) ResetSSHKey() {
 
 func (h *Hub) SetCollectionAuthSettings() error {
 	return setCollectionAuthSettings(h)
+}
+
+// TESTING ONLY: field device bookkeeping (fork addition)
+func (h *Hub) FollowFieldMacs(proto string) { h.followFieldMacs(proto) }
+func (h *Hub) PruneFieldScan(systemId, proto string, found []field.Device) {
+	h.pruneFieldScan(systemId, proto, found)
+}
+func (h *Hub) SaveFieldDevice(systemId string, d field.Device) error {
+	return h.saveFieldDevice(systemId, d, true)
 }

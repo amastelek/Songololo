@@ -154,6 +154,25 @@ Settings such as `SNMP_WORKERS=16` go in `/etc/songololo-agent.env`, followed by
 A **universal token** (Settings > Tokens & Fingerprints) gives one command that registers
 any number of machines without adding each system first.
 
+### Updating an agent
+
+**Update agent** in a system's menu (the ⋯ button) updates the agent from the hub: the
+agent downloads the hub's agent binary for its platform, checks its sha256 (which the hub
+sends over the agent's authenticated connection), checks that it runs and reports the
+hub's version, replaces itself and restarts. The menu shows **Agent is up to date** when
+the versions match. It needs:
+
+* an agent installed by the install command of 0.27.3 or later, which keeps the binary in
+  `/usr/local/lib/songololo-agent/` (owned by the agent's user, linked from
+  `/usr/local/bin`) and has systemd restart it after an update
+  (`RestartForceExitStatus=75`). For an agent installed earlier, run the install command
+  on its host once more; after that the button does it;
+* the agent binaries in the hub's agents folder (the release zip puts them there), from
+  the same release as the hub;
+* the agent host able to reach the hub's web address, as it did to install.
+
+Read-only users don't see the item.
+
 ### Firewall
 
 The agent connects out to the hub, so it needs no inbound ports for that, nor for SNMP
@@ -171,8 +190,10 @@ sudo ufw allow 45876/tcp                             # or ufw
 If you prefer not to run the script:
 
 ```bash
-sudo install -m 755 songololo/bin/linux-amd64/songololo-agent /usr/local/bin/songololo-agent
 sudo useradd --system --no-create-home songololo-agent
+sudo install -d -o songololo-agent -m 755 /usr/local/lib/songololo-agent
+sudo install -m 755 -o songololo-agent songololo/bin/linux-amd64/songololo-agent /usr/local/lib/songololo-agent/
+sudo ln -sf /usr/local/lib/songololo-agent/songololo-agent /usr/local/bin/songololo-agent
 ```
 
 Put the lines from **Copy agent settings (env file)** in `/etc/songololo-agent.env`
@@ -186,8 +207,9 @@ After=network-online.target
 [Service]
 User=songololo-agent
 EnvironmentFile=/etc/songololo-agent.env
-ExecStart=/usr/local/bin/songololo-agent
+ExecStart=/usr/local/lib/songololo-agent/songololo-agent
 Restart=on-failure
+RestartForceExitStatus=75
 
 [Install]
 WantedBy=multi-user.target

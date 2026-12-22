@@ -28,8 +28,11 @@ var errNotModbus = errors.New("not a Modbus device")
 var tid atomic.Uint32
 
 type mbConn struct {
-	c    net.Conn
-	unit uint8
+	c        net.Conn
+	unit     uint8
+	answered bool          // any reply at all, exceptions included
+	lastErr  error         // the last request's error
+	timeout  time.Duration // per request; 0 is modbusTimeout
 }
 
 func mbDial(ctx context.Context, ip string, port uint16, timeout time.Duration) (net.Conn, error) {
@@ -40,7 +43,20 @@ func mbDial(ctx context.Context, ip string, port uint16, timeout time.Duration) 
 // exchange sends one PDU and returns the response PDU (function code first). An
 // exception response is an error that still proves the device speaks Modbus.
 func (m *mbConn) exchange(pdu []byte) ([]byte, error) {
-	_ = m.c.SetDeadline(time.Now().Add(modbusTimeout))
+	body, err := m.exchange1(pdu)
+	m.lastErr = err
+	if err == nil || isException(err) && !isGatewayMiss(err) {
+		m.answered = true
+	}
+	return body, err
+}
+
+func (m *mbConn) exchange1(pdu []byte) ([]byte, error) {
+	to := m.timeout
+	if to == 0 {
+		to = modbusTimeout
+	}
+	_ = m.c.SetDeadline(time.Now().Add(to))
 	id := uint16(tid.Add(1))
 	req := make([]byte, 7+len(pdu))
 	binary.BigEndian.PutUint16(req[0:], id)
@@ -254,6 +270,12 @@ var modbusUnits = []uint8{255, 1, 0}
 
 // probeModbus finds out whether ip speaks Modbus TCP and what it is. nil: not Modbus.
 func probeModbus(ctx context.Context, ip string, known *field.Device) *field.Device {
+	d, _ := probeModbusWhy(ctx, ip, known)
+	return d
+}
+
+// probeModbusWhy is probeModbus that also says why nothing answered.
+func probeModbusWhy(ctx context.Context, ip string, known *field.Device) (dev *field.Device, why error) {
 	port := modbusPort
 	units := modbusUnits
 	if known != nil {
@@ -262,18 +284,34 @@ func probeModbus(ctx context.Context, ip string, known *field.Device) *field.Dev
 		}
 		units = []uint8{known.Unit}
 	}
-	conn, err := mbDial(ctx, ip, port, 1500*time.Millisecond)
+	conn, err := mbDial(ctx, ip, port, 3*time.Second)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("can't connect to port %d: %w", port, err)
 	}
 	defer func() { conn.Close() }() // the latest connection
 
 	var best *field.Device
+	var last error
 	for _, u := range units {
 		m := &mbConn{c: conn, unit: u}
 		d := &field.Device{Protocol: field.Modbus, IP: ip, Port: port, Unit: u}
 		spoke := false
+		if known != nil && known.Model != "" {
+			// a known device: its identity is on file, so go straight to the readings
+			// (a busy meter can be slow to identify itself)
+			d.Vendor, d.Model, d.Firmware = known.Vendor, known.Model, known.Firmware
+			d.Readings = readPM(m)
+			if len(d.Readings) > 0 || m.answered {
+				d.Status = field.StatusOnline
+				if len(d.Readings) > 0 {
+					d.Status = field.StatusReading
+				}
+				return d, nil
+			}
+			return nil, m0err(m.lastErr)
+		}
 		v, p, rev, err := m.identify()
+		last = err
 		switch {
 		case err == nil:
 			spoke = true
@@ -281,14 +319,14 @@ func probeModbus(ctx context.Context, ip string, known *field.Device) *field.Dev
 			if known == nil && u == 255 && isGateway(d) {
 				// a gateway: its meters are found by scanning behind it (probeGateway)
 				d.Status = field.StatusOnline
-				return d
+				return d, nil
 			}
 		case isGatewayMiss(err):
 			continue // a gateway with nothing at this address
 		case isException(err):
 			spoke = true
 		case errors.Is(err, errNotModbus):
-			return nil
+			return nil, err
 		default:
 			// timeout or reset: try a register read before giving up on this unit
 		}
@@ -296,24 +334,67 @@ func probeModbus(ctx context.Context, ip string, known *field.Device) *field.Dev
 		if len(d.Readings) > 0 {
 			spoke = true
 		}
+		if m.lastErr != nil {
+			last = m.lastErr
+		}
 		if !spoke {
 			// the connection may be dead after a timeout: reconnect for the next unit
 			conn.Close()
 			if conn, err = mbDial(ctx, ip, port, 1500*time.Millisecond); err != nil {
-				return best
+				return best, err
 			}
 			continue
 		}
 		d.Status = field.StatusOnline
 		if len(d.Readings) > 0 {
 			d.Status = field.StatusReading
-			return d
+			return d, nil
 		}
 		if best == nil {
 			best = d
 		}
 	}
-	return best
+	if best == nil {
+		return nil, m0err(last)
+	}
+	return best, nil
+}
+
+func m0err(err error) error {
+	if err == nil {
+		return errors.New("no answer")
+	}
+	return err
+}
+
+// gatewayTimeout is how long a request behind a gateway may take: the gateway waits
+// its serial timeout (often 1 to 3 s) before answering that nothing responded.
+const gatewayTimeout = 5 * time.Second
+
+// sameDevice: b, found behind a, is a again (a PM5560 answers on unit 255 and on its own
+// serial address): the same identity and, where both have one, the same energy count.
+func sameDevice(a, b *field.Device) bool {
+	if a.Vendor != b.Vendor || a.Model != b.Model || a.Firmware != b.Firmware {
+		return false
+	}
+	ea, oka := reading(a, "Energy")
+	eb, okb := reading(b, "Energy")
+	if oka != okb {
+		return false
+	}
+	if !oka {
+		return len(a.Readings) == len(b.Readings)
+	}
+	return math.Abs(ea-eb) <= math.Max(1, ea*1e-4) // read seconds apart: allow a little
+}
+
+func reading(d *field.Device, name string) (float64, bool) {
+	for _, r := range d.Readings {
+		if r.Name == name {
+			return r.Value, true
+		}
+	}
+	return 0, false
 }
 
 // probeGateway scans the serial addresses behind a Modbus device (1 to 247) and
@@ -367,7 +448,8 @@ func probeGateway(ctx context.Context, gw *field.Device, kind behindKind) []fiel
 		if uint8(u) == gw.Unit {
 			continue // the device itself, already listed
 		}
-		m := &mbConn{c: conn, unit: uint8(u)}
+		// a gateway waits its own serial timeout before saying nothing answered
+		m := &mbConn{c: conn, unit: uint8(u), timeout: gatewayTimeout}
 		d := field.Device{Protocol: field.Modbus, IP: gw.IP, Port: gw.Port, Unit: uint8(u)}
 		v, p, rev, err := m.identify()
 		if err == nil || isException(err) {
@@ -398,6 +480,9 @@ func probeGateway(ctx context.Context, gw *field.Device, kind behindKind) []fiel
 		d.Status = field.StatusOnline
 		if len(d.Readings) > 0 {
 			d.Status = field.StatusReading
+		}
+		if sameDevice(gw, &d) {
+			continue // the device itself, answering on its own serial address too
 		}
 		out = append(out, d)
 	}

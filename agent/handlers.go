@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"github.com/henrygd/beszel"
+	"github.com/henrygd/beszel/agent/selfupdate"
 	"github.com/henrygd/beszel/agent/sysinfo"
+	"github.com/henrygd/beszel/internal/entities/agentupdate"
 	fieldent "github.com/henrygd/beszel/internal/entities/field"
 	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/lxzan/gws"
 
 	"log/slog"
+	"os"
 	"time"
 )
 
@@ -78,6 +81,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.HostNeighbours, &HostNeighboursHandler{})
 	registry.Register(common.SystemInfo, &SystemInfoHandler{})
 	registry.Register(common.FieldDevices, &FieldDevicesHandler{})
+	registry.Register(common.AgentUpdate, &AgentUpdateHandler{})
 
 	return registry
 }
@@ -467,4 +471,28 @@ func (h *FieldDevicesHandler) Handle(hctx *HandlerContext) error {
 		return err
 	}
 	return hctx.SendResponse(st, hctx.RequestID)
+}
+
+// AgentUpdateHandler replaces the agent's binary with the hub's, answers, and exits so
+// systemd starts the new version (fork addition).
+type AgentUpdateHandler struct{}
+
+func (h *AgentUpdateHandler) Handle(hctx *HandlerContext) error {
+	var req agentupdate.Request
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
+	defer cancel()
+	res, err := selfupdate.Apply(ctx, req, beszel.Version)
+	if err != nil {
+		return err
+	}
+	slog.Info("Agent updated; restarting", "from", res.From, "to", res.To, "path", res.Path)
+	err = hctx.SendResponse(res, hctx.RequestID)
+	go func() {
+		time.Sleep(2 * time.Second) // let the answer reach the hub
+		os.Exit(selfupdate.ExitCode)
+	}()
+	return err
 }

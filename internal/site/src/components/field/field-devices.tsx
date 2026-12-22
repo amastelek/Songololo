@@ -295,7 +295,7 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 										? t`Answers, with readings`
 										: d.status === "online"
 											? t`Answers, but gives no readings over ${modbus ? "Modbus" : "BACnet"}`
-											: t`Not answering since ${new Date(d.last_seen).toLocaleString()}`
+											: t`Not answering since ${new Date(d.last_seen).toLocaleString()}${d.error ? `: ${d.error}` : ""}`
 								return (
 									<tr key={d.id} className="border-b last:border-0 align-top [&>td]:px-3 [&>td]:py-2">
 										<td>
@@ -340,6 +340,9 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 												<span className="text-muted-foreground">
 													{d.status === "offline" ? t`—` : t`No readings`}
 												</span>
+											)}
+											{d.status === "offline" && d.error && (
+												<div className="text-xs text-red-600 dark:text-red-400 mt-1">{d.error}</div>
 											)}
 										</td>
 										<td className="whitespace-nowrap text-muted-foreground">{systems[d.system]?.name ?? ""}</td>

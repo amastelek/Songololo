@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -356,12 +357,21 @@ func Check(ctx context.Context, proto string, devs []field.Device) []field.Devic
 			defer func() { <-sem }()
 			d.Error = ""
 			if proto == field.Modbus {
-				if got := probeModbus(ctx, d.IP, &d); got != nil {
+				got, why := probeModbusWhy(ctx, d.IP, &d)
+				if got == nil && ctx.Err() == nil {
+					// once more, after a pause: a meter busy with another client can miss one
+					time.Sleep(3 * time.Second)
+					got, why = probeModbusWhy(ctx, d.IP, &d)
+				}
+				if got != nil {
 					got.Vendor, got.Model, got.Firmware = firstSet(got.Vendor, d.Vendor), firstSet(got.Model, d.Model), firstSet(got.Firmware, d.Firmware)
 					out[i] = *got
 					return
 				}
 				d.Status, d.Readings = field.StatusOffline, nil
+				if why != nil {
+					d.Error = modbusWhy(why)
+				}
 				out[i] = d
 				return
 			}
@@ -402,4 +412,22 @@ func firstSet(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// modbusWhy words a Modbus check failure for the device list.
+func modbusWhy(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "connection refused"):
+		return "connection refused on port 502: Modbus TCP is off on the meter, or all its connections are in use (another BMS or SCADA client)"
+	case strings.Contains(msg, "no route to host"), strings.Contains(msg, "host is down"):
+		return "no route to the meter (it's off the network, or a firewall blocks it)"
+	case strings.Contains(msg, "can't connect") && strings.Contains(msg, "timeout"):
+		return "no answer on port 502 (the meter is off, unreachable, or a firewall drops Modbus)"
+	case strings.Contains(msg, "timeout"):
+		return "connected, but the meter didn't answer in time (busy with other clients?)"
+	case strings.Contains(msg, "connection reset"), strings.Contains(msg, "EOF"), strings.Contains(msg, "broken pipe"):
+		return "the meter closed the connection (its connection limit may be reached)"
+	}
+	return msg
 }

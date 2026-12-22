@@ -9,6 +9,7 @@ import (
 
 	"github.com/blang/semver"
 	"github.com/henrygd/beszel/internal/common"
+	"github.com/henrygd/beszel/internal/entities/agentupdate"
 	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/entities/hostif"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
@@ -480,5 +481,25 @@ func (sys *System) HostInterfaces(modules bool) (hostif.Response, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	err := sys.request(ctx, common.HostInterfaces, hostif.Request{Modules: modules}, &out)
+	return out, err
+}
+
+// MinVersionSelfUpdate is the first agent that can replace itself ("Update agent").
+var MinVersionSelfUpdate = semver.MustParse("0.27.3")
+
+// SupportsSelfUpdate says whether the agent can update itself from the hub.
+func (sys *System) SupportsSelfUpdate() bool {
+	return !sys.getAgentVersion().LT(MinVersionSelfUpdate)
+}
+
+// AgentUpdate asks the agent to install the hub's binary and restart.
+func (sys *System) AgentUpdate(req agentupdate.Request) (agentupdate.Response, error) {
+	var out agentupdate.Response
+	if !sys.SupportsSelfUpdate() {
+		return out, fmt.Errorf("the agent is version %s, which can't update itself; run the install command on its host once (from %s on, Update agent does it)", sys.getAgentVersion(), MinVersionSelfUpdate)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	defer cancel()
+	err := sys.request(ctx, common.AgentUpdate, req, &out)
 	return out, err
 }

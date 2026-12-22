@@ -29,7 +29,11 @@ INSECURE=""
 REPLACE=0
 UNINSTALL=0
 
-BIN=/usr/local/bin/songololo-agent
+# the binary lives in a folder the agent's user owns, so "Update agent" in the hub can
+# replace it; /usr/local/bin has a link to it
+BIN_DIR=/usr/local/lib/songololo-agent
+BIN=$BIN_DIR/songololo-agent
+LINK=/usr/local/bin/songololo-agent
 ENV_FILE=/etc/songololo-agent.env
 UNIT=/etc/systemd/system/songololo-agent.service
 NET_ADMIN=1
@@ -65,7 +69,8 @@ command -v systemctl >/dev/null 2>&1 || die "this installer needs systemd"
 
 if [ "$UNINSTALL" -eq 1 ]; then
 	systemctl disable --now songololo-agent 2>/dev/null || true
-	rm -f "$UNIT" "$BIN" "$ENV_FILE"
+	rm -f "$UNIT" "$BIN" "$LINK" "$ENV_FILE"
+	rm -rf "$BIN_DIR"
 	systemctl daemon-reload
 	userdel "$AGENT_USER" 2>/dev/null || true
 	rm -rf "$DATA_DIR"
@@ -128,12 +133,17 @@ if systemctl list-unit-files beszel-agent.service >/dev/null 2>&1 &&
 fi
 
 systemctl stop songololo-agent 2>/dev/null || true
-install -m 755 "$TMP/songololo-agent" "$BIN"
 
 if ! id "$AGENT_USER" >/dev/null 2>&1; then
 	useradd --system --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin "$AGENT_USER" 2>/dev/null ||
 		useradd -r -d "$DATA_DIR" -s /sbin/nologin "$AGENT_USER"
 fi
+mkdir -p "$BIN_DIR"
+install -m 755 "$TMP/songololo-agent" "$BIN"
+chown -R "$AGENT_USER" "$BIN_DIR"
+chmod 755 "$BIN_DIR"
+rm -f "$LINK" # an older install kept the binary itself there
+ln -s "$BIN" "$LINK"
 # container stats need the docker socket
 if getent group docker >/dev/null 2>&1; then
 	usermod -aG docker "$AGENT_USER" 2>/dev/null || true
@@ -199,6 +209,8 @@ EnvironmentFile=$ENV_FILE
 ExecStart=$BIN
 Restart=on-failure
 RestartSec=5
+# exit status 75: the agent replaced its binary ("Update agent" in the hub); start the new one
+RestartForceExitStatus=75
 # CAP_NET_RAW: raw ICMP sockets for network monitors (pings fall back to unprivileged sockets
 # or ping without it). CAP_NET_ADMIN: reading SFP/QSFP module EEPROMs (ethtool -m) for the
 # Interfaces view; install with --no-net-admin to leave it out.

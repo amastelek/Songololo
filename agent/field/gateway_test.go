@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/henrygd/beszel/internal/entities/field"
@@ -148,6 +149,34 @@ func TestModbusUnnamedGateway(t *testing.T) {
 func TestModbusMeterIgnoresUnitIDs(t *testing.T) {
 	got := scanOne(t, fakeGateway(t, "", nil, true))
 	if len(got) != 1 || got[0].Status != field.StatusReading {
+		t.Fatalf("found %+v", got)
+	}
+}
+
+// A check that can't reach a meter says why, after one retry.
+func TestModbusCheckSaysWhy(t *testing.T) {
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := uint16(ln.Addr().(*net.TCPAddr).Port)
+	ln.Close()
+	got := Check(context.Background(), field.Modbus, []field.Device{{Protocol: field.Modbus, IP: "127.0.0.1", Port: port, Unit: 255, Model: "PM5560"}})
+	if got[0].Status != field.StatusOffline || !strings.Contains(got[0].Error, "connection refused") {
+		t.Fatalf("got %+v", got[0])
+	}
+}
+
+// A known meter is read without asking it to identify itself again.
+func TestModbusCheckKnownSkipsIdentify(t *testing.T) {
+	port := fakeGateway(t, "EGX100MG", map[uint8]bool{3: true}, false)
+	got := Check(context.Background(), field.Modbus, []field.Device{{Protocol: field.Modbus, IP: "127.0.0.1", Port: port, Unit: 3, Model: "PM5320", Vendor: "Schneider Electric"}})
+	if got[0].Status != field.StatusReading || got[0].Model != "PM5320" || got[0].Error != "" {
+		t.Fatalf("got %+v", got[0])
+	}
+}
+
+// A meter that answers on unit 255 and on its own serial address is listed once.
+func TestModbusMeterOnItsOwnAddress(t *testing.T) {
+	got := scanOne(t, fakeGateway(t, "", map[uint8]bool{255: true, 1: true}, false))
+	if len(got) != 1 || got[0].Unit != 255 || got[0].Status != field.StatusReading {
 		t.Fatalf("found %+v", got)
 	}
 }

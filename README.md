@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.27.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.27.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -149,7 +149,7 @@ addresses the Nodes app knows on its system, its SNMP devices' hosts, and its ow
 | --- | --- |
 | green | answers, with readings |
 | orange | answers, but gives no readings over that protocol |
-| grey | stopped answering (the last readings stay, dimmed) |
+| grey | stopped answering (the last readings stay, dimmed, with the reason under them) |
 
 **Modbus** (TCP 502): units 255, 1 and 0 are tried. Each is identified with function 43
 (vendor, product, firmware) and read with the PowerLogic PM5000/PM8000 map: energy (3204,
@@ -164,9 +164,17 @@ asked for unit 248, which serial Modbus reserves: a device that answers ignores 
 and is a single device; one that answers "nothing there" (exception 10 or 11), or names
 itself a gateway, has serial addresses 1 to 247 scanned through it, and every device that
 answers is listed and read on its own (same IP, its own unit). A device that stays silent
-is scanned too, but given up on if the first 16 addresses stay silent. Scanning one
-gateway can take a few minutes, as each empty address waits for the gateway's serial
-timeout.
+is scanned too, but given up on if the first 16 addresses stay silent. A unit with the
+same identity and energy count as the device itself (a PM5560 answers on 255 and on its
+own serial address) is that device again and isn't listed twice. Each serial address may
+take up to 5 seconds, as the gateway waits its own serial timeout before saying nothing
+answered, so scanning one gateway can take a few minutes. After a scan, units listed at an
+address the scan covered but no longer found are removed.
+
+**Moved devices.** A device that stops answering follows its MAC: when the Nodes app sees
+that MAC at another address (DHCP gave the meter a new one), the device moves there with
+its history, or, if a scan already listed it at the new address, the old entry is
+removed. A device that still answers where it is never moves.
 The list shows Schneider Electric, Square D and APC devices (by the Modbus vendor or the MAC
 address's maker); **Other makers** shows the rest. Read every **5 minutes**: meters are made
 to be polled every minute or so, and a check is one short connection and six registers.
@@ -451,6 +459,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.27.3 | **Update agent** in a system's menu updates the agent from the hub (sha256-checked, restarts by itself; agents installed from 0.27.3 on); Modbus checks read known meters without re-identifying them, retry once, and say on the row why a meter isn't answering; meters that DHCP moved follow their MAC to the new address; a meter answering on 255 and its own serial address is listed once |
 | 0.27.2 | Modbus scan finds the meters behind TCP-to-serial gateways (EGX100 and the like): serial addresses 1 to 247 are scanned through any device that acts as a gateway, and each meter found is read on its own |
 | 0.27.1 | Wireless access points: the ARP table of any polled device that reports wireless clients is read, and a client no switch has on a port shows on its AP ("wireless") instead of on the router |
 | 0.26.1 | Discovery covers a whole /16 (65536 addresses by default, 256 parallel probes for big ranges); the agent answers slow requests (scans, checks, ethtool, fastfetch) off its message loop, which fixes discovery timing out while a Modbus/BACnet check ran |
