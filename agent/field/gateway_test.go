@@ -180,3 +180,28 @@ func TestModbusMeterOnItsOwnAddress(t *testing.T) {
 		t.Fatalf("found %+v", got)
 	}
 }
+
+// The register reader reads a meter behind a gateway, and words the gateway's
+// "nothing at that address" so the bus settings can be checked.
+func TestReadRegisters(t *testing.T) {
+	port := fakeGateway(t, "EGX100MG", map[uint8]bool{3: true}, false)
+	m := NewManager()
+	st, err := m.Handle(context.Background(), field.Request{Op: "registers", Protocol: field.Modbus,
+		Devices: []field.Device{{IP: "127.0.0.1", Port: port, Unit: 3}}, Register: 3060, Count: 2})
+	if err != nil || st.Error != "" || len(st.Registers) != 2 {
+		t.Fatalf("got %+v, %v", st, err)
+	}
+	if f := math.Float32frombits(uint32(st.Registers[0])<<16 | uint32(st.Registers[1])); f != 7.5 {
+		t.Fatalf("power %v", f)
+	}
+	st, _ = m.Handle(context.Background(), field.Request{Op: "registers", Protocol: field.Modbus,
+		Devices: []field.Device{{IP: "127.0.0.1", Port: port, Unit: 9}}, Register: 3060, Count: 2})
+	if !strings.Contains(st.Error, "baud rate") {
+		t.Fatalf("unit 9: %q", st.Error)
+	}
+	st, _ = m.Handle(context.Background(), field.Request{Op: "registers", Protocol: field.Modbus,
+		Devices: []field.Device{{IP: "127.0.0.1", Port: port, Unit: 3}}, Register: 1, Count: 2})
+	if !strings.Contains(st.Error, "illegal data address") {
+		t.Fatalf("no such register: %q", st.Error)
+	}
+}

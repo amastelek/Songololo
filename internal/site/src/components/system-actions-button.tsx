@@ -46,9 +46,7 @@ import { cn, copyToClipboard, supportsNetworkMonitors } from "@/lib/utils"
 import type { SystemRecord } from "@/types"
 
 // loaded on first use so the systems table doesn't pull in the monitor dialog
-const SystemInfoSheet = lazy(() =>
-	import("@/components/system-info").then((m) => ({ default: m.SystemInfoSheet }))
-)
+const SystemInfoSheet = lazy(() => import("@/components/system-info").then((m) => ({ default: m.SystemInfoSheet })))
 const SystemInterfacesSheet = lazy(() =>
 	import("@/components/system-interfaces").then((m) => ({ default: m.SystemInterfacesSheet }))
 )
@@ -106,7 +104,10 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 
 	/** has the agent download this hub's agent binary and restart into it */
 	async function updateAgent() {
-		toast({ title: t`Updating the agent on ${name}`, description: t`It downloads ${hubVersion} from the hub and restarts.` })
+		toast({
+			title: t`Updating the agent on ${name}`,
+			description: t`It downloads ${hubVersion} from the hub and restarts.`,
+		})
 		try {
 			const res = await pb.send<{ from: string; to: string }>(`/api/beszel/agent/update`, {
 				method: "POST",
@@ -276,8 +277,8 @@ export const ActionsButton = memo(({ system, variant = "ghost", showAlerts = fal
 							</AlertDialogTitle>
 							<AlertDialogDescription>
 								<Trans>
-									The agent downloads version {hubVersion} from this hub (it runs {agentVersion} now), checks it, replaces
-									itself and restarts. The system shows down for a few seconds.
+									The agent downloads version {hubVersion} from this hub (it runs {agentVersion} now), checks it,
+									replaces itself and restarts. The system shows down for a few seconds.
 								</Trans>
 							</AlertDialogDescription>
 						</AlertDialogHeader>

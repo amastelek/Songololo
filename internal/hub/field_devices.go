@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -131,6 +133,12 @@ func (h *Hub) fieldCandidates(systemId string) []string {
 
 // startFieldScan has every connected agent scan; it returns once they have started.
 func (h *Hub) startFieldScan(proto, by string) (fieldScan, error) {
+	return h.startFieldScanOf(proto, by, "", "")
+}
+
+// startFieldScanOf scans every agent's addresses, or with onlySystem and onlyIP just
+// that address from that system's agent (a device sheet's "Scan this address").
+func (h *Hub) startFieldScanOf(proto, by, onlySystem, onlyIP string) (fieldScan, error) {
 	fs := h.fieldScans()
 	fs.mu.Lock()
 	if s := fs.scans[proto]; s != nil && s.Running {
@@ -146,7 +154,11 @@ func (h *Hub) startFieldScan(proto, by string) (fieldScan, error) {
 		Id   string `db:"id"`
 		Name string `db:"name"`
 	}
-	_ = h.DB().Select("id", "name").From("systems").Where(dbx.HashExp{"status": "up"}).All(&rows)
+	where := dbx.HashExp{"status": "up"}
+	if onlySystem != "" {
+		where["id"] = onlySystem
+	}
+	_ = h.DB().Select("id", "name").From("systems").Where(where).All(&rows)
 	var wg sync.WaitGroup
 	var notes []string
 	for _, r := range rows {
@@ -158,8 +170,11 @@ func (h *Hub) startFieldScan(proto, by string) (fieldScan, error) {
 			notes = append(notes, fmt.Sprintf("%s: the agent is older than %s; update it to scan", r.Name, systems.MinVersionField))
 			continue
 		}
-		ips := h.fieldCandidates(r.Id)
-		st, err := system.FieldDevices(field.Request{Op: "scan", Protocol: proto, IPs: ips, LocalSubnets: true})
+		req := field.Request{Op: "scan", Protocol: proto, IPs: h.fieldCandidates(r.Id), LocalSubnets: true}
+		if onlyIP != "" {
+			req.IPs, req.LocalSubnets = []string{onlyIP}, false
+		}
+		st, err := system.FieldDevices(req)
 		if err != nil {
 			notes = append(notes, fmt.Sprintf("%s: %v", r.Name, err))
 			continue
@@ -350,8 +365,7 @@ func (h *Hub) checkFieldDevices(proto string) {
 		go func(sysId string, devs []field.Device) {
 			defer wg.Done()
 			// in batches, so one request stays well inside its time limit
-			for start := 0; start < len(devs); start += 32 {
-				part := devs[start:min(start+32, len(devs))]
+			for _, part := range fieldBatches(devs, 32, 8) {
 				st, err := system.FieldDevices(field.Request{Op: "check", Protocol: proto, Devices: part})
 				if err != nil {
 					slog.Debug("Field device check", "protocol", proto, "err", err)
@@ -387,7 +401,21 @@ func (h *Hub) fieldScanRoute(e *core.RequestEvent) error {
 		go h.checkFieldDevices(proto)
 		return e.JSON(http.StatusOK, h.fieldScans().get(proto))
 	}
-	out, err := h.startFieldScan(proto, e.Auth.GetString("email"))
+	var only struct {
+		System string `json:"system"`
+		IP     string `json:"ip"`
+	}
+	_ = e.BindBody(&only)
+	if only.IP != "" {
+		if a, err := netip.ParseAddr(only.IP); err != nil || !a.Is4() {
+			return e.BadRequestError("ip must be an IPv4 address", nil)
+		}
+		system, err := h.sm.GetSystem(only.System)
+		if err != nil || !system.HasUser(e.App, e.Auth) {
+			return e.NotFoundError("", nil)
+		}
+	}
+	out, err := h.startFieldScanOf(proto, e.Auth.GetString("email"), only.System, only.IP)
 	if err != nil && !out.Running {
 		return e.BadRequestError(err.Error(), nil)
 	}
@@ -445,4 +473,110 @@ func (h *Hub) followFieldMacs(proto string) {
 		r.Set("key", key)
 		_ = h.SaveNoValidate(r)
 	}
+}
+
+// fieldBatches splits devices into batches of at most size, with at most perIP from one
+// address: the agent reads the units behind one gateway one after another.
+func fieldBatches(devs []field.Device, size, perIP int) [][]field.Device {
+	sorted := append([]field.Device(nil), devs...)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].IP < sorted[j].IP })
+	var out [][]field.Device
+	var cur []field.Device
+	n := map[string]int{}
+	for _, d := range sorted {
+		if len(cur) == size || n[d.IP] == perIP {
+			out = append(out, cur)
+			cur, n = nil, map[string]int{}
+		}
+		cur = append(cur, d)
+		n[d.IP]++
+	}
+	if len(cur) > 0 {
+		out = append(out, cur)
+	}
+	return out
+}
+
+// fieldDevice loads a device record the user may use, and its system's agent.
+func (h *Hub) fieldDevice(e *core.RequestEvent) (*core.Record, *systems.System, field.Device, error) {
+	var d field.Device
+	rec, err := h.FindRecordById(fieldCol, e.Request.PathValue("id"))
+	if err != nil {
+		return nil, nil, d, e.NotFoundError("", nil)
+	}
+	system, err := h.sm.GetSystem(rec.GetString("system"))
+	if err != nil || !system.HasUser(e.App, e.Auth) {
+		return nil, nil, d, e.NotFoundError("", nil)
+	}
+	if system.GetStatus() != "up" {
+		return nil, nil, d, e.BadRequestError("The agent of this device is not connected", nil)
+	}
+	if !system.SupportsField() {
+		return nil, nil, d, e.BadRequestError("The agent is too old; update it", nil)
+	}
+	d = field.Device{Protocol: rec.GetString("protocol"), IP: rec.GetString("ip"), Port: uint16(rec.GetInt("port")), Unit: uint8(rec.GetInt("unit")),
+		Instance: uint32(rec.GetInt("instance")), Vendor: rec.GetString("vendor"), Model: rec.GetString("model"),
+		Name: rec.GetString("name"), Firmware: rec.GetString("firmware")}
+	_ = json.Unmarshal([]byte(rec.GetString("objects")), &d.Objects)
+	return rec, system, d, nil
+}
+
+// POST /api/beszel/field/device/{id}/read: read one device now and save the result.
+func (h *Hub) fieldDeviceRead(e *core.RequestEvent) error {
+	if e.Auth == nil || e.Auth.GetString("role") == "readonly" {
+		return e.ForbiddenError("", nil)
+	}
+	rec, system, d, err := h.fieldDevice(e)
+	if err != nil {
+		return err
+	}
+	st, err := system.FieldDevices(field.Request{Op: "check", Protocol: d.Protocol, Devices: []field.Device{d}})
+	if err != nil {
+		return agentError(e, err)
+	}
+	for _, x := range st.Found {
+		_ = h.saveFieldDevice(rec.GetString("system"), x, false)
+	}
+	rec, _ = h.FindRecordById(fieldCol, rec.Id)
+	return e.JSON(http.StatusOK, rec)
+}
+
+// POST /api/beszel/field/device/{id}/registers {unit, register, count, function}: read
+// raw Modbus registers through the device's address (any unit, so the meters behind a
+// gateway can be tried one by one).
+func (h *Hub) fieldDeviceRegisters(e *core.RequestEvent) error {
+	if e.Auth == nil || e.Auth.GetString("role") == "readonly" {
+		return e.ForbiddenError("", nil)
+	}
+	_, system, d, err := h.fieldDevice(e)
+	if err != nil {
+		return err
+	}
+	if d.Protocol != field.Modbus {
+		return e.BadRequestError("registers are for Modbus devices", nil)
+	}
+	var body struct {
+		Unit     *int `json:"unit"`
+		Register int  `json:"register"`
+		Count    int  `json:"count"`
+		Function int  `json:"function"`
+	}
+	if err := e.BindBody(&body); err != nil {
+		return e.BadRequestError("", err)
+	}
+	if body.Unit != nil {
+		if *body.Unit < 0 || *body.Unit > 255 {
+			return e.BadRequestError("unit must be 0 to 255", nil)
+		}
+		d.Unit = uint8(*body.Unit)
+	}
+	if body.Register < 1 || body.Register > 65535 || body.Count < 1 || body.Count > 125 {
+		return e.BadRequestError("register must be 1 to 65535 and count 1 to 125", nil)
+	}
+	st, err := system.FieldDevices(field.Request{Op: "registers", Protocol: field.Modbus, Devices: []field.Device{d},
+		Register: uint16(body.Register), Count: uint16(body.Count), Function: uint8(body.Function)})
+	if err != nil {
+		return agentError(e, err)
+	}
+	return e.JSON(http.StatusOK, map[string]any{"registers": st.Registers, "error": st.Error, "unit": d.Unit})
 }

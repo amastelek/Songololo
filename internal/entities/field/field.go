@@ -12,13 +12,19 @@ const (
 )
 
 // Request to an agent: "scan" starts a scan of the given addresses (and the agent's
-// local subnets), "state" reads it, "check" reads the given devices now.
+// local subnets), "state" reads it, "check" reads the given devices now, "registers"
+// reads raw Modbus registers.
 type Request struct {
 	Op           string   `cbor:"0,keyasint" json:"op"`
 	Protocol     string   `cbor:"1,keyasint" json:"protocol"`
 	IPs          []string `cbor:"2,keyasint,omitempty" json:"ips,omitempty"`
 	LocalSubnets bool     `cbor:"3,keyasint,omitempty" json:"localSubnets,omitempty"`
 	Devices      []Device `cbor:"4,keyasint,omitempty" json:"devices,omitempty"`
+	// "registers" (Modbus): read Count registers from Register (1-based) of Devices[0]
+	// with Function 3 (holding) or 4 (input)
+	Register uint16 `cbor:"5,keyasint,omitempty" json:"register,omitempty"`
+	Count    uint16 `cbor:"6,keyasint,omitempty" json:"count,omitempty"`
+	Function uint8  `cbor:"7,keyasint,omitempty" json:"function,omitempty"`
 }
 
 type Reading struct {
@@ -59,4 +65,6 @@ type State struct {
 	Scanned  int      `cbor:"5,keyasint,omitempty" json:"scanned"`
 	Found    []Device `cbor:"6,keyasint,omitempty" json:"found"`
 	Error    string   `cbor:"7,keyasint,omitempty" json:"error,omitempty"`
+	// Registers: the values a "registers" request read
+	Registers []uint16 `cbor:"8,keyasint,omitempty" json:"registers,omitempty"`
 }

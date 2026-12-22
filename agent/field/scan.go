@@ -59,6 +59,16 @@ func (m *Manager) Handle(ctx context.Context, req field.Request) (field.State, e
 	case "check":
 		devs := Check(ctx, req.Protocol, req.Devices)
 		return field.State{Protocol: req.Protocol, Found: devs, Finished: time.Now().UnixMilli()}, nil
+	case "registers":
+		if req.Protocol != field.Modbus || len(req.Devices) != 1 {
+			return field.State{}, errors.New("registers takes one Modbus device")
+		}
+		regs, err := ReadRegisters(ctx, req.Devices[0], req.Function, req.Register, req.Count)
+		st := field.State{Protocol: req.Protocol, Registers: regs, Finished: time.Now().UnixMilli()}
+		if err != nil {
+			st.Error = modbusWhy(err)
+		}
+		return st, nil
 	}
 	return field.State{}, errors.New("unknown op")
 }
@@ -349,17 +359,29 @@ func Check(ctx context.Context, proto string, devs []field.Device) []field.Devic
 		}
 		defer bc.Close()
 	}
+	// one device at a time per address: the units behind a gateway share its few TCP
+	// connections (and its serial bus), so they are read one after another
+	perIP := map[string]*sync.Mutex{}
+	for _, d := range devs {
+		if perIP[d.IP] == nil {
+			perIP[d.IP] = &sync.Mutex{}
+		}
+	}
 	for i, d := range devs {
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(i int, d field.Device) {
 			defer wg.Done()
+			mu := perIP[d.IP]
+			mu.Lock()
+			defer mu.Unlock()
+			sem <- struct{}{}
 			defer func() { <-sem }()
 			d.Error = ""
 			if proto == field.Modbus {
 				got, why := probeModbusWhy(ctx, d.IP, &d)
-				if got == nil && ctx.Err() == nil {
+				if got == nil && ctx.Err() == nil && unitTimeout(d.Unit) == modbusTimeout {
 					// once more, after a pause: a meter busy with another client can miss one
+					// (behind a gateway the longer wait already allows for a slow bus)
 					time.Sleep(3 * time.Second)
 					got, why = probeModbusWhy(ctx, d.IP, &d)
 				}
@@ -419,7 +441,7 @@ func modbusWhy(err error) string {
 	msg := err.Error()
 	switch {
 	case strings.Contains(msg, "connection refused"):
-		return "connection refused on port 502: Modbus TCP is off on the meter, or all its connections are in use (another BMS or SCADA client)"
+		return "connection refused: Modbus TCP is off on the device, or all its connections are in use (another BMS or SCADA client)"
 	case strings.Contains(msg, "no route to host"), strings.Contains(msg, "host is down"):
 		return "no route to the meter (it's off the network, or a firewall blocks it)"
 	case strings.Contains(msg, "can't connect") && strings.Contains(msg, "timeout"):

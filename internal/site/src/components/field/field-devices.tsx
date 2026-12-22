@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { FieldDeviceSheet } from "@/components/field/field-device-sheet"
 import { isReadOnlyUser, pb } from "@/lib/api"
 import { $allSystemsById } from "@/lib/stores"
 import { cn, formatNumber } from "@/lib/utils"
@@ -80,6 +81,7 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 	const [scan, setScan] = useState<ScanState | null>(null)
 	const [error, setError] = useState("")
 	const [familyOnly, setFamilyOnly] = useState(true)
+	const [openId, setOpenId] = useState("")
 	const readOnly = isReadOnlyUser()
 	const modbus = protocol === "modbus"
 
@@ -183,8 +185,8 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 								</Trans>
 							) : (
 								<Trans>
-									Cooling controllers and other devices that answer BACnet/IP, found by your agents in the addresses
-									the Nodes app knows and their own subnets. Read every {scan?.every ?? 15} minutes.
+									Cooling controllers and other devices that answer BACnet/IP, found by your agents in the addresses the
+									Nodes app knows and their own subnets. Read every {scan?.every ?? 15} minutes.
 								</Trans>
 							)}
 						</CardDescription>
@@ -259,11 +261,7 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 				<LoaderCircleIcon className="animate-spin size-6 opacity-60 mx-auto my-8" />
 			) : shown.length === 0 ? (
 				<p className="text-sm text-muted-foreground text-center py-8">
-					{scan?.running ? (
-						<Trans>Scanning…</Trans>
-					) : (
-						<Trans>Nothing found yet. Click Scan now.</Trans>
-					)}
+					{scan?.running ? <Trans>Scanning…</Trans> : <Trans>Nothing found yet. Click Scan now.</Trans>}
 				</p>
 			) : (
 				<div className="overflow-x-auto border rounded-md">
@@ -297,7 +295,11 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 											? t`Answers, but gives no readings over ${modbus ? "Modbus" : "BACnet"}`
 											: t`Not answering since ${new Date(d.last_seen).toLocaleString()}${d.error ? `: ${d.error}` : ""}`
 								return (
-									<tr key={d.id} className="border-b last:border-0 align-top [&>td]:px-3 [&>td]:py-2">
+									<tr
+										key={d.id}
+										className="border-b last:border-0 align-top [&>td]:px-3 [&>td]:py-2 cursor-pointer hover:bg-accent/40"
+										onClick={() => setOpenId(d.id)}
+									>
 										<td>
 											<Tooltip>
 												<TooltipTrigger asChild>
@@ -337,9 +339,7 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 													))}
 												</div>
 											) : (
-												<span className="text-muted-foreground">
-													{d.status === "offline" ? t`—` : t`No readings`}
-												</span>
+												<span className="text-muted-foreground">{d.status === "offline" ? t`—` : t`No readings`}</span>
 											)}
 											{d.status === "offline" && d.error && (
 												<div className="text-xs text-red-600 dark:text-red-400 mt-1">{d.error}</div>
@@ -356,6 +356,25 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 					</table>
 				</div>
 			)}
+			{(() => {
+				const d = devices?.find((x) => x.id === openId)
+				return d ? (
+					<FieldDeviceSheet
+						device={d}
+						open={!!openId}
+						setOpen={(o) => !o && setOpenId("")}
+						systemName={systems[d.system]?.name ?? ""}
+						onChanged={load}
+						onScanStarted={async () => {
+							try {
+								setScan(await pb.send<ScanState>(`/api/beszel/field/${protocol}/scan`, {}))
+							} catch {
+								// next poll
+							}
+						}}
+					/>
+				) : null
+			})()}
 		</Card>
 	)
 }

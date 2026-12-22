@@ -101,7 +101,25 @@ func (m *mbConn) exchange1(pdu []byte) ([]byte, error) {
 
 type mbException struct{ code byte }
 
-func (e *mbException) Error() string { return fmt.Sprintf("Modbus exception %d", e.code) }
+func (e *mbException) Error() string {
+	switch e.code {
+	case 1:
+		return "Modbus exception 1: illegal function (the device doesn't support that read)"
+	case 2:
+		return "Modbus exception 2: illegal data address (the device has no such register)"
+	case 3:
+		return "Modbus exception 3: illegal data value"
+	case 4:
+		return "Modbus exception 4: device failure"
+	case 6:
+		return "Modbus exception 6: device busy"
+	case 10:
+		return "Modbus exception 10: gateway path unavailable (the gateway has no route to that address)"
+	case 11:
+		return "Modbus exception 11: no answer from that serial address (nothing there, or the bus's baud rate, parity or wiring is wrong)"
+	}
+	return fmt.Sprintf("Modbus exception %d", e.code)
+}
 
 func isException(err error) bool {
 	var e *mbException
@@ -293,7 +311,7 @@ func probeModbusWhy(ctx context.Context, ip string, known *field.Device) (dev *f
 	var best *field.Device
 	var last error
 	for _, u := range units {
-		m := &mbConn{c: conn, unit: u}
+		m := &mbConn{c: conn, unit: u, timeout: unitTimeout(u)}
 		d := &field.Device{Protocol: field.Modbus, IP: ip, Port: port, Unit: u}
 		spoke := false
 		if known != nil && known.Model != "" {
@@ -365,6 +383,54 @@ func m0err(err error) error {
 		return errors.New("no answer")
 	}
 	return err
+}
+
+// unitTimeout: a request to a serial address (1 to 247) may go through a gateway onto
+// a slow RS-485 bus, so it gets the gateway's time; 255 and 0 are the device itself.
+func unitTimeout(u uint8) time.Duration {
+	if u >= 1 && u <= 247 {
+		return gatewayTimeout
+	}
+	return modbusTimeout
+}
+
+// ReadRegisters reads count registers from reg (1-based) of a device: function 3
+// (holding, the default) or 4 (input). For checking a meter from the device sheet.
+func ReadRegisters(ctx context.Context, d field.Device, function uint8, reg, count uint16) ([]uint16, error) {
+	if function == 0 {
+		function = 3
+	}
+	if function != 3 && function != 4 {
+		return nil, errors.New("function must be 3 (holding registers) or 4 (input registers)")
+	}
+	if reg == 0 || count == 0 || count > 125 {
+		return nil, errors.New("register must be 1 or more, count 1 to 125")
+	}
+	port := d.Port
+	if port == 0 {
+		port = modbusPort
+	}
+	conn, err := mbDial(ctx, d.IP, port, 3*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("can't connect to port %d: %w", port, err)
+	}
+	defer conn.Close()
+	m := &mbConn{c: conn, unit: d.Unit, timeout: unitTimeout(d.Unit)}
+	pdu := []byte{function, 0, 0, 0, 0}
+	binary.BigEndian.PutUint16(pdu[1:], reg-1)
+	binary.BigEndian.PutUint16(pdu[3:], count)
+	body, err := m.exchange(pdu)
+	if err != nil {
+		return nil, err
+	}
+	if len(body) < 2 || int(body[1]) < int(count)*2 || len(body) < 2+int(count)*2 {
+		return nil, errors.New("short Modbus response")
+	}
+	out := make([]uint16, count)
+	for i := range out {
+		out[i] = binary.BigEndian.Uint16(body[2+2*i:])
+	}
+	return out, nil
 }
 
 // gatewayTimeout is how long a request behind a gateway may take: the gateway waits

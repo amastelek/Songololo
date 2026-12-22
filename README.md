@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.27.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.27.4** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -170,6 +170,15 @@ own serial address) is that device again and isn't listed twice. Each serial add
 take up to 5 seconds, as the gateway waits its own serial timeout before saying nothing
 answered, so scanning one gateway can take a few minutes. After a scan, units listed at an
 address the scan covered but no longer found are removed.
+
+**Device sheet** (0.27.4): click a device for its details and last answer, **Read now**,
+**Scan this address** (for a gateway, every serial address behind it; the progress shows
+on the page) and, for Modbus, **Read registers**: any unit, register (numbered from 1, as
+Schneider's register lists print them), count and function 3 or 4, shown as hex, 16-bit,
+32-bit and float values. Through a gateway, a unit that gets "no answer from that serial
+address" has nothing there, or the bus's baud rate, parity or wiring doesn't match; an
+"illegal data address" means the meter answers but has no register there. Checks read
+the units behind one gateway one after another, each with the gateway's 5 seconds.
 
 **Moved devices.** A device that stops answering follows its MAC: when the Nodes app sees
 that MAC at another address (DHCP gave the meter a new one), the device moves there with
@@ -459,6 +468,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.27.4 | Click a Modbus or BACnet device for its sheet: Read now, Scan this address (a gateway with its serial bus), and a Modbus register reader for any unit through that address; checks give units behind a gateway the gateway's 5 s and read one unit at a time per gateway |
 | 0.27.3 | **Update agent** in a system's menu updates the agent from the hub (sha256-checked, restarts by itself; agents installed from 0.27.3 on); Modbus checks read known meters without re-identifying them, retry once, and say on the row why a meter isn't answering; meters that DHCP moved follow their MAC to the new address; a meter answering on 255 and its own serial address is listed once |
 | 0.27.2 | Modbus scan finds the meters behind TCP-to-serial gateways (EGX100 and the like): serial addresses 1 to 247 are scanned through any device that acts as a gateway, and each meter found is read on its own |
 | 0.27.1 | Wireless access points: the ARP table of any polled device that reports wireless clients is read, and a client no switch has on a port shows on its AP ("wireless") instead of on the router |

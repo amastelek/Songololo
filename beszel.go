@@ -8,7 +8,7 @@ const (
 	// Version is the current version of the application. Songololo (fork) releases are
 	// numbered on from the Beszel code they are based on; hub and agent share the number,
 	// and the hub's feature checks (MinVersion* below) compare against it.
-	Version = "0.27.3"
+	Version = "0.27.4"
 	// AppName is the name of the application.
 	AppName = "beszel"
 )
