@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"net/netip"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -18,10 +19,9 @@ import (
 
 // Modbus TCP (fork addition): find power meters and read them.
 
-const (
-	modbusPort    = 502
-	modbusTimeout = 2 * time.Second
-)
+const modbusTimeout = 2 * time.Second
+
+var modbusPort uint16 = 502 // a variable for tests
 
 var errNotModbus = errors.New("not a Modbus device")
 
@@ -50,23 +50,28 @@ func (m *mbConn) exchange(pdu []byte) ([]byte, error) {
 	if _, err := m.c.Write(req); err != nil {
 		return nil, err
 	}
-	hdr := make([]byte, 7)
-	if _, err := io.ReadFull(m.c, hdr); err != nil {
-		return nil, err
-	}
-	if binary.BigEndian.Uint16(hdr[2:]) != 0 {
-		return nil, errNotModbus // protocol id must be 0
-	}
-	ln := int(binary.BigEndian.Uint16(hdr[4:]))
-	if ln < 2 || ln > 260 {
-		return nil, errNotModbus
-	}
-	body := make([]byte, ln-1)
-	if _, err := io.ReadFull(m.c, body); err != nil {
-		return nil, err
-	}
-	if binary.BigEndian.Uint16(hdr[0:]) != id {
-		return nil, errNotModbus
+	var body []byte
+	for {
+		hdr := make([]byte, 7)
+		if _, err := io.ReadFull(m.c, hdr); err != nil {
+			return nil, err
+		}
+		if binary.BigEndian.Uint16(hdr[2:]) != 0 {
+			return nil, errNotModbus // protocol id must be 0
+		}
+		ln := int(binary.BigEndian.Uint16(hdr[4:]))
+		if ln < 2 || ln > 260 {
+			return nil, errNotModbus
+		}
+		body = make([]byte, ln-1)
+		if _, err := io.ReadFull(m.c, body); err != nil {
+			return nil, err
+		}
+		if binary.BigEndian.Uint16(hdr[0:]) == id {
+			break
+		}
+		// a late answer to an earlier request that timed out (a gateway's serial
+		// timeout can outlast ours): skip it
 	}
 	if body[0]&0x80 != 0 {
 		code := byte(0)
@@ -85,6 +90,21 @@ func (e *mbException) Error() string { return fmt.Sprintf("Modbus exception %d",
 func isException(err error) bool {
 	var e *mbException
 	return errors.As(err, &e)
+}
+
+// isGatewayMiss: a gateway answered for a serial address where nothing responds
+// (exception 10, gateway path unavailable, or 11, target device failed to respond).
+func isGatewayMiss(err error) bool {
+	var e *mbException
+	return errors.As(err, &e) && (e.code == 10 || e.code == 11)
+}
+
+// reGateway: Modbus TCP to serial gateways, whose meters sit behind them on RS-485
+// at their own addresses (EGX100/EGX300, Link150, Com'X, ECI850, Modicon TCSEGWB).
+var reGateway = regexp.MustCompile(`(?i)\bEGX|link ?150|com'?x|ECI ?850|TCSEGW|gateway`)
+
+func isGateway(d *field.Device) bool {
+	return d != nil && reGateway.MatchString(d.Model)
 }
 
 // holding reads holding registers (function 3); reg is 1-based, as Schneider prints them.
@@ -166,8 +186,8 @@ func readPM(m *mbConn) []field.Reading {
 		}
 		regs, err := m.holding(r.reg, count)
 		if err != nil {
-			if !isException(err) {
-				return out // connection trouble: stop here
+			if !isException(err) || isGatewayMiss(err) {
+				return out // connection trouble, or nothing behind the gateway: stop here
 			}
 			continue
 		}
@@ -234,7 +254,7 @@ var modbusUnits = []uint8{255, 1, 0}
 
 // probeModbus finds out whether ip speaks Modbus TCP and what it is. nil: not Modbus.
 func probeModbus(ctx context.Context, ip string, known *field.Device) *field.Device {
-	port := uint16(modbusPort)
+	port := modbusPort
 	units := modbusUnits
 	if known != nil {
 		if known.Port != 0 {
@@ -258,6 +278,13 @@ func probeModbus(ctx context.Context, ip string, known *field.Device) *field.Dev
 		case err == nil:
 			spoke = true
 			d.Vendor, d.Model, d.Firmware = v, p, rev
+			if known == nil && u == 255 && isGateway(d) {
+				// a gateway: its meters are found by scanning behind it (probeGateway)
+				d.Status = field.StatusOnline
+				return d
+			}
+		case isGatewayMiss(err):
+			continue // a gateway with nothing at this address
 		case isException(err):
 			spoke = true
 		case errors.Is(err, errNotModbus):
@@ -287,4 +314,92 @@ func probeModbus(ctx context.Context, ip string, known *field.Device) *field.Dev
 		}
 	}
 	return best
+}
+
+// probeGateway scans the serial addresses behind a Modbus device (1 to 247) and
+// returns every device that answers, each read like a meter on its own.
+// behindKind tells what a Modbus device does with other unit ids, from a request to
+// unit 248, which serial Modbus reserves (no device can have it).
+type behindKind int
+
+const (
+	behindNone    behindKind = iota // answers any unit id: a single device
+	behindGateway                   // says nothing is at 248: a gateway
+	behindUnknown                   // silent: scan, but give up soon if all stays silent
+)
+
+func probeBehind(ctx context.Context, d *field.Device) behindKind {
+	if isGateway(d) {
+		return behindGateway
+	}
+	conn, err := mbDial(ctx, d.IP, d.Port, 1500*time.Millisecond)
+	if err != nil {
+		return behindNone
+	}
+	defer conn.Close()
+	m := &mbConn{c: conn, unit: 248}
+	_, _, _, err = m.identify()
+	switch {
+	case isGatewayMiss(err):
+		return behindGateway
+	case err == nil, isException(err):
+		return behindNone // it answered for a unit that can't exist
+	}
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		return behindUnknown
+	}
+	return behindNone
+}
+
+func probeGateway(ctx context.Context, gw *field.Device, kind behindKind) []field.Device {
+	conn, err := mbDial(ctx, gw.IP, gw.Port, 1500*time.Millisecond)
+	if err != nil {
+		return nil
+	}
+	defer func() { conn.Close() }()
+	var out []field.Device
+	heard := false // any answer at all, even "nothing at this address"
+	for u := 1; u <= 247 && ctx.Err() == nil; u++ {
+		if kind == behindUnknown && !heard && u > 16 {
+			break // silent for 16 addresses: not a gateway
+		}
+		if uint8(u) == gw.Unit {
+			continue // the device itself, already listed
+		}
+		m := &mbConn{c: conn, unit: uint8(u)}
+		d := field.Device{Protocol: field.Modbus, IP: gw.IP, Port: gw.Port, Unit: uint8(u)}
+		v, p, rev, err := m.identify()
+		if err == nil || isException(err) {
+			heard = true
+		}
+		switch {
+		case err == nil:
+			d.Vendor, d.Model, d.Firmware = v, p, rev
+		case isGatewayMiss(err):
+			continue
+		case isException(err):
+			// there, but without device identification (older meters)
+		case errors.Is(err, errNotModbus):
+			return out
+		default:
+			// timeout or a dropped connection: nothing here; start afresh if it dropped
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				continue
+			}
+			conn.Close()
+			if conn, err = mbDial(ctx, gw.IP, gw.Port, 1500*time.Millisecond); err != nil {
+				return out
+			}
+			continue
+		}
+		d.Readings = readPM(m)
+		d.Status = field.StatusOnline
+		if len(d.Readings) > 0 {
+			d.Status = field.StatusReading
+		}
+		out = append(out, d)
+	}
+	return out
 }

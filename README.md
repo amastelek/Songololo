@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.27.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.27.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -154,9 +154,19 @@ addresses the Nodes app knows on its system, its SNMP devices' hosts, and its ow
 **Modbus** (TCP 502): units 255, 1 and 0 are tried. Each is identified with function 43
 (vendor, product, firmware) and read with the PowerLogic PM5000/PM8000 map: energy (3204,
 kWh), power (3060, kW), current (3010), voltage L-L and L-N (3026, 3036) and frequency
-(3110). Meters that use that map show green. PDR/PDM branch-circuit meters, gateways' serial
-meters on other units, and APC PDUs keep other maps, so they show orange: found, but no
-readings over Modbus; APC PDUs report their power over SNMP, which Songololo already reads.
+(3110). Meters that use that map show green. PDR/PDM branch-circuit meters, older serial
+meters, and APC PDUs keep other maps, so they show orange: found, but no readings over
+Modbus; APC PDUs report their power over SNMP, which Songololo already reads.
+
+**Behind gateways** (0.27.2): every Modbus device found may be a TCP-to-serial gateway
+(EGX100/EGX300, Link150, Com'X and others) with meters on RS-485 behind it. Each is first
+asked for unit 248, which serial Modbus reserves: a device that answers ignores unit ids
+and is a single device; one that answers "nothing there" (exception 10 or 11), or names
+itself a gateway, has serial addresses 1 to 247 scanned through it, and every device that
+answers is listed and read on its own (same IP, its own unit). A device that stays silent
+is scanned too, but given up on if the first 16 addresses stay silent. Scanning one
+gateway can take a few minutes, as each empty address waits for the gateway's serial
+timeout.
 The list shows Schneider Electric, Square D and APC devices (by the Modbus vendor or the MAC
 address's maker); **Other makers** shows the rest. Read every **5 minutes**: meters are made
 to be polled every minute or so, and a check is one short connection and six registers.
@@ -441,6 +451,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.27.2 | Modbus scan finds the meters behind TCP-to-serial gateways (EGX100 and the like): serial addresses 1 to 247 are scanned through any device that acts as a gateway, and each meter found is read on its own |
 | 0.27.1 | Wireless access points: the ARP table of any polled device that reports wireless clients is read, and a client no switch has on a port shows on its AP ("wireless") instead of on the router |
 | 0.26.1 | Discovery covers a whole /16 (65536 addresses by default, 256 parallel probes for big ranges); the agent answers slow requests (scans, checks, ethtool, fastfetch) off its message loop, which fixes discovery timing out while a Modbus/BACnet check ran |
 | 0.26.0 | Modbus device scan on the Energy page and a new Cooling page with a BACnet scan: green with readings, orange online without, grey gone; read every 5 (Modbus) and 15 (BACnet) minutes |

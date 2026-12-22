@@ -199,10 +199,18 @@ func scanModbus(ctx context.Context, hosts []string, progress func(int)) []field
 			defer wg.Done()
 			for ip := range work {
 				d := probeModbus(ctx, ip, nil)
+				var behind []field.Device
+				if d != nil {
+					// every Modbus device may be a gateway with meters behind it
+					if k := probeBehind(ctx, d); k != behindNone {
+						behind = probeGateway(ctx, d, k)
+					}
+				}
 				mu.Lock()
 				if d != nil {
 					found = append(found, *d)
 				}
+				found = append(found, behind...)
 				done++
 				n := done
 				mu.Unlock()
