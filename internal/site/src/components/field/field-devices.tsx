@@ -319,7 +319,16 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 											</div>
 										</td>
 										<td className="whitespace-nowrap">
-											<div className="font-mono text-xs">{d.ip}</div>
+											<a
+												href={`http://${d.ip}`}
+												target="_blank"
+												rel="noopener noreferrer"
+												className="font-mono text-xs hover:underline"
+												title={t`Open the device's web page`}
+												onClick={(e) => e.stopPropagation()}
+											>
+												{d.ip}
+											</a>
 											<div className="text-xs text-muted-foreground">
 												{modbus ? t`unit ${d.unit}` : t`device ${d.instance}`}
 												{d.mac && <span className="font-mono"> · {d.mac}</span>}
@@ -365,6 +374,10 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 						setOpen={(o) => !o && setOpenId("")}
 						systemName={systems[d.system]?.name ?? ""}
 						onChanged={load}
+						onDeleted={() => {
+							setOpenId("")
+							load()
+						}}
 						onScanStarted={async () => {
 							try {
 								setScan(await pb.send<ScanState>(`/api/beszel/field/${protocol}/scan`, {}))

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/hub/systems"
+	"github.com/henrygd/beszel/internal/hub/utils"
 )
 
 // Field-device scans (fork addition): Modbus TCP power meters for the Energy page and
@@ -579,4 +581,26 @@ func (h *Hub) fieldDeviceRegisters(e *core.RequestEvent) error {
 		return agentError(e, err)
 	}
 	return e.JSON(http.StatusOK, map[string]any{"registers": st.Registers, "error": st.Error, "unit": d.Unit})
+}
+
+// DELETE /api/beszel/field/device/{id}: remove a device from the list. A scan that
+// finds it answering again adds it back.
+func (h *Hub) fieldDeviceDelete(e *core.RequestEvent) error {
+	if e.Auth == nil || e.Auth.GetString("role") == "readonly" {
+		return e.ForbiddenError("", nil)
+	}
+	rec, err := h.FindRecordById(fieldCol, e.Request.PathValue("id"))
+	if err != nil {
+		return e.NotFoundError("", nil)
+	}
+	// from the system record, so devices of a paused or removed agent can go too
+	shareAll, _ := utils.GetEnv("SHARE_ALL_SYSTEMS")
+	if sysRec, err := h.FindRecordById("systems", rec.GetString("system")); err == nil && shareAll != "true" &&
+		!slices.Contains(sysRec.GetStringSlice("users"), e.Auth.Id) {
+		return e.NotFoundError("", nil)
+	}
+	if err := h.Delete(rec); err != nil {
+		return e.InternalServerError("", err)
+	}
+	return e.NoContent(http.StatusNoContent)
 }

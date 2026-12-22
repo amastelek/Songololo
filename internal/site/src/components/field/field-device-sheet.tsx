@@ -1,7 +1,17 @@
 import { Trans, useLingui } from "@lingui/react/macro"
-import { BinaryIcon, LoaderCircleIcon, RadarIcon, RefreshCwIcon } from "lucide-react"
+import { BinaryIcon, ExternalLinkIcon, LoaderCircleIcon, RadarIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useState } from "react"
-import { Button } from "@/components/ui/button"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -78,6 +88,7 @@ export function FieldDeviceSheet({
 	systemName,
 	onChanged,
 	onScanStarted,
+	onDeleted,
 }: {
 	device: FieldDeviceSheetDevice
 	open: boolean
@@ -85,6 +96,7 @@ export function FieldDeviceSheet({
 	systemName: string
 	onChanged: () => void
 	onScanStarted: () => void
+	onDeleted: () => void
 }) {
 	const { t } = useLingui()
 	const readOnly = isReadOnlyUser()
@@ -98,6 +110,17 @@ export function FieldDeviceSheet({
 	const [fn, setFn] = useState("3")
 	const [regs, setRegs] = useState<{ start: number; unit: number; values: number[] } | null>(null)
 	const [regErr, setRegErr] = useState("")
+	const [deleteOpen, setDeleteOpen] = useState(false)
+
+	const remove = async () => {
+		try {
+			await pb.send(`/api/beszel/field/device/${dev.id}`, { method: "DELETE" })
+			setOpen(false)
+			onDeleted()
+		} catch (e) {
+			setMsg(errMsg(e))
+		}
+	}
 
 	useEffect(() => {
 		setDev(device)
@@ -180,8 +203,19 @@ export function FieldDeviceSheet({
 							<Trans>Address</Trans>
 						</dt>
 						<dd className="font-mono">
-							{dev.ip}
-							{dev.port && dev.port !== (modbus ? 502 : 47808) ? `:${dev.port}` : ""}
+							<a
+								href={`http://${dev.ip}`}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="inline-flex items-center gap-1 hover:underline"
+								title={t`Open the device's web page`}
+							>
+								{dev.ip}
+								<ExternalLinkIcon className="size-3.5" />
+							</a>
+							{dev.port && dev.port !== (modbus ? 502 : 47808)
+								? ` (${modbus ? "Modbus" : "BACnet"} port ${dev.port})`
+								: ""}
 						</dd>
 						<dt className="text-muted-foreground">{modbus ? <Trans>Unit</Trans> : <Trans>Device</Trans>}</dt>
 						<dd>{modbus ? dev.unit : dev.instance}</dd>
@@ -242,7 +276,41 @@ export function FieldDeviceSheet({
 							)}
 							<Trans>Scan this address</Trans>
 						</Button>
+						<Button
+							variant="outline"
+							className="ms-auto text-red-600 dark:text-red-400"
+							onClick={() => setDeleteOpen(true)}
+							disabled={readOnly || busy !== ""}
+						>
+							<Trash2Icon className="me-2 size-4" />
+							<Trans>Delete</Trans>
+						</Button>
 					</div>
+					<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+						<AlertDialogContent>
+							<AlertDialogHeader>
+								<AlertDialogTitle>
+									<Trans>
+										Delete {title} at {dev.ip}?
+									</Trans>
+								</AlertDialogTitle>
+								<AlertDialogDescription>
+									<Trans>
+										It leaves the list with its readings. If it still answers, the next scan of that address finds it
+										again.
+									</Trans>
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							<AlertDialogFooter>
+								<AlertDialogCancel>
+									<Trans>Cancel</Trans>
+								</AlertDialogCancel>
+								<AlertDialogAction className={cn(buttonVariants({ variant: "destructive" }))} onClick={remove}>
+									<Trans>Delete</Trans>
+								</AlertDialogAction>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
 					{msg && <p className="text-muted-foreground">{msg}</p>}
 
 					{gateway && (

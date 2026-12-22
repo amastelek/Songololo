@@ -217,6 +217,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/nodes/scan-all", h.nodeScanAll)
 	apiAuth.GET("/nodes/port-report", h.nodePortReport)
 	apiAuth.POST("/field/device/{id}/read", h.fieldDeviceRead)
+	apiAuth.DELETE("/field/device/{id}", h.fieldDeviceDelete)
 	apiAuth.POST("/field/device/{id}/registers", h.fieldDeviceRegisters)
 	apiAuth.GET("/field/{protocol}/scan", h.fieldScanRoute)
 	apiAuth.POST("/field/{protocol}/scan", h.fieldScanRoute)
