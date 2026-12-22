@@ -7,6 +7,7 @@ import (
 	"math"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/henrygd/beszel/internal/entities/field"
@@ -41,6 +42,7 @@ func fakeGateway(t *testing.T, model string, meters map[uint8]bool, echo bool) u
 			if err != nil {
 				return
 			}
+			fakeAccepts.Add(1)
 			go func(c net.Conn) {
 				defer c.Close()
 				for {
@@ -96,6 +98,8 @@ func fakeGateway(t *testing.T, model string, meters map[uint8]bool, echo bool) u
 	}()
 	return uint16(ln.Addr().(*net.TCPAddr).Port)
 }
+
+var fakeAccepts atomic.Int32
 
 func scanOne(t *testing.T, port uint16) []field.Device {
 	t.Helper()
@@ -203,5 +207,34 @@ func TestReadRegisters(t *testing.T) {
 		Devices: []field.Device{{IP: "127.0.0.1", Port: port, Unit: 3}}, Register: 1, Count: 2})
 	if !strings.Contains(st.Error, "illegal data address") {
 		t.Fatalf("no such register: %q", st.Error)
+	}
+}
+
+// A check reads all units behind one gateway over a single connection.
+func TestModbusCheckOneConnectionPerGateway(t *testing.T) {
+	meters := map[uint8]bool{}
+	var devs []field.Device
+	port := uint16(0)
+	for u := uint8(1); u <= 10; u++ {
+		meters[u] = true
+	}
+	port = fakeGateway(t, "EGX100MG", meters, false)
+	for u := uint8(1); u <= 10; u++ {
+		devs = append(devs, field.Device{Protocol: field.Modbus, IP: "127.0.0.1", Port: port, Unit: u, Model: "PM5320", Vendor: "Schneider Electric"})
+	}
+	// and one unit with nothing behind it, which mustn't cost a new connection either
+	devs = append(devs, field.Device{Protocol: field.Modbus, IP: "127.0.0.1", Port: port, Unit: 99, Model: "PM5320"})
+	before := fakeAccepts.Load()
+	got := Check(context.Background(), field.Modbus, devs)
+	for _, d := range got[:10] {
+		if d.Status != field.StatusReading {
+			t.Fatalf("unit %d: %+v", d.Unit, d)
+		}
+	}
+	if got[10].Status != field.StatusOffline || !strings.Contains(got[10].Error, "serial address") {
+		t.Fatalf("unit 99: %+v", got[10])
+	}
+	if n := fakeAccepts.Load() - before; n != 1 {
+		t.Fatalf("%d connections, want 1", n)
 	}
 }

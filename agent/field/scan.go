@@ -359,31 +359,50 @@ func Check(ctx context.Context, proto string, devs []field.Device) []field.Devic
 		}
 		defer bc.Close()
 	}
-	// one device at a time per address: the units behind a gateway share its few TCP
-	// connections (and its serial bus), so they are read one after another
-	perIP := map[string]*sync.Mutex{}
+	// one device at a time per address, over one connection: the units behind a gateway
+	// share its few TCP connections (and its serial bus)
+	type ipState struct {
+		mu   sync.Mutex
+		sess *mbSession
+	}
+	perIP := map[string]*ipState{}
 	for _, d := range devs {
 		if perIP[d.IP] == nil {
-			perIP[d.IP] = &sync.Mutex{}
+			port := d.Port
+			if port == 0 {
+				port = modbusPort
+			}
+			perIP[d.IP] = &ipState{sess: &mbSession{ctx: ctx, ip: d.IP, port: port}}
 		}
 	}
+	defer func() {
+		for _, st := range perIP {
+			st.sess.Close()
+		}
+	}()
 	for i, d := range devs {
 		wg.Add(1)
 		go func(i int, d field.Device) {
 			defer wg.Done()
-			mu := perIP[d.IP]
-			mu.Lock()
-			defer mu.Unlock()
+			ip := perIP[d.IP]
+			ip.mu.Lock()
+			defer ip.mu.Unlock()
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			d.Error = ""
 			if proto == field.Modbus {
-				got, why := probeModbusWhy(ctx, d.IP, &d)
+				read := func() (*field.Device, error) {
+					if d.Model != "" || d.Vendor != "" {
+						return readKnown(ip.sess, &d)
+					}
+					return probeModbusWhy(ctx, d.IP, &d)
+				}
+				got, why := read()
 				if got == nil && ctx.Err() == nil && unitTimeout(d.Unit) == modbusTimeout {
 					// once more, after a pause: a meter busy with another client can miss one
 					// (behind a gateway the longer wait already allows for a slow bus)
 					time.Sleep(3 * time.Second)
-					got, why = probeModbusWhy(ctx, d.IP, &d)
+					got, why = read()
 				}
 				if got != nil {
 					got.Vendor, got.Model, got.Firmware = firstSet(got.Vendor, d.Vendor), firstSet(got.Model, d.Model), firstSet(got.Firmware, d.Firmware)

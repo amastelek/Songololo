@@ -37,7 +37,77 @@ type mbConn struct {
 
 func mbDial(ctx context.Context, ip string, port uint16, timeout time.Duration) (net.Conn, error) {
 	d := net.Dialer{Timeout: timeout}
-	return d.DialContext(ctx, "tcp", netip.AddrPortFrom(netip.MustParseAddr(ip), port).String())
+	c, err := d.DialContext(ctx, "tcp", netip.AddrPortFrom(netip.MustParseAddr(ip), port).String())
+	if err != nil {
+		return nil, err
+	}
+	// close with a reset: gateways such as the EGX100 have few connection slots and can
+	// hold one for minutes after an ordinary close
+	if tc, ok := c.(*net.TCPConn); ok {
+		_ = tc.SetLinger(0)
+	}
+	return c, nil
+}
+
+// mbSession is one connection to an address, shared by the units read through it.
+type mbSession struct {
+	ctx  context.Context
+	ip   string
+	port uint16
+	c    net.Conn
+}
+
+func (s *mbSession) conn() (net.Conn, error) {
+	if s.c != nil {
+		return s.c, nil
+	}
+	c, err := mbDial(s.ctx, s.ip, s.port, 3*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("can't connect to port %d: %w", s.port, err)
+	}
+	s.c = c
+	return c, nil
+}
+
+// drop closes the connection after a failure, so the next unit starts afresh.
+func (s *mbSession) drop() {
+	if s.c != nil {
+		s.c.Close()
+		s.c = nil
+	}
+}
+
+func (s *mbSession) Close() { s.drop() }
+
+// readKnown reads a device that is on file (its identity known) over the session.
+func readKnown(s *mbSession, known *field.Device) (*field.Device, error) {
+	c, err := s.conn()
+	if err != nil {
+		return nil, err
+	}
+	m := &mbConn{c: c, unit: known.Unit, timeout: unitTimeout(known.Unit)}
+	d := &field.Device{Protocol: field.Modbus, IP: known.IP, Port: s.port, Unit: known.Unit,
+		Vendor: known.Vendor, Model: known.Model, Firmware: known.Firmware}
+	d.Readings = readPM(m)
+	if len(d.Readings) > 0 || m.answered {
+		d.Status = field.StatusOnline
+		if len(d.Readings) > 0 {
+			d.Status = field.StatusReading
+		}
+		return d, nil
+	}
+	err = m0err(m.lastErr)
+	var ne net.Error
+	switch {
+	case isException(err):
+		// the connection works (a gateway saying nothing is at that address)
+	case errors.As(err, &ne) && ne.Timeout() && unitTimeout(known.Unit) != modbusTimeout:
+		// a slow serial address behind a gateway: the connection is fine, and a late
+		// answer is skipped by the next exchange
+	default:
+		s.drop() // a broken connection, or a direct device that timed out: start afresh
+	}
+	return nil, err
 }
 
 // exchange sends one PDU and returns the response PDU (function code first). An
