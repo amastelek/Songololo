@@ -211,6 +211,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/system-interfaces", h.getHostInterfaces)
 	apiAuth.GET("/nodes/{id}/scan", h.getNodeScan)
 	apiAuth.GET("/nodes/scan-all", h.nodeScanAll)
+	apiAuth.GET("/nodes/port-report", h.nodePortReport)
 	apiAuth.POST("/nodes/scan-all", h.nodeScanAll)
 	apiAuth.DELETE("/nodes/scan-all", h.nodeScanAll)
 	apiAuth.GET("/node-scan-schedule", h.nodeScanSchedule)

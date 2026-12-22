@@ -11,7 +11,7 @@ import type { SnmpInterface, SnmpNodeRecord } from "@/types"
 /**
  * Interfaces of an SNMP device with the MACs each port has learned (click the count for
  * the list), and the device's LLDP/CDP neighbours. Data from the hub's
- * /api/beszel/snmp/device/{id}/ports, built from the tables the agent sends every 5 minutes.
+ * /api/beszel/snmp/device/{id}/ports, built from the tables the agent sends every 10 minutes.
  */
 
 interface PortMac {
@@ -103,7 +103,7 @@ export function PortSections({ node, open }: { node: SnmpNodeRecord; open: boole
 	const note = data?.at ? (
 		<Trans>MAC and neighbour tables from {age}</Trans>
 	) : data ? (
-		<Trans>MAC and neighbour tables arrive within 5 minutes</Trans>
+		<Trans>MAC and neighbour tables arrive within 10 minutes</Trans>
 	) : null
 
 	return (

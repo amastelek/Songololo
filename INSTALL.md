@@ -215,7 +215,7 @@ install command to leave any of them out. Scans look up vulnerabilities on vulne
 the agent's host needs outbound HTTPS to it.
 
 The **Nodes** page (Ethernet port icon next to Containers) fills in by itself from the
-switches and routers you add here, within about 5 minutes. The agents need this version, so
+switches and routers you add here, within about 10 minutes. The agents need this version, so
 update them too (rerun the install command). For Cisco switches the community must also work
 as `community@vlan`, which IOS allows by default.
 

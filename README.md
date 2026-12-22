@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.23.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.24.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -140,6 +140,10 @@ report it like one monitor:
 * history: per point, the average of the members' average response, the lowest minimum, the
   highest maximum and the average loss, with each member charted below.
 
+The table lists groups and the monitors that aren't in one. A group's monitors are tucked
+under it: click the arrow by its name to show them (a search finds them too, with their
+group). With **Group by name** on, on the all-systems page, everything is listed flat.
+
 Pausing or resuming a group row pauses or resumes its monitors. Deleting a group keeps its
 monitors. A monitor belongs to at most one group.
 
@@ -157,7 +161,7 @@ switches and routers know about, grouped by vendor with its icon, with IP addres
 switch/router, port, VLAN, how many MACs share the port, and first/last seen. Click a MAC
 for all its IPs (and which ARP table had each) and every port that sees it.
 
-Every 5 minutes each SNMP device that is a switch (has a bridge) or router (forwards IP,
+Every 10 minutes each SNMP device that is a switch (has a bridge) or router (forwards IP,
 or MikroTik/Cisco) is asked for:
 
 * its MAC address table: Q-BRIDGE-MIB with VLANs where the switch has it, else
@@ -190,7 +194,7 @@ VLAN, and whether the MAC is on this port or behind it (with the switch and port
 app places it on). A port's LLDP/CDP neighbour is shown next to its name, and **Neighbours
 (LLDP / CDP)** lists them all with their port, management address and platform; neighbours
 that are polled devices too are marked. The tables are those of the device's last report
-(every 5 minutes); after a hub restart they appear with the next one.
+(every 10 minutes); after a hub restart they appear with the next one.
 
 ### When a switch shows no MACs
 
@@ -198,7 +202,7 @@ Each switch and router shows **MAC / ARP tables** in its node sheet (Health), e.
 "340 MACs on 29 ports (Q-BRIDGE-MIB), 3 ARP, 1 neighbours", from its last read. Then:
 
 * nothing shown: the agent is older than 0.22.1, or the device hasn't been read yet (first
-  poll, then every 5 minutes);
+  poll, then every 10 minutes);
 * "MAC table empty": the switch answers but its SNMP view leaves the bridge tables out, or it
   has none. Check with
   `snmpwalk -v2c -c <community> -On <switch> 1.3.6.1.2.1.17.7.1.2.2.1.2` (Q-BRIDGE) and
@@ -245,6 +249,21 @@ gets the product names and versions found (no addresses). Without it the ports a
 scanned and the sheet says the vulnerability lookup was skipped. vulners matches by version
 number, so a vendor's backported fix can show as vulnerable: treat the list as leads to check.
 Only scan networks you look after; nmap scans can trip intrusion detection.
+
+### Port reports
+
+**Top errors** and **Top traffic** above the Nodes table rank the switch ports nodes are
+connected to (uplinks left out) over the last hour, 6 hours or 24 hours:
+
+* **Top errors**: the 20 ports with the most input and output errors, then discards, with
+  their traffic for context;
+* **Top traffic**: the 20 ports with the most bytes in and out, with the average and current
+  rates and the busier direction as a share of the port speed (amber from 50%, red from 80%).
+
+Each row shows the switch, port, speed and state, and the nodes on that port (click one to
+open it). The hub adds up every SNMP poll of every interface in hourly buckets, so the
+totals start empty when the hub starts and build up to 24 hours; the window says how much
+time they cover so far.
 
 ### Scanning all nodes
 
@@ -303,7 +322,7 @@ rest still works. Linux agents only.
 | Variable | Default | |
 | --- | --- | --- |
 | `SNMP_WORKERS` | 8 | devices polled at the same time |
-| `SNMP_TABLES_INTERVAL` | `5m` | how often switches and routers are asked for their MAC, ARP and neighbour tables (`0` turns it off) |
+| `SNMP_TABLES_INTERVAL` | `10m` | how often switches and routers are asked for their MAC, ARP and neighbour tables (`0` turns it off) |
 
 Hub: `NODES_RETENTION_DAYS` (90) keeps MACs not seen for that long; `VENDOR_ICON_DIR` names
 the folder for your own vendor icons; `NODES_DEBUG=1` logs the table sizes each agent sends.
@@ -336,6 +355,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 
 | Version | |
 | --- | --- |
+| 0.24.0 | Top errors and Top traffic port reports in the Nodes app; MAC/ARP tables every 10 minutes (was 5); the Network Monitors table lists groups and ungrouped monitors, a group opens to show its monitors |
 | 0.23.1 | Scan column in the Nodes table, Scan all now, weekly scan schedule in Settings (on, Tuesday 09:00); nodes that don't reply are skipped in seconds |
 | 0.23.0 | Security scan in the Nodes app: open ports, top 5 vulnerabilities (nmap + vulners), ICMP or TCP response time, saved per node. The agent installer installs nmap (`--no-nmap` to skip) |
 | 0.22.3 | Reads BRIDGE-MIB as well as Q-BRIDGE-MIB and combines them: UniFi switches list only the uplink in Q-BRIDGE, so their access ports had no MACs |

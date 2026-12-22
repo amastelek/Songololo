@@ -181,7 +181,22 @@ export default function NetworkMonitorsTableNew({
 	}, [allGroups, monitors, systemId])
 	const groupRows = useMemo(() => buildGroupRows(groups, monitors), [groups, monitors])
 	const groupNames = useMemo(() => Object.fromEntries(groups.map((g) => [g.id, g.name])), [groups])
-	const tableData = useMemo(() => [...groupRows, ...monitors], [groupRows, monitors])
+	// only groups and ungrouped monitors at the top; a group's monitors open under it
+	const { tableData, membersByGroup } = useMemo(() => {
+		const groupIds = new Set(groupRows.map((g) => g.groupId))
+		const byGroup: Record<string, NetworkMonitorRecord[]> = {}
+		const ungrouped: NetworkMonitorRecord[] = []
+		for (const m of monitors) {
+			if (m.group && groupIds.has(m.group)) {
+				byGroup[m.group] ??= []
+				byGroup[m.group].push(m)
+			} else {
+				ungrouped.push(m)
+			}
+		}
+		return { tableData: [...groupRows, ...ungrouped], membersByGroup: byGroup }
+	}, [groupRows, monitors])
+	const flatData = useMemo(() => [...groupRows, ...monitors], [groupRows, monitors])
 	const [groupDialogOpen, setGroupDialogOpen] = useState(false)
 	const [editingGroup, setEditingGroup] = useState<NetworkMonitorGroupRecord | null>(null)
 	const openGroupDialog = useCallback(
@@ -319,10 +334,14 @@ export default function NetworkMonitorsTableNew({
 	}
 
 	const table = useReactTable({
-		data: tableData,
+		data: groupByName ? flatData : tableData,
 		enableRowSelection: (row) => !isGroupRow(row.original),
 		columns,
 		getRowId: (row) => row.id,
+		// grouping by name hides the name column and its arrow: then everything is listed flat
+		getSubRows: (row) => (!groupByName && row.groupMembers ? membersByGroup[row.groupId ?? ""] : undefined),
+		// a search finds monitors inside groups, and keeps their group row
+		filterFromLeafRows: true,
 		getCoreRowModel: getCoreRowModel(),
 		getSortedRowModel: getSortedRowModel(),
 		getFilteredRowModel: getFilteredRowModel(),
@@ -530,9 +549,9 @@ const NetworkMonitorsTable = memo(function NetworkMonitorTable({
 }) {
 	const [sheetOpen, setSheetOpen] = useState(false)
 	const [activeMonitorId, setActiveMonitorId] = useState<string | null>(null)
-	const activeMonitor = activeMonitorId
-		? table.options.data.find((monitor) => monitor.id === activeMonitorId)
-		: undefined
+	// every record, monitors inside groups included
+	const allRecords = table.getCoreRowModel().flatRows.map((row) => row.original)
+	const activeMonitor = activeMonitorId ? allRecords.find((monitor) => monitor.id === activeMonitorId) : undefined
 	const openSheet = useCallback((monitor: NetworkMonitorRecord) => {
 		setActiveMonitorId(monitor.id)
 		setSheetOpen(true)
@@ -577,7 +596,7 @@ const NetworkMonitorsTable = memo(function NetworkMonitorTable({
 					setSheetOpen(nextOpen)
 				}}
 				monitor={activeMonitor}
-				monitors={table.options.data}
+				monitors={allRecords}
 				includesAllSystems={includesAllSystems}
 			/>
 		</div>

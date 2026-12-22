@@ -21,7 +21,7 @@ import (
 // slowly and can be large, so they are read every TablesInterval rather than every poll.
 
 // TablesInterval is how often a device's tables are read (SNMP_TABLES_INTERVAL, e.g. 10m; 0 turns it off).
-var TablesInterval = 5 * time.Minute
+var TablesInterval = 10 * time.Minute
 
 // tableLimit caps the rows sent per table, which also bounds a misbehaving device.
 const tableLimit = 50000

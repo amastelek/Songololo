@@ -1,8 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import {
+	ActivityIcon,
 	ChevronDownIcon,
 	ChevronRightIcon,
 	CircleAlertIcon,
+	OctagonAlertIcon,
 	LoaderCircleIcon,
 	RadarIcon,
 	RefreshCwIcon,
@@ -12,6 +14,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { NodeScan } from "@/components/nodes/node-scan"
+import { PortReport, type ReportKind } from "@/components/nodes/port-report"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -98,6 +101,7 @@ export default memo(() => {
 	const [batch, setBatch] = useState<ScanBatch | null>(null)
 	const [batchError, setBatchError] = useState("")
 	const readOnly = isReadOnlyUser()
+	const [report, setReport] = useState<ReportKind | null>(null)
 
 	const loadScans = useCallback(async () => {
 		try {
@@ -224,7 +228,7 @@ export default memo(() => {
 							<CardDescription>
 								<Trans>
 									MAC addresses in the MAC and ARP tables of your switches and routers, with their IP and switch port.
-									Refreshed every 5 minutes.
+									Refreshed every 10 minutes.
 								</Trans>
 							</CardDescription>
 						</div>
@@ -259,6 +263,24 @@ export default memo(() => {
 									<Trans>Scan all now</Trans>
 								</Button>
 							)}
+							<Button
+								variant="outline"
+								className="h-9"
+								onClick={() => setReport("errors")}
+								title={t`The 20 node ports with the most errors`}
+							>
+								<OctagonAlertIcon className="size-4 me-1.5" />
+								<Trans>Top errors</Trans>
+							</Button>
+							<Button
+								variant="outline"
+								className="h-9"
+								onClick={() => setReport("traffic")}
+								title={t`The 20 node ports with the most traffic`}
+							>
+								<ActivityIcon className="size-4 me-1.5" />
+								<Trans>Top traffic</Trans>
+							</Button>
 							<TableFilterInput value={filter} onChange={setFilter} />
 							<Select value={range} onValueChange={(v) => setRange(v as Range)}>
 								<SelectTrigger className="w-40 h-9">
@@ -411,6 +433,21 @@ export default memo(() => {
 				)}
 			</Card>
 			<NodeSheet node={selected} icons={icons} onClose={() => setSelected(null)} onScanned={loadScans} />
+			{report && (
+				<PortReport
+					kind={report}
+					open={!!report}
+					setOpen={(o) => !o && setReport(null)}
+					icons={icons}
+					onSelectNode={(id) => {
+						const n = nodes?.find((x) => x.id === id)
+						if (n) {
+							setReport(null)
+							setSelected(n)
+						}
+					}}
+				/>
+			)}
 			<FooterRepoLink />
 		</>
 	)

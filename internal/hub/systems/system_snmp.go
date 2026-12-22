@@ -12,6 +12,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/hostif"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
 	"github.com/henrygd/beszel/internal/entities/snmp"
+	"github.com/henrygd/beszel/internal/hub/portstats"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -131,6 +132,7 @@ func replaceSnmpNodeRecords(app core.App, nodes []*snmp.Node, systemId string) e
 		if ifs == nil {
 			ifs = []snmp.Interface{}
 		}
+		portstats.Default.Record(n.ID, n.Polled, ifs) // Nodes port reports (fork addition)
 		_, err := insert.Bind(dbx.Params{
 			"id":          SnmpNodeId(systemId, n.ID),
 			"system":      systemId,

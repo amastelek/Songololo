@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button"
 import { sortableHeader } from "@/components/ui/data-table-settings"
 import { cn, copyToClipboard, decimalString, formatMicroseconds, hourWithSeconds } from "@/lib/utils"
 import {
+	ChevronRightIcon,
 	GlobeIcon,
 	TimerIcon,
 	WifiOffIcon,
@@ -166,8 +167,32 @@ export function getMonitorColumns({
 			getGroupingValue: (record) => soloGroupingValue(record.name, record.id),
 			sortingFn: (a, b) => compareText(nameOf(a), nameOf(b)),
 			header: sortableHeader,
-			cell: ({ getValue }) => {
+			cell: ({ getValue, row }) => {
 				const name = getValue() as string
+				// a monitor group opens to show its monitors
+				if (row.original.groupMembers) {
+					const open = row.getIsExpanded()
+					const count = row.original.groupMembers.length
+					return (
+						<button
+							type="button"
+							className="ms-0.5 flex items-center gap-1 max-w-52 hover:underline disabled:no-underline"
+							disabled={!row.getCanExpand()}
+							onClick={(e) => {
+								e.stopPropagation()
+								row.toggleExpanded()
+							}}
+							aria-expanded={open}
+							title={open ? t`Hide the monitors in this group` : t`Show the monitors in this group`}
+						>
+							<ChevronRightIcon
+								className={cn("size-4 shrink-0 transition-transform", open && "rotate-90", !count && "opacity-30")}
+							/>
+							<span className="truncate font-medium">{name}</span>
+							<span className="text-muted-foreground text-xs tabular-nums">{count}</span>
+						</button>
+					)
+				}
 				if (!name) {
 					return <span className="ms-1.5 text-muted-foreground">-</span>
 				}

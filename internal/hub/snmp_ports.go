@@ -58,7 +58,7 @@ func (h *Hub) getSnmpDevicePorts(e *core.RequestEvent) error {
 		return e.JSON(http.StatusOK, out)
 	}
 	out["at"] = got.UnixMilli()
-	out["interval"] = int((5 * time.Minute).Seconds())
+	out["interval"] = int((10 * time.Minute).Seconds()) // the agent's default SNMP_TABLES_INTERVAL
 
 	// what the Nodes app knows about the MACs on this device
 	type known struct {
