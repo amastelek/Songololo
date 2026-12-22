@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react"
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, LoaderCircleIcon } from "lucide-react"
 import { Fragment, memo, useEffect, useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { FieldDevices } from "@/components/field/field-devices"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -333,6 +334,9 @@ export default memo(() => {
 					</p>
 				)}
 			</Card>
+			<div className="mt-4">
+				<FieldDevices protocol="modbus" />
+			</div>
 			<FooterRepoLink />
 		</>
 	)

@@ -10,6 +10,7 @@ import {
 	MenuIcon,
 	NetworkIcon,
 	PlugZapIcon,
+	SnowflakeIcon,
 	PlusIcon,
 	RouterIcon,
 	SearchIcon,
@@ -126,6 +127,10 @@ export default function Navbar() {
 							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "energy"))} className="flex items-center">
 								<PlugZapIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
 								<Trans>Energy</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "cooling"))} className="flex items-center">
+								<SnowflakeIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>Cooling</Trans>
 							</DropdownMenuItem>
 							{hasProxmox && (
 								<DropdownMenuItem
@@ -246,6 +251,20 @@ export default function Navbar() {
 					</TooltipTrigger>
 					<TooltipContent>
 						<Trans>Energy</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "cooling")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="Cooling"
+						>
+							<SnowflakeIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>Cooling</Trans>
 					</TooltipContent>
 				</Tooltip>
 				{hasProxmox && (

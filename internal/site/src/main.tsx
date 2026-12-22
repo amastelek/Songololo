@@ -33,6 +33,7 @@ const Nodes = lazy(() => import("@/components/routes/nodes.tsx"))
 const Proxmox = lazy(() => import("@/components/routes/proxmox.tsx"))
 const Snmp = lazy(() => import("@/components/routes/snmp.tsx"))
 const Energy = lazy(() => import("@/components/routes/energy.tsx"))
+const Cooling = lazy(() => import("@/components/routes/cooling.tsx"))
 const Smart = lazy(() => import("@/components/routes/smart.tsx"))
 const Monitors = lazy(() => import("@/components/routes/monitors.tsx"))
 const SystemDetail = lazy(() => import("@/components/routes/system.tsx"))
@@ -91,6 +92,8 @@ const App = memo(() => {
 		return <Snmp />
 	} else if (page.route === "energy") {
 		return <Energy />
+	} else if (page.route === "cooling") {
+		return <Cooling />
 	} else if (page.route === "smart") {
 		return <Smart />
 	} else if (page.route === "monitors") {

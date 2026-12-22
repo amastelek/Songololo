@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.25.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.26.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -121,6 +121,41 @@ The **Energy** page shows the selected month, a projection for the current month
 months before it, a chart and a CSV export. A device's total uses its `Total` meter when it
 has one, so subfeeds and outputs of a panel aren't counted twice; expand a device to see
 its meters.
+
+### Modbus and BACnet devices
+
+**Scan now** on the Energy page finds Modbus TCP devices; the **Cooling** page (snowflake)
+does the same for BACnet/IP. Each connected agent (0.26.0 and later) probes the IPv4
+addresses the Nodes app knows on its system, its SNMP devices' hosts, and its own subnets
+(/22 or smaller, up to 1024 addresses each). What answers is saved and read again regularly:
+
+| | |
+| --- | --- |
+| green | answers, with readings |
+| orange | answers, but gives no readings over that protocol |
+| grey | stopped answering (the last readings stay, dimmed) |
+
+**Modbus** (TCP 502): units 255, 1 and 0 are tried. Each is identified with function 43
+(vendor, product, firmware) and read with the PowerLogic PM5000/PM8000 map: energy (3204,
+kWh), power (3060, kW), current (3010), voltage L-L and L-N (3026, 3036) and frequency
+(3110). Meters that use that map show green. PDR/PDM branch-circuit meters, gateways' serial
+meters on other units, and APC PDUs keep other maps, so they show orange: found, but no
+readings over Modbus; APC PDUs report their power over SNMP, which Songololo already reads.
+The list shows Schneider Electric, Square D and APC devices (by the Modbus vendor or the MAC
+address's maker); **Other makers** shows the rest. Read every **5 minutes**: meters are made
+to be polled every minute or so, and a check is one short connection and six registers.
+
+**BACnet** (UDP 47808): a Who-Is broadcast on each local subnet and to every address, and a
+read of the "wildcard" device (instance 4194303), which finds controllers on other subnets
+that don't answer broadcasts. Each device's name, vendor, model and firmware are read, and
+up to 16 of its analog inputs, outputs and values with their names and units (°C, %RH, %,
+kW…). Devices behind BACnet routers (MS/TP) aren't reached. Read every **15 minutes**: a
+check is about 16 requests per controller, which a BMS often polls already, and room
+temperatures change slowly.
+
+**Read now** reads every saved device straight away. The agent's host needs to reach the
+devices on TCP 502 and UDP 47808; for BACnet broadcasts it listens on UDP 47808 when that is
+free (else any port), so allow incoming UDP 47808 on the agent host if a firewall runs there.
 
 ### Airedale labels
 
@@ -382,6 +417,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 
 | Version | |
 | --- | --- |
+| 0.26.0 | Modbus device scan on the Energy page and a new Cooling page with a BACnet scan: green with readings, orange online without, grey gone; read every 5 (Modbus) and 15 (BACnet) minutes |
 | 0.25.0 | System information in the system menu (fastfetch, and the agent's summary of the host); agent hosts' neighbour tables (`ip neigh`) feed the Nodes app, switched in Settings > Nodes; the agent installer installs fastfetch (`--no-fastfetch` to skip) |
 | 0.24.0 | Top errors and Top traffic port reports in the Nodes app; MAC/ARP tables every 10 minutes (was 5); the Network Monitors table lists groups and ungrouped monitors, a group opens to show its monitors; Hikvision, Dahua, iPulse Systems and Vertiv (Apex) logos, APC's for Square D |
 | 0.23.1 | Scan column in the Nodes table, Scan all now, weekly scan schedule in Settings (on, Tuesday 09:00); nodes that don't reply are skipped in seconds |

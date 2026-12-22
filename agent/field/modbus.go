@@ -1,0 +1,290 @@
+package field
+
+import (
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net"
+	"net/netip"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/henrygd/beszel/internal/entities/field"
+)
+
+// Modbus TCP (fork addition): find power meters and read them.
+
+const (
+	modbusPort    = 502
+	modbusTimeout = 2 * time.Second
+)
+
+var errNotModbus = errors.New("not a Modbus device")
+
+var tid atomic.Uint32
+
+type mbConn struct {
+	c    net.Conn
+	unit uint8
+}
+
+func mbDial(ctx context.Context, ip string, port uint16, timeout time.Duration) (net.Conn, error) {
+	d := net.Dialer{Timeout: timeout}
+	return d.DialContext(ctx, "tcp", netip.AddrPortFrom(netip.MustParseAddr(ip), port).String())
+}
+
+// exchange sends one PDU and returns the response PDU (function code first). An
+// exception response is an error that still proves the device speaks Modbus.
+func (m *mbConn) exchange(pdu []byte) ([]byte, error) {
+	_ = m.c.SetDeadline(time.Now().Add(modbusTimeout))
+	id := uint16(tid.Add(1))
+	req := make([]byte, 7+len(pdu))
+	binary.BigEndian.PutUint16(req[0:], id)
+	binary.BigEndian.PutUint16(req[4:], uint16(1+len(pdu)))
+	req[6] = m.unit
+	copy(req[7:], pdu)
+	if _, err := m.c.Write(req); err != nil {
+		return nil, err
+	}
+	hdr := make([]byte, 7)
+	if _, err := io.ReadFull(m.c, hdr); err != nil {
+		return nil, err
+	}
+	if binary.BigEndian.Uint16(hdr[2:]) != 0 {
+		return nil, errNotModbus // protocol id must be 0
+	}
+	ln := int(binary.BigEndian.Uint16(hdr[4:]))
+	if ln < 2 || ln > 260 {
+		return nil, errNotModbus
+	}
+	body := make([]byte, ln-1)
+	if _, err := io.ReadFull(m.c, body); err != nil {
+		return nil, err
+	}
+	if binary.BigEndian.Uint16(hdr[0:]) != id {
+		return nil, errNotModbus
+	}
+	if body[0]&0x80 != 0 {
+		code := byte(0)
+		if len(body) > 1 {
+			code = body[1]
+		}
+		return nil, &mbException{code}
+	}
+	return body, nil
+}
+
+type mbException struct{ code byte }
+
+func (e *mbException) Error() string { return fmt.Sprintf("Modbus exception %d", e.code) }
+
+func isException(err error) bool {
+	var e *mbException
+	return errors.As(err, &e)
+}
+
+// holding reads holding registers (function 3); reg is 1-based, as Schneider prints them.
+func (m *mbConn) holding(reg, count uint16) ([]uint16, error) {
+	pdu := []byte{3, 0, 0, 0, 0}
+	binary.BigEndian.PutUint16(pdu[1:], reg-1)
+	binary.BigEndian.PutUint16(pdu[3:], count)
+	body, err := m.exchange(pdu)
+	if err != nil {
+		return nil, err
+	}
+	if len(body) < 2 || int(body[1]) > len(body)-2 || int(body[1]) < int(count)*2 {
+		return nil, errors.New("short Modbus response")
+	}
+	regs := make([]uint16, count)
+	for i := range regs {
+		regs[i] = binary.BigEndian.Uint16(body[2+2*i:])
+	}
+	return regs, nil
+}
+
+// identify reads the basic device identification (function 43 / MEI 14): vendor,
+// product code and revision.
+func (m *mbConn) identify() (vendor, product, revision string, err error) {
+	body, err := m.exchange([]byte{0x2B, 0x0E, 0x01, 0x00})
+	if err != nil {
+		return "", "", "", err
+	}
+	// 2B 0E 01 conformity more next count, then id len value...
+	if len(body) < 7 {
+		return "", "", "", errors.New("short identification")
+	}
+	n := int(body[6])
+	p := 7
+	for i := 0; i < n && p+2 <= len(body); i++ {
+		id, l := body[p], int(body[p+1])
+		p += 2
+		if p+l > len(body) {
+			break
+		}
+		v := strings.TrimSpace(strings.ToValidUTF8(string(body[p:p+l]), ""))
+		switch id {
+		case 0:
+			vendor = v
+		case 1:
+			product = v
+		case 2:
+			revision = v
+		}
+		p += l
+	}
+	return vendor, product, revision, nil
+}
+
+// PowerLogic PM5000/PM8000/ION meters keep one documented map; ION and many other
+// Schneider meters follow it. Float32 values are big-endian; NaN means "not available".
+var pmMap = []struct {
+	reg  uint16
+	name string
+	unit string
+	kind string // f32 or i64 (Wh, shown as kWh)
+	lo   float64
+	hi   float64
+}{
+	{3204, "Energy", "kWh", "i64", 0, 1e13},
+	{3060, "Power", "kW", "f32", -1e6, 1e6},
+	{3010, "Current", "A", "f32", 0, 1e5},
+	{3026, "Voltage L-L", "V", "f32", 1, 1e6},
+	{3036, "Voltage L-N", "V", "f32", 1, 1e6},
+	{3110, "Frequency", "Hz", "f32", 40, 70},
+}
+
+func readPM(m *mbConn) []field.Reading {
+	var out []field.Reading
+	for _, r := range pmMap {
+		count := uint16(2)
+		if r.kind == "i64" {
+			count = 4
+		}
+		regs, err := m.holding(r.reg, count)
+		if err != nil {
+			if !isException(err) {
+				return out // connection trouble: stop here
+			}
+			continue
+		}
+		var v float64
+		switch r.kind {
+		case "i64":
+			x, ok := decodeInt64(regs)
+			if !ok {
+				continue
+			}
+			v = float64(x) / 1000
+		default:
+			f := math.Float32frombits(uint32(regs[0])<<16 | uint32(regs[1]))
+			if math.IsNaN(float64(f)) || math.IsInf(float64(f), 0) {
+				continue
+			}
+			v = float64(f)
+		}
+		if v < r.lo || v > r.hi {
+			continue
+		}
+		out = append(out, field.Reading{Name: r.name, Value: round(v, 3), Unit: r.unit})
+	}
+	// zero energy, power and current together is an unconfigured map, not a reading
+	if len(out) > 0 && allZero(out) {
+		return nil
+	}
+	return out
+}
+
+func allZero(rs []field.Reading) bool {
+	for _, r := range rs {
+		if r.Value != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// decodeInt64 decodes Schneider INT64 energy registers; Schneider documents both word
+// orders, so for counters below 2^32 the order is told by which half is zero.
+func decodeInt64(r []uint16) (int64, bool) {
+	be := uint64(r[0])<<48 | uint64(r[1])<<32 | uint64(r[2])<<16 | uint64(r[3])
+	sw := uint64(r[2])<<48 | uint64(r[3])<<32 | uint64(r[0])<<16 | uint64(r[1])
+	const invalid = 0x8000000000000000
+	if be == invalid || sw == invalid {
+		return 0, false
+	}
+	v := be
+	if r[2] == 0 && r[3] == 0 && (r[0] != 0 || r[1] != 0) {
+		v = sw
+	}
+	return int64(v), true
+}
+
+func round(v float64, places int) float64 {
+	p := math.Pow(10, float64(places))
+	return math.Round(v*p) / p
+}
+
+// modbusUnits are tried in order: 255 is "this device" on Schneider meters, 1 the usual
+// first unit behind gateways, 0 what some devices answer to.
+var modbusUnits = []uint8{255, 1, 0}
+
+// probeModbus finds out whether ip speaks Modbus TCP and what it is. nil: not Modbus.
+func probeModbus(ctx context.Context, ip string, known *field.Device) *field.Device {
+	port := uint16(modbusPort)
+	units := modbusUnits
+	if known != nil {
+		if known.Port != 0 {
+			port = known.Port
+		}
+		units = []uint8{known.Unit}
+	}
+	conn, err := mbDial(ctx, ip, port, 1500*time.Millisecond)
+	if err != nil {
+		return nil
+	}
+	defer func() { conn.Close() }() // the latest connection
+
+	var best *field.Device
+	for _, u := range units {
+		m := &mbConn{c: conn, unit: u}
+		d := &field.Device{Protocol: field.Modbus, IP: ip, Port: port, Unit: u}
+		spoke := false
+		v, p, rev, err := m.identify()
+		switch {
+		case err == nil:
+			spoke = true
+			d.Vendor, d.Model, d.Firmware = v, p, rev
+		case isException(err):
+			spoke = true
+		case errors.Is(err, errNotModbus):
+			return nil
+		default:
+			// timeout or reset: try a register read before giving up on this unit
+		}
+		d.Readings = readPM(m)
+		if len(d.Readings) > 0 {
+			spoke = true
+		}
+		if !spoke {
+			// the connection may be dead after a timeout: reconnect for the next unit
+			conn.Close()
+			if conn, err = mbDial(ctx, ip, port, 1500*time.Millisecond); err != nil {
+				return best
+			}
+			continue
+		}
+		d.Status = field.StatusOnline
+		if len(d.Readings) > 0 {
+			d.Status = field.StatusReading
+			return d
+		}
+		if best == nil {
+			best = d
+		}
+	}
+	return best
+}

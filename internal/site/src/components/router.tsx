@@ -7,6 +7,7 @@ const routes = {
 	proxmox: "/proxmox",
 	snmp: "/snmp",
 	energy: "/energy",
+	cooling: "/cooling",
 	smart: "/smart",
 	monitors: "/monitors",
 	system: `/system/:id`,

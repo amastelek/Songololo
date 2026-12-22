@@ -9,6 +9,7 @@ import (
 
 	"github.com/blang/semver"
 	"github.com/henrygd/beszel/internal/common"
+	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/entities/hostif"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
 	"github.com/henrygd/beszel/internal/entities/snmp"
@@ -404,6 +405,24 @@ func (sys *System) SnmpDiscovery(req snmp.DiscoveryRequest) (snmp.DiscoveryState
 var MinVersionHostInterfaces = semver.MustParse("0.22.1")
 
 // HostInterfaces asks the agent for its host's network interfaces (fork addition).
+// MinVersionField is the first agent that scans for Modbus and BACnet devices.
+var MinVersionField = semver.MustParse("0.26.0")
+
+// SupportsField says whether the agent can scan for Modbus and BACnet devices.
+func (sys *System) SupportsField() bool { return !sys.getAgentVersion().LT(MinVersionField) }
+
+// FieldDevices sends a Modbus/BACnet scan request ("scan", "state" or "check").
+func (sys *System) FieldDevices(req field.Request) (field.State, error) {
+	var out field.State
+	if !sys.SupportsField() {
+		return out, fmt.Errorf("agent %s is older than %s", sys.getAgentVersion(), MinVersionField)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.FieldDevices, req, &out)
+	return out, err
+}
+
 // MinVersionHostExtras is the first agent with the System information view and
 // host neighbour tables.
 var MinVersionHostExtras = semver.MustParse("0.25.0")

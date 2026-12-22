@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/agent/sysinfo"
+	fieldent "github.com/henrygd/beszel/internal/entities/field"
 	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
 
 	"github.com/fxamacker/cbor/v2"
@@ -76,6 +77,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.NodeScan, &NodeScanHandler{})
 	registry.Register(common.HostNeighbours, &HostNeighboursHandler{})
 	registry.Register(common.SystemInfo, &SystemInfoHandler{})
+	registry.Register(common.FieldDevices, &FieldDevicesHandler{})
 
 	return registry
 }
@@ -445,4 +447,24 @@ func (h *SystemInfoHandler) Handle(hctx *HandlerContext) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	return hctx.SendResponse(sysinfo.Collect(ctx, beszel.Version), hctx.RequestID)
+}
+
+// FieldDevicesHandler scans for and reads Modbus and BACnet devices (fork addition).
+type FieldDevicesHandler struct{}
+
+func (h *FieldDevicesHandler) Handle(hctx *HandlerContext) error {
+	if hctx.Agent.fieldDevices == nil {
+		return errors.New("field device scans are not available on this agent")
+	}
+	var req fieldent.Request
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	st, err := hctx.Agent.fieldDevices.Handle(ctx, req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(st, hctx.RequestID)
 }

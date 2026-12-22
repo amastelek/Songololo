@@ -52,6 +52,8 @@ const (
 	HostNeighbours WebSocketAction = 205
 	// SystemInfo returns fastfetch's output and a summary of the agent's host (fork addition)
 	SystemInfo WebSocketAction = 206
+	// FieldDevices scans for and reads Modbus TCP meters and BACnet/IP controllers (fork addition)
+	FieldDevices WebSocketAction = 207
 )
 
 // HubRequest defines the structure for requests sent from hub to agent.

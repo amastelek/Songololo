@@ -37,13 +37,15 @@ type Hub struct {
 	hb     *heartbeat.Heartbeat
 	hbStop chan struct{}
 	// sshKeyMu guards pubKey and signer
-	sshKeyMu  sync.Mutex
-	pubKey    string
-	signer    ssh.Signer
-	appURL    string
-	netNodes  *netnodes.Manager // Nodes app (fork addition)
-	scanOnce  sync.Once         // Nodes-app scans (fork addition)
-	nodeScans *nodeScans
+	sshKeyMu   sync.Mutex
+	pubKey     string
+	signer     ssh.Signer
+	appURL     string
+	netNodes   *netnodes.Manager // Nodes app (fork addition)
+	scanOnce   sync.Once         // Nodes-app scans (fork addition)
+	nodeScans  *nodeScans
+	fieldOnce  sync.Once // Energy/Cooling scans (fork addition)
+	fieldState *fieldScans
 }
 
 // NewHub creates a new Hub instance with default configuration
@@ -108,6 +110,7 @@ func (h *Hub) StartHub() error {
 		stopScheduler := make(chan struct{})
 		go h.runScheduler(stopScheduler)      // weekly scan of all nodes (fork addition)
 		go h.runHostNeighbours(stopScheduler) // agent hosts' neighbour tables (fork addition)
+		go h.runFieldChecks(stopScheduler)    // Modbus and BACnet readings (fork addition)
 		// stop both before the database closes
 		e.App.OnTerminate().BindFunc(func(te *core.TerminateEvent) error {
 			h.netNodes.Stop()

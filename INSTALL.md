@@ -99,7 +99,12 @@ Older openSUSE with SuSEfirewall2: add `8090` to `FW_SERVICES_EXT_TCP` in
 `/etc/sysconfig/SuSEfirewall2`, then `sudo systemctl restart SuSEfirewall2`.
 Debian/Ubuntu with ufw: `sudo ufw allow 8090/tcp`.
 
-Check it from the hub itself, then from another machine:
+On the **agent** hosts: the Energy and Cooling scans reach devices on TCP 502 (Modbus) and
+UDP 47808 (BACnet). BACnet controllers often answer a broadcast with a broadcast, so allow
+incoming UDP 47808 where a firewall runs: `sudo firewall-cmd --permanent --add-port=47808/udp
+&& sudo firewall-cmd --reload`, or `sudo ufw allow 47808/udp`.
+
+Check the hub from itself, then from another machine:
 
 ```bash
 curl -4 http://127.0.0.1:8090/api/health
