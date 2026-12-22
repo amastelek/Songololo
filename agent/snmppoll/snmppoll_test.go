@@ -97,3 +97,23 @@ func TestIdentifyHelpers(t *testing.T) {
 		t.Error("genericEnterprise")
 	}
 }
+
+func TestEngineDiscoveryPacket(t *testing.T) {
+	p := engineDiscoveryPacket(7, 7)
+	// it's a v3 message with empty security parameters: the engine ID reads as missing
+	if _, err := reportEngineID(p); err == nil {
+		t.Fatal("request has no engine ID, got one")
+	}
+	// a Report as an agent sends it: same layout, its engine ID filled in
+	engine := []byte{0x80, 0x00, 0x1f, 0x88, 0x80, 0x12, 0x34, 0x56, 0x78}
+	usm := berTLV(0x30, cat(berTLV(0x04, engine), berInt(3), berInt(1234), berTLV(0x04, nil), berTLV(0x04, nil), berTLV(0x04, nil)))
+	global := berTLV(0x30, cat(berInt(7), berInt(65507), berTLV(0x04, []byte{0x00}), berInt(3)))
+	report := berTLV(0x30, cat(berInt(3), global, berTLV(0x04, usm), berTLV(0x30, nil)))
+	id, err := reportEngineID(report)
+	if err != nil || string(id) != string(engine) {
+		t.Fatalf("got %x %v", id, err)
+	}
+	if maker, _ := engineMaker(id); maker != "Net-SNMP" {
+		t.Fatalf("maker %q", maker)
+	}
+}

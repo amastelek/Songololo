@@ -1055,6 +1055,8 @@ export interface SnmpDiscoveryState {
 	probed: number
 	total: number
 	found: SnmpDiscovered[]
+	/** hosts that run SNMP but where no credential worked (fork addition) */
+	noCredential?: { host: string; engineId?: string; maker?: string; mac?: string; via?: string }[]
 	started?: number
 	finished?: number
 	error?: string

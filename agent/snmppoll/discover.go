@@ -148,12 +148,24 @@ func (d *Discovery) run(ctx context.Context, cancel context.CancelFunc, req snmp
 			defer wg.Done()
 			for job := range jobs {
 				if ctx.Err() == nil {
+					// the v3 engine probe runs alongside the credentials, so a host
+					// that answers nothing costs no extra time
+					engine := make(chan *snmp.NoCredential, 1)
+					go func(h string) { engine <- probeNoCredential(h, req) }(job.host)
 					found, neighbors := probeHost(job.host, creds, req)
+					var noCred *snmp.NoCredential
+					if found == nil {
+						noCred = <-engine
+					}
 					d.mu.Lock()
 					d.state.Probed++
 					if found != nil {
 						found.Via = job.via
 						d.state.Found = append(d.state.Found, *found)
+					}
+					if noCred != nil {
+						noCred.Via = job.via
+						d.state.NoCredential = append(d.state.NoCredential, *noCred)
 					}
 					d.mu.Unlock()
 					if req.Neighbors && ctx.Err() == nil {
@@ -178,6 +190,21 @@ func (d *Discovery) run(ctx context.Context, cancel context.CancelFunc, req snmp
 		d.state.Error = "cancelled"
 	}
 	sort.Slice(d.state.Found, func(a, b int) bool { return compareHosts(d.state.Found[a].Host, d.state.Found[b].Host) < 0 })
+	sort.Slice(d.state.NoCredential, func(a, b int) bool {
+		return compareHosts(d.state.NoCredential[a].Host, d.state.NoCredential[b].Host) < 0
+	})
+}
+
+// probeNoCredential asks a host that no credential worked on for its SNMPv3 engine ID:
+// an answer means SNMP runs there and the community (or v3 user) is wrong.
+func probeNoCredential(host string, req snmp.DiscoveryRequest) *snmp.NoCredential {
+	timeout := time.Duration(max(req.Timeout, 1)) * time.Second
+	id, err := probeEngine(host, req.Port, timeout)
+	if err != nil {
+		return nil
+	}
+	maker, mac := engineMaker(id)
+	return &snmp.NoCredential{Host: host, EngineID: fmt.Sprintf("%x", id), Maker: maker, Mac: mac}
 }
 
 // probeHost tries each credential on a host and returns what it found, plus

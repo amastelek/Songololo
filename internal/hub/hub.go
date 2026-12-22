@@ -37,15 +37,16 @@ type Hub struct {
 	hb     *heartbeat.Heartbeat
 	hbStop chan struct{}
 	// sshKeyMu guards pubKey and signer
-	sshKeyMu   sync.Mutex
-	pubKey     string
-	signer     ssh.Signer
-	appURL     string
-	netNodes   *netnodes.Manager // Nodes app (fork addition)
-	scanOnce   sync.Once         // Nodes-app scans (fork addition)
-	nodeScans  *nodeScans
-	fieldOnce  sync.Once // Energy/Cooling scans (fork addition)
-	fieldState *fieldScans
+	sshKeyMu        sync.Mutex
+	pubKey          string
+	signer          ssh.Signer
+	appURL          string
+	netNodes        *netnodes.Manager // Nodes app (fork addition)
+	scanOnce        sync.Once         // Nodes-app scans (fork addition)
+	nodeScans       *nodeScans
+	fieldOnce       sync.Once // Energy/Cooling scans (fork addition)
+	fieldState      *fieldScans
+	discoveryFollow sync.Map // systems whose SNMP discovery the hub is following (fork addition)
 }
 
 // NewHub creates a new Hub instance with default configuration

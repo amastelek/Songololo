@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import { FooterRepoLink } from "@/components/footer-repo-link"
+import { NoCredentialList } from "@/components/nodes/no-credential"
 import { NodeScan } from "@/components/nodes/node-scan"
 import { PortReport, type ReportKind } from "@/components/nodes/port-report"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
@@ -432,6 +433,7 @@ export default memo(() => {
 					</>
 				)}
 			</Card>
+			<NoCredentialList nodes={nodes} onSelect={setSelected} />
 			<NodeSheet node={selected} icons={icons} onClose={() => setSelected(null)} onScanned={loadScans} />
 			{report && (
 				<PortReport

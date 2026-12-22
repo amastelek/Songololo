@@ -250,6 +250,8 @@ type DiscoveryRequest struct {
 	Neighbors bool `json:"neighbors,omitzero" cbor:"6,keyasint,omitzero"`
 	// MaxHosts caps how many addresses are probed in total, default and most 65536 (a /16)
 	MaxHosts uint32 `json:"maxHosts,omitzero" cbor:"7,keyasint,omitzero"`
+	// FromNodes: the hub fills Ranges with the addresses the Nodes app knows (hub only)
+	FromNodes bool `json:"fromNodes,omitzero" cbor:"-"`
 }
 
 // Discovered is a device that answered during discovery.
@@ -275,6 +277,18 @@ type DiscoveryState struct {
 	Started  int64        `json:"started,omitzero" cbor:"4,keyasint,omitzero"`  // unix ms
 	Finished int64        `json:"finished,omitzero" cbor:"5,keyasint,omitzero"` // unix ms
 	Error    string       `json:"error,omitempty" cbor:"6,keyasint,omitempty"`
+	// NoCredential: hosts that run SNMP (they answered SNMPv3 engine discovery) but where
+	// none of the credentials worked (fork addition)
+	NoCredential []NoCredential `json:"noCredential,omitempty" cbor:"7,keyasint,omitempty"`
+}
+
+// NoCredential is a host whose SNMP agent answers, but not to the credentials tried.
+type NoCredential struct {
+	Host     string `json:"host" cbor:"0,keyasint"`
+	EngineID string `json:"engineId,omitempty" cbor:"1,keyasint,omitempty"` // hex
+	Maker    string `json:"maker,omitempty" cbor:"2,keyasint,omitempty"`    // from the engine ID's enterprise number
+	Mac      string `json:"mac,omitempty" cbor:"3,keyasint,omitempty"`      // from a MAC-format engine ID
+	Via      string `json:"via,omitempty" cbor:"4,keyasint,omitempty"`
 }
 
 // Tables is what a switch or router knows about the hosts around it.

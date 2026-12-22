@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
+	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/hub/systems"
@@ -150,9 +152,87 @@ func (h *Hub) snmpDiscovery(e *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
+	if body.Op == snmp.DiscoveryStart && body.FromNodes {
+		body.Ranges = h.discoveryFromNodes(body.System)
+		if len(body.Ranges) == 0 {
+			return e.BadRequestError("The Nodes table has no new addresses for this agent yet. Scan a range first, or wait for its neighbour table (up to 10 minutes)", nil)
+		}
+	}
 	state, err := system.SnmpDiscovery(body.DiscoveryRequest)
 	if err != nil {
 		return agentError(e, err)
 	}
+	if body.Op == snmp.DiscoveryStart {
+		go h.followDiscovery(body.System, system)
+	}
 	return e.JSON(http.StatusOK, state)
+}
+
+// discoveryFromNodes: every address the Nodes app knows on the system, except hosts
+// already polled as SNMP devices (fork addition).
+func (h *Hub) discoveryFromNodes(systemId string) []string {
+	configured := map[string]bool{}
+	var devs []struct {
+		Host string `db:"host"`
+	}
+	_ = h.DB().Select("COALESCE(host, '') AS host").From("snmp_devices").Where(dbx.HashExp{"system": systemId}).All(&devs)
+	for _, d := range devs {
+		configured[strings.ToLower(d.Host)] = true
+	}
+	var out []string
+	for _, ip := range h.fieldCandidates(systemId) {
+		if !configured[ip] {
+			out = append(out, ip)
+		}
+	}
+	return out
+}
+
+// followDiscovery waits for a discovery job to end and saves the hosts where SNMP runs
+// but no credential worked; hosts that answered come off that list (fork addition).
+func (h *Hub) followDiscovery(systemId string, system *systems.System) {
+	if _, loaded := h.discoveryFollow.LoadOrStore(systemId, true); loaded {
+		return
+	}
+	defer h.discoveryFollow.Delete(systemId)
+	deadline := time.Now().Add(4 * time.Hour)
+	for time.Now().Before(deadline) {
+		time.Sleep(5 * time.Second)
+		st, err := system.SnmpDiscovery(snmp.DiscoveryRequest{Op: snmp.DiscoveryStatus})
+		if err != nil || st.Running {
+			continue
+		}
+		h.saveNoCredential(systemId, st)
+		return
+	}
+}
+
+func (h *Hub) saveNoCredential(systemId string, st snmp.DiscoveryState) {
+	col, err := h.FindCachedCollectionByNameOrId("snmp_no_credential")
+	if err != nil {
+		return
+	}
+	now := time.Now().UnixMilli()
+	for _, f := range st.Found {
+		if rec, err := h.FindFirstRecordByData("snmp_no_credential", "key", systemId+"|"+f.Host); err == nil {
+			_ = h.Delete(rec)
+		}
+	}
+	for _, n := range st.NoCredential {
+		key := systemId + "|" + n.Host
+		rec, err := h.FindFirstRecordByData("snmp_no_credential", "key", key)
+		if err != nil {
+			rec = core.NewRecord(col)
+			rec.Set("key", key)
+			rec.Set("first_seen", now)
+		}
+		rec.Set("system", systemId)
+		rec.Set("host", n.Host)
+		rec.Set("engine_id", n.EngineID)
+		rec.Set("maker", n.Maker)
+		rec.Set("mac", n.Mac)
+		rec.Set("via", n.Via)
+		rec.Set("last_seen", now)
+		_ = h.SaveNoValidate(rec)
+	}
 }

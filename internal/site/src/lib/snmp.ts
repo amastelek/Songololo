@@ -143,6 +143,8 @@ export function snmpDiscovery(
 	op: "start" | "status" | "cancel",
 	opts: {
 		ranges?: string[]
+		/** the hub fills the ranges with the addresses the Nodes app knows */
+		fromNodes?: boolean
 		credentials?: DiscoveryCredential[]
 		neighbors?: boolean
 		maxHosts?: number

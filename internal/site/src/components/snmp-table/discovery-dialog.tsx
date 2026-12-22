@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/use-toast"
 import { pb } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import { type DiscoveryCredential, snmpDiscovery, snmpProfileLabels } from "@/lib/snmp"
 import { $systems } from "@/lib/stores"
 import type { SnmpDeviceRecord, SnmpDiscoveryState } from "@/types"
@@ -47,6 +48,9 @@ export function SnmpDiscoveryDialog({
 	)
 	const [system, setSystem] = useState(systemId || "")
 	const [ranges, setRanges] = useState("")
+	// scan the addresses the Nodes app knows (each run adds switches, whose tables bring more)
+	const [source, setSource] = useState<"nodes" | "ranges">("nodes")
+	const [nodeCount, setNodeCount] = useState<number | null>(null)
 	const [communities, setCommunities] = useState("public")
 	const [useV3, setUseV3] = useState(false)
 	const [v3, setV3] = useState<DiscoveryCredential>({ version: "3", user: "", authProto: "SHA", authPass: "", privProto: "AES", privPass: "" })
@@ -68,6 +72,18 @@ export function SnmpDiscoveryDialog({
 		if (!open) return
 		setSystem((cur) => cur || systemId || systems[0]?.id || "")
 	}, [open, systemId, systems])
+
+	// how many nodes with an address the chosen agent's system has
+	useEffect(() => {
+		if (!open || !system) return
+		pb.collection("network_nodes")
+			.getList(1, 1, { filter: pb.filter("system = {:s} && ip != ''", { s: system }), fields: "id", requestKey: "disc-nodes" })
+			.then((r) => {
+				setNodeCount(r.totalItems)
+				if (!r.totalItems) setSource("ranges")
+			})
+			.catch(() => setNodeCount(null))
+	}, [open, system])
 
 	// pick up a job that is still running on the agent, and load known hosts
 	useEffect(() => {
@@ -111,7 +127,7 @@ export function SnmpDiscoveryDialog({
 
 	async function start() {
 		const creds = credentials()
-		if (!system || !ranges.trim() || !creds.length) {
+		if (!system || (source === "ranges" && !ranges.trim()) || !creds.length) {
 			toast({ title: t`Choose an agent, ranges and at least one credential`, variant: "destructive" })
 			return
 		}
@@ -119,7 +135,8 @@ export function SnmpDiscoveryDialog({
 		setSelected(new Set())
 		try {
 			const s = await snmpDiscovery(system, "start", {
-				ranges: ranges.split(/[\n,;]+/).map((r) => r.trim()).filter(Boolean),
+				ranges: source === "ranges" ? ranges.split(/[\n,;]+/).map((r) => r.trim()).filter(Boolean) : [],
+				fromNodes: source === "nodes",
 				credentials: creds,
 				neighbors,
 				maxHosts,
@@ -200,8 +217,9 @@ export function SnmpDiscoveryDialog({
 					</DialogTitle>
 					<DialogDescription>
 						<Trans>
-							The agent scans the ranges from its own network with the given credentials. With neighbors on, it also
-							follows LLDP and CDP neighbors of the devices it finds.
+							The agent scans from its own network with the given credentials. With neighbors on, it also follows LLDP
+							and CDP neighbors of the devices it finds. Hosts that run SNMP but take none of the credentials are
+							listed too.
 						</Trans>
 					</DialogDescription>
 				</DialogHeader>
@@ -230,6 +248,40 @@ export function SnmpDiscoveryDialog({
 						<Input value={communities} onChange={(e) => setCommunities(e.target.value)} disabled={running} />
 					</div>
 					<div className="grid gap-1.5 sm:col-span-2">
+						<Label>
+							<Trans>Addresses</Trans>
+						</Label>
+						<div className="flex flex-wrap gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant={source === "nodes" ? "default" : "outline"}
+								onClick={() => setSource("nodes")}
+								disabled={running || !nodeCount}
+							>
+								<Trans>Nodes table{nodeCount != null ? ` (${nodeCount})` : ""}</Trans>
+							</Button>
+							<Button
+								type="button"
+								size="sm"
+								variant={source === "ranges" ? "default" : "outline"}
+								onClick={() => setSource("ranges")}
+								disabled={running}
+							>
+								<Trans>Ranges</Trans>
+							</Button>
+						</div>
+						{source === "nodes" && (
+							<p className="text-xs text-muted-foreground leading-relaxed">
+								<Trans>
+									The addresses the Nodes app knows on this agent's system, starting with its own neighbours, without
+									the devices already polled. Each run adds switches whose MAC and ARP tables bring in more nodes, so
+									the next run reaches further.
+								</Trans>
+							</p>
+						)}
+					</div>
+					<div className={cn("grid gap-1.5 sm:col-span-2", source === "nodes" && "hidden")}>
 						<Label>
 							<Trans>Ranges: IPs, CIDRs or ranges, one per line</Trans>
 						</Label>
@@ -395,6 +447,28 @@ export function SnmpDiscoveryDialog({
 										})}
 									</tbody>
 								</table>
+							</div>
+						)}
+						{(state.noCredential?.length ?? 0) > 0 && (
+							<div className="text-xs border rounded-md p-2.5">
+								<p className="font-medium mb-1 flex items-center gap-1.5">
+									<span className="size-2 rounded-full bg-orange-500" />
+									<Trans>
+										SNMP runs on {state.noCredential?.length} more hosts, but none of these credentials worked:
+									</Trans>
+								</p>
+								<p className="text-muted-foreground leading-relaxed">
+									{state.noCredential?.map((n, i) => (
+										<span key={n.host}>
+											{i > 0 && ", "}
+											<span className="font-mono">{n.host}</span>
+											{n.maker && ` (${n.maker})`}
+										</span>
+									))}
+								</p>
+								<p className="text-muted-foreground mt-1">
+									<Trans>They are listed under the Nodes table too. Add their community above and run it again.</Trans>
+								</p>
 							</div>
 						)}
 					</div>

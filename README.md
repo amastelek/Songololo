@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.26.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.27.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -105,9 +105,24 @@ community); the dialog shows progress and the devices found with
 their vendor, model and detected profile. Hosts already configured are marked, and the
 selected ones are added with the credential that answered.
 
+**Addresses: Nodes table** (the default once the Nodes app knows addresses for the agent's
+system) scans those instead of ranges: the agent host's neighbours first, then everything
+the polled switches and routers have seen, without the hosts already polled. Each run adds
+switches whose MAC and ARP tables bring in more nodes, so running it again reaches further,
+one hop of switches at a time.
+
+Hosts where none of the credentials work are asked an SNMPv3 engine discovery at the same
+time (RFC 3414; it needs no credentials, and every SNMPv3-capable agent answers it, Net-SNMP
+included). Those that answer run SNMP with another community or user: the dialog lists them,
+and so does **SNMP runs, but the community didn't work** under the Nodes table, with the maker
+from the engine ID, the node and its switch port. A host comes off that list when a later
+discovery gets in, or once it's added as a device. Agents that only run SNMPv1/v2c without v3
+can't be told apart from no SNMP.
+
 API: `POST /api/beszel/snmp/discover` with `{"system": id, "op": "start"|"status"|"cancel",
 "ranges": [...], "credentials": [{"version":"2c","community":"public"}, ...], "neighbors": true,
-"maxHosts": 65536, "port": 161, "timeout": 1}`.
+"maxHosts": 65536, "port": 161, "timeout": 1}`; `"fromNodes": true` in place of `ranges` for the
+Nodes table.
 
 ### Energy
 
@@ -420,6 +435,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 
 | Version | |
 | --- | --- |
+| 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
 | 0.26.1 | Discovery covers a whole /16 (65536 addresses by default, 256 parallel probes for big ranges); the agent answers slow requests (scans, checks, ethtool, fastfetch) off its message loop, which fixes discovery timing out while a Modbus/BACnet check ran |
 | 0.26.0 | Modbus device scan on the Energy page and a new Cooling page with a BACnet scan: green with readings, orange online without, grey gone; read every 5 (Modbus) and 15 (BACnet) minutes |
 | 0.25.0 | System information in the system menu (fastfetch, and the agent's summary of the host); agent hosts' neighbour tables (`ip neigh`) feed the Nodes app, switched in Settings > Nodes; the agent installer installs fastfetch (`--no-fastfetch` to skip) |
