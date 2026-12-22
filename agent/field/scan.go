@@ -472,6 +472,8 @@ func firstSet(a, b string) string {
 func modbusWhy(err error) string {
 	msg := err.Error()
 	switch {
+	case errors.Is(err, errEcho):
+		return msg
 	case strings.Contains(msg, "connection refused"):
 		return "connection refused: Modbus TCP is off on the device, or all its connections are in use (another BMS or SCADA client)"
 	case strings.Contains(msg, "no route to host"), strings.Contains(msg, "host is down"):

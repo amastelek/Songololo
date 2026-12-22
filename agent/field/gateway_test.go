@@ -290,3 +290,51 @@ func TestIdentify(t *testing.T) {
 		t.Fatalf("hexText %q", got)
 	}
 }
+
+// A gateway that hears its own request (4-wire set on a 2-wire bus) is told apart from a
+// meter's answer.
+func TestModbusEcho(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				for {
+					hdr := make([]byte, 7)
+					if _, err := io.ReadFull(c, hdr); err != nil {
+						return
+					}
+					pdu := make([]byte, binary.BigEndian.Uint16(hdr[4:])-1)
+					if _, err := io.ReadFull(c, pdu); err != nil {
+						return
+					}
+					_, _ = c.Write(append(hdr, pdu...)) // the request, back
+				}
+			}(c)
+		}
+	}()
+	port := uint16(ln.Addr().(*net.TCPAddr).Port)
+	m := NewManager()
+	st, _ := m.Handle(context.Background(), field.Request{Op: "registers", Protocol: field.Modbus,
+		Devices: []field.Device{{IP: "127.0.0.1", Port: port, Unit: 1}}, Register: 1100, Count: 10})
+	if len(st.Registers) != 0 || !strings.Contains(st.Error, "2-wire") {
+		t.Fatalf("registers: %+v", st)
+	}
+	st, _ = m.Handle(context.Background(), field.Request{Op: "identify", Protocol: field.Modbus,
+		Devices: []field.Device{{IP: "127.0.0.1", Port: port, Unit: 1}}})
+	if !strings.Contains(strings.Join(st.Identity, " "), "2-wire") {
+		t.Fatalf("identify: %+v", st)
+	}
+	got := Check(context.Background(), field.Modbus, []field.Device{{Protocol: field.Modbus, IP: "127.0.0.1", Port: port, Unit: 1, Model: "Square D"}})
+	if got[0].Status != field.StatusOffline || !strings.Contains(got[0].Error, "2-wire") {
+		t.Fatalf("check: %+v", got[0])
+	}
+}

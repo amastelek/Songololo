@@ -1,6 +1,7 @@
 package field
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -24,6 +25,10 @@ const modbusTimeout = 2 * time.Second
 var modbusPort uint16 = 502 // a variable for tests
 
 var errNotModbus = errors.New("not a Modbus device")
+
+// errEcho: the answer is the request itself. A gateway hears its own transmission
+// when its serial port is set to 4-wire on a 2-wire bus (or the 4-wire pairs are joined).
+var errEcho = errors.New("the gateway got its own request back (an echo): set its serial port to 2-wire, or check the RS-485 wiring")
 
 var tid atomic.Uint32
 
@@ -114,6 +119,11 @@ func readKnown(s *mbSession, known *field.Device) (*field.Device, error) {
 // exception response is an error that still proves the device speaks Modbus.
 func (m *mbConn) exchange(pdu []byte) ([]byte, error) {
 	body, err := m.exchange1(pdu)
+	if err == nil && bytes.Equal(body, pdu) {
+		// no real answer can be the request: a read answer is 2+2n bytes and an
+		// identification at least 7, a request 5 or 4
+		body, err = nil, errEcho
+	}
 	m.lastErr = err
 	if err == nil || isException(err) && !isGatewayMiss(err) {
 		m.answered = true
