@@ -511,6 +511,117 @@ func ReadRegisters(ctx context.Context, d field.Device, function uint8, reg, cou
 	return out, nil
 }
 
+// device identification object names (Modbus function 43 / MEI 14)
+var idObjects = map[byte]string{
+	0: "Vendor", 1: "Product code", 2: "Revision", 3: "Vendor URL",
+	4: "Product name", 5: "Model name", 6: "User application name",
+}
+
+// Identify asks a unit what it is, every way Modbus offers: device identification at
+// the basic, regular and extended levels (function 43), and Report Slave ID (function
+// 17), which older meters answer instead. Each line is one field, or one answer as
+// hex and text.
+func Identify(ctx context.Context, d field.Device) ([]string, error) {
+	port := d.Port
+	if port == 0 {
+		port = modbusPort
+	}
+	conn, err := mbDial(ctx, d.IP, port, 3*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("can't connect to port %d: %w", port, err)
+	}
+	defer conn.Close()
+	m := &mbConn{c: conn, unit: d.Unit, timeout: unitTimeout(d.Unit)}
+	var lines []string
+	var lastErr error
+	seen := map[byte]bool{}
+	for _, code := range []struct {
+		code byte
+		name string
+	}{{1, "basic"}, {2, "regular"}, {3, "extended"}} {
+		objID := byte(0)
+		for range 16 { // follow "more follows" a few frames at most
+			body, err := m.exchange([]byte{0x2B, 0x0E, code.code, objID})
+			if err != nil {
+				lines = append(lines, fmt.Sprintf("Identification (%s, function 43): %s", code.name, err))
+				lastErr = err
+				break
+			}
+			if len(body) < 7 {
+				lines = append(lines, fmt.Sprintf("Identification (%s, function 43): short answer %s", code.name, hexText(body)))
+				break
+			}
+			more, next, n := body[4], body[5], int(body[6])
+			p := 7
+			for i := 0; i < n && p+2 <= len(body); i++ {
+				id, l := body[p], int(body[p+1])
+				p += 2
+				if p+l > len(body) {
+					break
+				}
+				if !seen[id] {
+					seen[id] = true
+					name := idObjects[id]
+					if name == "" {
+						name = fmt.Sprintf("Object %d", id)
+					}
+					lines = append(lines, fmt.Sprintf("%s: %s", name, hexText(body[p:p+l])))
+				}
+				p += l
+			}
+			if more != 0xFF || next == 0 || next <= objID {
+				break
+			}
+			objID = next
+		}
+		if lastErr != nil && isException(lastErr) {
+			break // the device doesn't do function 43 at all: no use asking for more
+		}
+	}
+	body, err := m.exchange([]byte{0x11})
+	switch {
+	case err != nil:
+		lines = append(lines, "Report Slave ID (function 17): "+err.Error())
+		lastErr = err
+	case len(body) >= 2:
+		n := min(int(body[1]), len(body)-2)
+		lines = append(lines, "Report Slave ID (function 17): "+hexText(body[2:2+n]))
+		lastErr = nil
+	}
+	if len(lines) == 0 && lastErr != nil {
+		return nil, lastErr
+	}
+	return lines, nil
+}
+
+// hexText shows bytes as text when they are printable, else as hex with the
+// printable runs beside them.
+func hexText(b []byte) string {
+	printable := len(b) > 0
+	for _, c := range b {
+		if c < 0x20 || c > 0x7e {
+			printable = false
+			break
+		}
+	}
+	if printable {
+		return strings.TrimSpace(string(b))
+	}
+	var hx, txt strings.Builder
+	for i, c := range b {
+		if i > 0 {
+			hx.WriteByte(' ')
+		}
+		fmt.Fprintf(&hx, "%02x", c)
+		if c >= 0x20 && c <= 0x7e {
+			txt.WriteByte(c)
+		} else {
+			txt.WriteByte('.')
+		}
+	}
+	return hx.String() + "  |" + txt.String() + "|"
+}
+
 // gatewayTimeout is how long a request behind a gateway may take: the gateway waits
 // its serial timeout (often 1 to 3 s) before answering that nothing responded.
 const gatewayTimeout = 5 * time.Second

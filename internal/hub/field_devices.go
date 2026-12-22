@@ -604,3 +604,33 @@ func (h *Hub) fieldDeviceDelete(e *core.RequestEvent) error {
 	}
 	return e.NoContent(http.StatusNoContent)
 }
+
+// POST /api/beszel/field/device/{id}/identify {unit}: ask a unit through the device's
+// address what it is (Modbus functions 43 and 17).
+func (h *Hub) fieldDeviceIdentify(e *core.RequestEvent) error {
+	if e.Auth == nil || e.Auth.GetString("role") == "readonly" {
+		return e.ForbiddenError("", nil)
+	}
+	_, system, d, err := h.fieldDevice(e)
+	if err != nil {
+		return err
+	}
+	if d.Protocol != field.Modbus {
+		return e.BadRequestError("identify is for Modbus devices", nil)
+	}
+	var body struct {
+		Unit *int `json:"unit"`
+	}
+	_ = e.BindBody(&body)
+	if body.Unit != nil {
+		if *body.Unit < 0 || *body.Unit > 255 {
+			return e.BadRequestError("unit must be 0 to 255", nil)
+		}
+		d.Unit = uint8(*body.Unit)
+	}
+	st, err := system.FieldDevices(field.Request{Op: "identify", Protocol: field.Modbus, Devices: []field.Device{d}})
+	if err != nil {
+		return agentError(e, err)
+	}
+	return e.JSON(http.StatusOK, map[string]any{"identity": st.Identity, "error": st.Error, "unit": d.Unit})
+}

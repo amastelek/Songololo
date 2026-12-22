@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.27.7** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.27.8** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -179,7 +179,11 @@ on the page) and, for Modbus, **Read registers**: any unit, register (numbered f
 Schneider's register lists print them), count and function 3 or 4, shown as hex, 16-bit,
 32-bit and float values. Through a gateway, a unit that gets "no answer from that serial
 address" has nothing there, or the bus's baud rate, parity or wiring doesn't match; an
-"illegal data address" means the meter answers but has no register there. Checks read
+"illegal data address" means the meter answers but has no register there. **Identify**
+asks the unit in the Unit box what it is: device identification at the basic, regular and
+extended levels (function 43; vendor, product code, revision, product and model name) and
+Report Slave ID (function 17), which many older meters answer instead, shown as text where
+it is text and as hex beside it. Checks read
 the units behind one gateway one after another over a single connection, each with the
 gateway's 5 seconds, and the agent closes its Modbus connections with a reset: an EGX100
 has only a few connection slots and can hold one for minutes after an ordinary close.
@@ -472,6 +476,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.27.8 | **Identify** in the Modbus device sheet asks any unit what it is: device identification at all levels (function 43) and Report Slave ID (function 17), shown field by field and as hex with text |
 | 0.27.7 | The register reader shows what a meter sent when it sends fewer registers than asked for, and says how many came back |
 | 0.27.6 | Delete a Modbus or BACnet device from its sheet; device addresses link to the device's web page (Modbus/BACnet list and sheet, SNMP device table, Devices polled, SNMP device sheet) |
 | 0.27.5 | Modbus checks use one connection per address for all the units behind it, and the agent closes Modbus connections with a reset, so gateways such as the EGX100 don't run out of connection slots |

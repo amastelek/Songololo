@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro"
-import { BinaryIcon, ExternalLinkIcon, LoaderCircleIcon, RadarIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
+import { BinaryIcon, ExternalLinkIcon, FingerprintIcon, LoaderCircleIcon, RadarIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useState } from "react"
 import {
 	AlertDialog,
@@ -102,7 +102,8 @@ export function FieldDeviceSheet({
 	const readOnly = isReadOnlyUser()
 	const modbus = device.protocol === "modbus"
 	const [dev, setDev] = useState(device)
-	const [busy, setBusy] = useState<"" | "read" | "scan" | "regs">("")
+	const [busy, setBusy] = useState<"" | "read" | "scan" | "regs" | "ident">("")
+	const [ident, setIdent] = useState<{ unit: number; lines: string[]; error?: string } | null>(null)
 	const [msg, setMsg] = useState("")
 	const [unit, setUnit] = useState(String(device.unit))
 	const [register, setRegister] = useState("3000")
@@ -158,6 +159,22 @@ export function FieldDeviceSheet({
 			)
 		} catch (e) {
 			setMsg(errMsg(e))
+		} finally {
+			setBusy("")
+		}
+	}
+
+	const identify = async () => {
+		setBusy("ident")
+		setIdent(null)
+		try {
+			const r = await pb.send<{ identity?: string[]; error?: string; unit: number }>(
+				`/api/beszel/field/device/${dev.id}/identify`,
+				{ method: "POST", body: { unit: Number(unit) } }
+			)
+			setIdent({ unit: r.unit, lines: r.identity ?? [], error: r.error })
+		} catch (e) {
+			setIdent({ unit: Number(unit), lines: [], error: errMsg(e) })
 		} finally {
 			setBusy("")
 		}
@@ -397,6 +414,19 @@ export function FieldDeviceSheet({
 									{busy === "regs" && <LoaderCircleIcon className="me-2 size-4 animate-spin" />}
 									<Trans>Read</Trans>
 								</Button>
+								<Button
+									variant="outline"
+									onClick={identify}
+									disabled={readOnly || busy !== ""}
+									title={t`Ask this unit what it is (Modbus functions 43 and 17)`}
+								>
+									{busy === "ident" ? (
+										<LoaderCircleIcon className="me-2 size-4 animate-spin" />
+									) : (
+										<FingerprintIcon className="me-2 size-4" />
+									)}
+									<Trans>Identify</Trans>
+								</Button>
 							</div>
 							<div className="flex flex-wrap gap-2 text-xs text-muted-foreground items-center">
 								<Trans>Presets:</Trans>
@@ -421,6 +451,19 @@ export function FieldDeviceSheet({
 									this address itself; 1 to 247 are serial addresses behind a gateway.
 								</Trans>
 							</p>
+							{ident && (
+								<div className="rounded-md border p-3 space-y-1">
+									<div className="font-medium">
+										<Trans>Unit {ident.unit} says</Trans>
+									</div>
+									{ident.error && <p className="text-red-600 dark:text-red-400">{ident.error}</p>}
+									{ident.lines.map((l, i) => (
+										<div key={i} className="font-mono text-xs break-all">
+											{l}
+										</div>
+									))}
+								</div>
+							)}
 							{regErr && <p className="text-red-600 dark:text-red-400">{regErr}</p>}
 							{regs && (
 								<div className="overflow-x-auto rounded-md border">

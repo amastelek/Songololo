@@ -271,3 +271,22 @@ func TestReadRegistersPartial(t *testing.T) {
 		t.Fatalf("got %+v", st)
 	}
 }
+
+// Identify lists the identification fields, and says what a device doesn't answer.
+func TestIdentify(t *testing.T) {
+	port := fakeGateway(t, "EGX100MG", map[uint8]bool{3: true}, false)
+	st, err := NewManager().Handle(context.Background(), field.Request{Op: "identify", Protocol: field.Modbus,
+		Devices: []field.Device{{IP: "127.0.0.1", Port: port, Unit: 3}}})
+	if err != nil || st.Error != "" {
+		t.Fatalf("%+v %v", st, err)
+	}
+	all := strings.Join(st.Identity, "\n")
+	for _, want := range []string{"Vendor: Schneider Electric", "Product code: PM5320", "Revision: 1.0", "Report Slave ID (function 17): Modbus exception 1"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("missing %q in:\n%s", want, all)
+		}
+	}
+	if got := hexText([]byte{0x01, 'P', 'M', '8', 0xff}); got != "01 50 4d 38 ff  |.PM8.|" {
+		t.Fatalf("hexText %q", got)
+	}
+}

@@ -13,7 +13,7 @@ const (
 
 // Request to an agent: "scan" starts a scan of the given addresses (and the agent's
 // local subnets), "state" reads it, "check" reads the given devices now, "registers"
-// reads raw Modbus registers.
+// reads raw Modbus registers, "identify" asks a unit what it is (functions 43 and 17).
 type Request struct {
 	Op           string   `cbor:"0,keyasint" json:"op"`
 	Protocol     string   `cbor:"1,keyasint" json:"protocol"`
@@ -67,4 +67,6 @@ type State struct {
 	Error    string   `cbor:"7,keyasint,omitempty" json:"error,omitempty"`
 	// Registers: the values a "registers" request read
 	Registers []uint16 `cbor:"8,keyasint,omitempty" json:"registers,omitempty"`
+	// Identity: what an "identify" request got back, one line per field or answer
+	Identity []string `cbor:"9,keyasint,omitempty" json:"identity,omitempty"`
 }

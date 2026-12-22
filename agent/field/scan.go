@@ -59,6 +59,16 @@ func (m *Manager) Handle(ctx context.Context, req field.Request) (field.State, e
 	case "check":
 		devs := Check(ctx, req.Protocol, req.Devices)
 		return field.State{Protocol: req.Protocol, Found: devs, Finished: time.Now().UnixMilli()}, nil
+	case "identify":
+		if req.Protocol != field.Modbus || len(req.Devices) != 1 {
+			return field.State{}, errors.New("identify takes one Modbus device")
+		}
+		lines, err := Identify(ctx, req.Devices[0])
+		st := field.State{Protocol: req.Protocol, Identity: lines, Finished: time.Now().UnixMilli()}
+		if err != nil {
+			st.Error = modbusWhy(err)
+		}
+		return st, nil
 	case "registers":
 		if req.Protocol != field.Modbus || len(req.Devices) != 1 {
 			return field.State{}, errors.New("registers takes one Modbus device")
