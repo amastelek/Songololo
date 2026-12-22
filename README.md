@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.27.6** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.27.7** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -472,6 +472,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.27.7 | The register reader shows what a meter sent when it sends fewer registers than asked for, and says how many came back |
 | 0.27.6 | Delete a Modbus or BACnet device from its sheet; device addresses link to the device's web page (Modbus/BACnet list and sheet, SNMP device table, Devices polled, SNMP device sheet) |
 | 0.27.5 | Modbus checks use one connection per address for all the units behind it, and the agent closes Modbus connections with a reset, so gateways such as the EGX100 don't run out of connection slots |
 | 0.27.4 | Click a Modbus or BACnet device for its sheet: Read now, Scan this address (a gateway with its serial bus), and a Modbus register reader for any unit through that address; checks give units behind a gateway the gateway's 5 s and read one unit at a time per gateway |

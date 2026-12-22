@@ -238,3 +238,36 @@ func TestModbusCheckOneConnectionPerGateway(t *testing.T) {
 		t.Fatalf("%d connections, want 1", n)
 	}
 }
+
+// A meter that sends fewer registers than asked for: what came back is kept.
+func TestReadRegistersPartial(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		hdr := make([]byte, 7)
+		if _, err := io.ReadFull(c, hdr); err != nil {
+			return
+		}
+		pdu := make([]byte, binary.BigEndian.Uint16(hdr[4:])-1)
+		_, _ = io.ReadFull(c, pdu)
+		resp := []byte{pdu[0], 4, 0x12, 0x34, 0x56, 0x78} // 2 registers, whatever was asked
+		out := append([]byte{}, hdr[:4]...)
+		out = binary.BigEndian.AppendUint16(out, uint16(len(resp)+1))
+		out = append(out, hdr[6])
+		_, _ = c.Write(append(out, resp...))
+	}()
+	port := uint16(ln.Addr().(*net.TCPAddr).Port)
+	st, _ := NewManager().Handle(context.Background(), field.Request{Op: "registers", Protocol: field.Modbus,
+		Devices: []field.Device{{IP: "127.0.0.1", Port: port, Unit: 1}}, Register: 1100, Count: 10, Function: 4})
+	if len(st.Registers) != 2 || st.Registers[0] != 0x1234 || !strings.Contains(st.Error, "2 of the 10") {
+		t.Fatalf("got %+v", st)
+	}
+}

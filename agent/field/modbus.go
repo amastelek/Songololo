@@ -493,12 +493,20 @@ func ReadRegisters(ctx context.Context, d field.Device, function uint8, reg, cou
 	if err != nil {
 		return nil, err
 	}
-	if len(body) < 2 || int(body[1]) < int(count)*2 || len(body) < 2+int(count)*2 {
-		return nil, errors.New("short Modbus response")
+	if len(body) < 2 {
+		return nil, errors.New("empty Modbus response")
 	}
-	out := make([]uint16, count)
+	// some older meters send fewer registers than asked for: show what came back
+	n := min(int(body[1]), len(body)-2) / 2
+	if n > int(count) {
+		n = int(count)
+	}
+	out := make([]uint16, n)
 	for i := range out {
 		out[i] = binary.BigEndian.Uint16(body[2+2*i:])
+	}
+	if n < int(count) {
+		return out, fmt.Errorf("the device sent %d of the %d registers asked for (it may read fewer at a time; ask for fewer)", n, count)
 	}
 	return out, nil
 }

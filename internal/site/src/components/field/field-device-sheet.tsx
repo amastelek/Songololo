@@ -174,7 +174,7 @@ export function FieldDeviceSheet({
 				{ method: "POST", body: { unit: Number(unit), register: start, count: Number(count), function: Number(fn) } }
 			)
 			if (r.error) setRegErr(r.error)
-			else setRegs({ start, unit: r.unit, values: r.registers ?? [] })
+			if (r.registers?.length) setRegs({ start, unit: r.unit, values: r.registers })
 		} catch (e) {
 			setRegErr(errMsg(e))
 		} finally {

@@ -67,6 +67,9 @@ func (m *Manager) Handle(ctx context.Context, req field.Request) (field.State, e
 		st := field.State{Protocol: req.Protocol, Registers: regs, Finished: time.Now().UnixMilli()}
 		if err != nil {
 			st.Error = modbusWhy(err)
+			if len(regs) > 0 {
+				st.Error = err.Error() // a partial answer: the wording says so already
+			}
 		}
 		return st, nil
 	}
