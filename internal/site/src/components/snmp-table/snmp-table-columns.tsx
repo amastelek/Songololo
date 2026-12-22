@@ -16,6 +16,7 @@ import {
 	UsersIcon,
 	ZapIcon,
 } from "lucide-react"
+import { DeviceWebLink } from "@/components/device-web-link"
 import { sortableHeader } from "@/components/ui/data-table-settings"
 import { formatBps, formatKwh, formatWatts, snmpKind } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
@@ -85,7 +86,7 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 		cell: ({ row }) => (
 			<div className="ms-1.5 xl:max-w-56 flex flex-col min-w-0 leading-tight">
 				<span className="truncate">{row.original.name}</span>
-				<span className="text-xs text-muted-foreground truncate">{row.original.host}</span>
+				<DeviceWebLink host={row.original.host} className="text-xs text-muted-foreground truncate" />
 			</div>
 		),
 	},

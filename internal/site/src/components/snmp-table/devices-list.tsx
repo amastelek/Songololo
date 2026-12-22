@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { LoaderCircleIcon, PencilIcon, PlusIcon, RadarIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { DeviceWebLink } from "@/components/device-web-link"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -151,7 +152,7 @@ export default function SnmpDevicesList() {
 							<tr key={d.id} className="border-b last:border-0">
 								<td className="px-3 py-2 font-medium">{d.name}</td>
 								<td className="px-3 py-2 font-mono text-xs">
-									{d.host}
+									<DeviceWebLink host={d.host} />
 									{d.port ? `:${d.port}` : ""}
 								</td>
 								<td className="px-3 py-2">{systems[d.system]?.name ?? d.system}</td>

@@ -472,7 +472,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
-| 0.27.6 | Delete a Modbus or BACnet device from its sheet; the device's IP links to its web page |
+| 0.27.6 | Delete a Modbus or BACnet device from its sheet; device addresses link to the device's web page (Modbus/BACnet list and sheet, SNMP device table, Devices polled, SNMP device sheet) |
 | 0.27.5 | Modbus checks use one connection per address for all the units behind it, and the agent closes Modbus connections with a reset, so gateways such as the EGX100 don't run out of connection slots |
 | 0.27.4 | Click a Modbus or BACnet device for its sheet: Read now, Scan this address (a gateway with its serial bus), and a Modbus register reader for any unit through that address; checks give units behind a gateway the gateway's 5 s and read one unit at a time per gateway |
 | 0.27.3 | **Update agent** in a system's menu updates the agent from the hub (sha256-checked, restarts by itself; agents installed from 0.27.3 on); Modbus checks read known meters without re-identifying them, retry once, and say on the row why a meter isn't answering; meters that DHCP moved follow their MAC to the new address; a meter answering on 255 and its own serial address is listed once |

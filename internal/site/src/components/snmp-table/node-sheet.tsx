@@ -12,6 +12,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { DeviceWebLink } from "@/components/device-web-link"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
@@ -127,7 +128,11 @@ export function SnmpNodeSheet({
 						{loading && <LoaderCircleIcon className="animate-spin size-4 opacity-60" />}
 					</SheetTitle>
 					<SheetDescription>
-						{[n.host, snmpKind(n), n.model, system ? t`polled by ${system.name}` : ""].filter(Boolean).join(" · ")}
+						<DeviceWebLink host={n.host} />
+						{[snmpKind(n), n.model, system ? t`polled by ${system.name}` : ""]
+							.filter(Boolean)
+							.map((x) => ` · ${x}`)
+							.join("")}
 					</SheetDescription>
 				</SheetHeader>
 
