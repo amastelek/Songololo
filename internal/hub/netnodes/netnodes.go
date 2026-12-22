@@ -340,7 +340,7 @@ func (m *Manager) Rebuild(now time.Time) error {
 			want := map[string]any{
 				"vendor":      vendor,
 				"org":         org,
-				"icon":        oui.IconCode(org, vendor),
+				"icon":        oui.IconFor(mac, org, vendor),
 				"ip":          primaryIP(list),
 				"system":      p.dev.system,
 				"device":      p.dev.device,

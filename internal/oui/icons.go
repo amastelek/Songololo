@@ -15,6 +15,11 @@ func IconCode(org, vendor string) string {
 		if s == "" {
 			continue
 		}
+		for _, r := range ownIcons {
+			if r.re.MatchString(s) {
+				return r.code
+			}
+		}
 		for _, x := range iconSkip {
 			if x.MatchString(s) {
 				return ""
@@ -27,6 +32,40 @@ func IconCode(org, vendor string) string {
 		}
 	}
 	return ""
+}
+
+// IconFor is IconCode with the MAC address: a few prefixes have their own icon, for
+// makers whose registry name doesn't say who they are now (Apex, Inc. is Vertiv's).
+func IconFor(mac, org, vendor string) string {
+	k := strings.ToLower(strings.NewReplacer(":", "", "-", "", ".", "").Replace(mac))
+	if len(k) >= 6 {
+		if code, ok := prefixIcons[k[:6]]; ok {
+			return code
+		}
+	}
+	return IconCode(org, vendor)
+}
+
+// Songololo's own icons (vendoricons/oui), by OUI prefix.
+var prefixIcons = map[string]string{
+	"a41437": "hikvision",
+	"c056e3": "hikvision",
+	"08eded": "dahua",
+	"bc325f": "dahua",
+	"00112d": "ipulse",
+	"000299": "vertiv", // Apex, Inc.: Avocent, now Vertiv
+	"008067": "apc",    // Square D: Schneider Electric, like APC
+}
+
+// Songololo's own icons by maker name, checked before NeDi's rules and their skips.
+var ownIcons = []struct {
+	re   *regexp.Regexp
+	code string
+}{
+	{regexp.MustCompile(`(?i)\bhikvision\b`), "hikvision"},
+	{regexp.MustCompile(`(?i)\bdahua\b`), "dahua"},
+	{regexp.MustCompile(`(?i)\bipulse\b`), "ipulse"},
+	{regexp.MustCompile(`(?i)\bvertiv\b`), "vertiv"},
 }
 
 // Makers whose names trip a broader NeDi rule ("Hangzhou Hikvision" is not HP).

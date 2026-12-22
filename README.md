@@ -293,7 +293,10 @@ schedule never starts a run straight away.
 The icons are NeDi's `img/oui` set, built into the hub, chosen with NeDi's vendor rules
 (`internal/oui/icon_rules.go`, made to match at the start of a word, so that names like
 NEC or ZTE don't match inside other words). Vendors without one get a badge with their
-initials. To add or replace icons, put files in `<data dir>/vendor-icons` on the hub (or the
+initials. Songololo adds Hikvision, Dahua, iPulse Systems and Vertiv logos (by maker name,
+and for the prefixes a4:14:37, c0:56:e3, 08:ed:ed, bc:32:5f, 00:11:2d and 00:02:99, Apex
+being Vertiv's), and shows APC's for Square D 00:80:67 (both Schneider Electric); the
+prefixes are in `prefixIcons` in `internal/oui/icons.go`. To add or replace icons, put files in `<data dir>/vendor-icons` on the hub (or the
 folder `VENDOR_ICON_DIR` names), named after the vendor as the Nodes app shows it, lower
 case with dashes (`hikvision.png`, `square-d.svg`), or after a NeDi code (`ubi.png`). PNG,
 SVG, WebP, JPEG and GIF up to 512 KB are served; logos about 16 px high look best.
@@ -355,7 +358,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 
 | Version | |
 | --- | --- |
-| 0.24.0 | Top errors and Top traffic port reports in the Nodes app; MAC/ARP tables every 10 minutes (was 5); the Network Monitors table lists groups and ungrouped monitors, a group opens to show its monitors |
+| 0.24.0 | Top errors and Top traffic port reports in the Nodes app; MAC/ARP tables every 10 minutes (was 5); the Network Monitors table lists groups and ungrouped monitors, a group opens to show its monitors; Hikvision, Dahua, iPulse Systems and Vertiv (Apex) logos, APC's for Square D |
 | 0.23.1 | Scan column in the Nodes table, Scan all now, weekly scan schedule in Settings (on, Tuesday 09:00); nodes that don't reply are skipped in seconds |
 | 0.23.0 | Security scan in the Nodes app: open ports, top 5 vulnerabilities (nmap + vulners), ICMP or TCP response time, saved per node. The agent installer installs nmap (`--no-nmap` to skip) |
 | 0.22.3 | Reads BRIDGE-MIB as well as Q-BRIDGE-MIB and combines them: UniFi switches list only the uplink in Q-BRIDGE, so their access ports had no MACs |

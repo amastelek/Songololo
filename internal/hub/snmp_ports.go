@@ -94,7 +94,7 @@ func (h *Hub) getSnmpDevicePorts(e *core.RequestEvent) error {
 		pm := portMac{Mac: f.Mac, Vlan: f.Vlan, Vendor: k.Vendor, Icon: k.Icon, IP: k.IP, Infra: k.Infra}
 		if pm.Vendor == "" {
 			pm.Vendor = oui.Vendor(f.Mac)
-			pm.Icon = oui.IconCode(oui.Org(f.Mac), pm.Vendor)
+			pm.Icon = oui.IconFor(f.Mac, oui.Org(f.Mac), pm.Vendor)
 		}
 		if k.Mac != "" {
 			pm.Here = k.Device == rec.Id && uint32(k.IfIndex) == f.IfIndex
