@@ -248,7 +248,7 @@ type DiscoveryRequest struct {
 	Workers     uint16   `json:"workers,omitzero" cbor:"5,keyasint,omitzero"` // parallel probes, default 64
 	// Neighbors follows LLDP and CDP neighbors of found devices, like NeDi discovery
 	Neighbors bool `json:"neighbors,omitzero" cbor:"6,keyasint,omitzero"`
-	// MaxHosts caps how many addresses are probed in total, default 4096
+	// MaxHosts caps how many addresses are probed in total, default and most 65536 (a /16)
 	MaxHosts uint32 `json:"maxHosts,omitzero" cbor:"7,keyasint,omitzero"`
 }
 

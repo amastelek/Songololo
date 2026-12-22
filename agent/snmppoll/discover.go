@@ -18,8 +18,9 @@ import (
 
 const (
 	defaultDiscoveryWorkers = 64
+	bigDiscoveryWorkers     = 256 // for more than 4096 addresses: a /16 in minutes, not a quarter hour
 	maxDiscoveryWorkers     = 512
-	defaultDiscoveryHosts   = 4096
+	defaultDiscoveryHosts   = 65536 // a /16
 	maxDiscoveryHosts       = 65536
 )
 
@@ -90,6 +91,9 @@ func (d *Discovery) Start(req snmp.DiscoveryRequest) error {
 	workers := int(req.Workers)
 	if workers <= 0 {
 		workers = defaultDiscoveryWorkers
+		if len(hosts) > 4096 {
+			workers = bigDiscoveryWorkers
+		}
 	}
 	workers = min(workers, maxDiscoveryWorkers)
 

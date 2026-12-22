@@ -51,7 +51,7 @@ export function SnmpDiscoveryDialog({
 	const [useV3, setUseV3] = useState(false)
 	const [v3, setV3] = useState<DiscoveryCredential>({ version: "3", user: "", authProto: "SHA", authPass: "", privProto: "AES", privPass: "" })
 	const [neighbors, setNeighbors] = useState(true)
-	const [maxHosts, setMaxHosts] = useState(4096)
+	const [maxHosts, setMaxHosts] = useState(65536)
 	const [interval, setInterval_] = useState(60)
 	const [state, setState] = useState<SnmpDiscoveryState | null>(null)
 	const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -299,7 +299,14 @@ export function SnmpDiscoveryDialog({
 						<Label>
 							<Trans>Max addresses</Trans>
 						</Label>
-						<Input type="number" value={maxHosts} onChange={(e) => setMaxHosts(Number(e.target.value) || 4096)} disabled={running} />
+						<Input
+							type="number"
+							min={1}
+							max={65536}
+							value={maxHosts}
+							onChange={(e) => setMaxHosts(Math.min(65536, Number(e.target.value) || 65536))}
+							disabled={running}
+						/>
 					</div>
 					<div className="grid gap-1.5">
 						<Label>

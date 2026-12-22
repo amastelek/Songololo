@@ -345,10 +345,41 @@ func (client *WebSocketClient) OnMessage(conn *gws.Conn, message *gws.Message) {
 		return
 	}
 
+	// Songololo's slow requests (device probes, scans, ethtool, fastfetch) run on their own,
+	// so they never hold up the stats requests and pings behind them: gws hands messages
+	// over one at a time. Writes to the connection are locked inside gws.
+	if slowActions[HubRequest.Action] {
+		select {
+		case slowRequests <- struct{}{}:
+			go func() {
+				defer func() { <-slowRequests }()
+				if err := client.handleHubRequest(&HubRequest, HubRequest.Id, conn); err != nil {
+					slog.Error("Error handling message", "err", err)
+				}
+			}()
+			return
+		default:
+			// all slots busy: handle it here, as before
+		}
+	}
 	if err := client.handleHubRequest(&HubRequest, HubRequest.Id, conn); err != nil {
 		slog.Error("Error handling message", "err", err)
 	}
 }
+
+// slowActions are handled off the read loop (fork addition).
+var slowActions = map[common.WebSocketAction]bool{
+	common.TestSnmpTarget: true,
+	common.SnmpDiscovery:  true,
+	common.HostInterfaces: true,
+	common.NodeScan:       true,
+	common.HostNeighbours: true,
+	common.SystemInfo:     true,
+	common.FieldDevices:   true,
+}
+
+// slowRequests caps how many run at once.
+var slowRequests = make(chan struct{}, 8)
 
 // OnPing handles WebSocket ping frames.
 // It responds with a pong and updates the connection deadline.

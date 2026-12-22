@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.26.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.26.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -99,14 +99,15 @@ it: buffers and page cache are not "used".
 `10.0.1.10-10.0.2.20`) with a list of v2c communities and optionally one SNMPv3 user, tried
 in order. With *Follow LLDP/CDP neighbors* on, management addresses from the LLDP-MIB and
 CISCO-CDP-MIB tables of every device found are probed too, so one seed switch can map a
-network. The scan runs in the background on the agent (64 parallel probes, up to 4096
-addresses by default, 65536 at most); the dialog shows progress and the devices found with
+network. The scan runs in the background on the agent (64 parallel probes, 256 for more than
+4096 addresses; up to 65536 addresses, a /16, which takes about 4 to 5 minutes per
+community); the dialog shows progress and the devices found with
 their vendor, model and detected profile. Hosts already configured are marked, and the
 selected ones are added with the credential that answered.
 
 API: `POST /api/beszel/snmp/discover` with `{"system": id, "op": "start"|"status"|"cancel",
 "ranges": [...], "credentials": [{"version":"2c","community":"public"}, ...], "neighbors": true,
-"maxHosts": 4096, "port": 161, "timeout": 1}`.
+"maxHosts": 65536, "port": 161, "timeout": 1}`.
 
 ### Energy
 
@@ -403,7 +404,9 @@ Per device: interval (default 60 s, minimum 10 s), timeout (3 s), port, skip int
 
 Wire format additions (CBOR keys from 100 up, so upstream keys stay free): `Info.SnmpCapable`
 100, `Info.Snmp` 101, `CombinedData.Snmp` 100, `CombinedData.SnmpUpdated` 101; WebSocket
-actions 200 (sync targets), 201 (test), 202 (discovery). Migrations `1799000000_snmp.go`, `1799000001_songololo_name.go` (sets the app name),
+actions 200 (sync targets), 201 (test), 202 (discovery), 203 (host interfaces), 204 (node
+scan), 205 (host neighbours), 206 (system information), 207 (Modbus/BACnet). The agent handles
+201 to 207 off its message loop (up to 8 at once), so they never delay stats or pings. Migrations `1799000000_snmp.go`, `1799000001_songololo_name.go` (sets the app name),
 `1799000002_network_monitor_groups.go` (`network_monitor_groups` collection, `group` field on
 `network_monitors`), `1799000003_network_nodes.go` (`network_nodes`). The tables travel on
 `snmp.Node` key 31, sent once per read rather than with every report.
@@ -417,6 +420,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 
 | Version | |
 | --- | --- |
+| 0.26.1 | Discovery covers a whole /16 (65536 addresses by default, 256 parallel probes for big ranges); the agent answers slow requests (scans, checks, ethtool, fastfetch) off its message loop, which fixes discovery timing out while a Modbus/BACnet check ran |
 | 0.26.0 | Modbus device scan on the Energy page and a new Cooling page with a BACnet scan: green with readings, orange online without, grey gone; read every 5 (Modbus) and 15 (BACnet) minutes |
 | 0.25.0 | System information in the system menu (fastfetch, and the agent's summary of the host); agent hosts' neighbour tables (`ip neigh`) feed the Nodes app, switched in Settings > Nodes; the agent installer installs fastfetch (`--no-fastfetch` to skip) |
 | 0.24.0 | Top errors and Top traffic port reports in the Nodes app; MAC/ARP tables every 10 minutes (was 5); the Network Monitors table lists groups and ungrouped monitors, a group opens to show its monitors; Hikvision, Dahua, iPulse Systems and Vertiv (Apex) logos, APC's for Square D |
