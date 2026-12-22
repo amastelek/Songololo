@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.27.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.27.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -221,7 +221,7 @@ or MikroTik/Cisco) is asked for:
 * its ARP table (IP-MIB ipNetToMedia) and IPv6 neighbours (ipNetToPhysical);
 * its LLDP and CDP neighbours, and its own MAC addresses.
 
-Servers, printers, PDUs and the like aren't asked. The agent sends the tables once with its
+Servers, printers, PDUs and the like aren't asked; wireless access points give only their ARP table. The agent sends the tables once with its
 next report; the hub merges all agents' tables and places each MAC:
 
 1. A port is an **uplink** for a MAC if it has an LLDP/CDP neighbour or sees another
@@ -230,7 +230,12 @@ next report; the hub merges all agents' tables and places each MAC:
 3. If only uplinks see it (wireless clients behind an AP, hosts behind an unmanaged switch),
    it goes on the uplink with the fewest MACs, marked with a warning sign and the neighbour
    it is behind.
-4. A MAC only in ARP tables goes on the router interface that has it ("ARP").
+4. A MAC only in ARP tables goes on a wireless access point that has it ("wireless"),
+   else on the router interface that has it ("ARP"). An access point is any polled device
+   that reports wireless clients (UniFi, MikroTik wireless or CAPsMAN); its standard IP-MIB
+   ARP table is read because switches often don't report wireless clients on the AP's
+   port (0.27.1). Other polled gear in an AP's ARP table, such as the gateway, is never
+   marked as a wireless client.
 5. A MAC only an agent host knows goes on that host's interface, as
    "‹system› (agent host)" (below).
 
@@ -436,6 +441,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.27.1 | Wireless access points: the ARP table of any polled device that reports wireless clients is read, and a client no switch has on a port shows on its AP ("wireless") instead of on the router |
 | 0.26.1 | Discovery covers a whole /16 (65536 addresses by default, 256 parallel probes for big ranges); the agent answers slow requests (scans, checks, ethtool, fastfetch) off its message loop, which fixes discovery timing out while a Modbus/BACnet check ran |
 | 0.26.0 | Modbus device scan on the Energy page and a new Cooling page with a BACnet scan: green with readings, orange online without, grey gone; read every 5 (Modbus) and 15 (BACnet) minutes |
 | 0.25.0 | System information in the system menu (fastfetch, and the agent's summary of the host); agent hosts' neighbour tables (`ip neigh`) feed the Nodes app, switched in Settings > Nodes; the agent installer installs fastfetch (`--no-fastfetch` to skip) |

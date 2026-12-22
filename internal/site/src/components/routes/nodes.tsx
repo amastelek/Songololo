@@ -580,6 +580,7 @@ function GroupRows({
 								</Tooltip>
 							)}
 							{n.via === "ARP only" && <span className="text-muted-foreground text-xs">(ARP)</span>}
+							{n.via === "wireless" && <span className="text-muted-foreground text-xs">(wireless)</span>}
 						</span>
 					</td>
 					<td className="tabular-nums">{n.vlan || ""}</td>
@@ -695,7 +696,14 @@ function NodeSheet({
 						</h3>
 						{(node.sightings?.length ?? 0) === 0 ? (
 							<p className="text-sm text-muted-foreground">
-								<Trans>Not in any switch's MAC table; known from ARP only.</Trans>
+								{node.via === "wireless" ? (
+									<Trans>
+										Not in any switch's MAC table; a wireless client of {node.device_name}, from the access point's ARP
+										table.
+									</Trans>
+								) : (
+									<Trans>Not in any switch's MAC table; known from ARP only.</Trans>
+								)}
 							</p>
 						) : (
 							<table className="text-sm w-full">

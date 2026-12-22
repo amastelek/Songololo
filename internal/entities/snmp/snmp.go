@@ -302,6 +302,9 @@ type Tables struct {
 	Links   []Link     `json:"links,omitempty" cbor:"6,keyasint,omitempty"`
 	Error   string     `json:"error,omitempty" cbor:"7,keyasint,omitempty"`
 	Source  string     `json:"source,omitempty" cbor:"8,keyasint,omitempty"` // where the MAC table came from
+	// AP: a wireless access point (it reports wireless clients); its ARP table places the
+	// clients no switch has on a port (fork addition)
+	AP bool `json:"ap,omitempty" cbor:"9,keyasint,omitempty"`
 }
 
 // FdbEntry is a MAC address learned on a bridge port.

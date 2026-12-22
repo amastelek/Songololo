@@ -91,7 +91,7 @@ func Poll(t snmp.Target, st *State) *snmp.Node {
 	if now := time.Now(); tablesDue(st, now) {
 		st.tablesAt = now
 		var tb *snmp.Tables
-		if err := safe(func() { tb = collectTables(s, t, n, st.Profiles) }); err != nil {
+		if err := safe(func() { tb = collectTables(s, t, n, st.Profiles, isAP(n)) }); err != nil {
 			slog.Warn("SNMP tables", "target", t.Name, "err", err)
 		}
 		n.Tables = tb
@@ -290,6 +290,17 @@ var (
 	}
 	clientKeys = []string{"uf.stations", "mt.wlclients", "mt.apclients", "mt.capsman"}
 )
+
+// isAP: the device reports wireless clients (UniFi stations, MikroTik wireless or
+// CAPsMAN clients), so it is an access point whose ARP table knows them.
+func isAP(n *snmp.Node) bool {
+	for _, m := range n.Metrics {
+		if contains(clientKeys, m.Key) {
+			return true
+		}
+	}
+	return false
+}
 
 // summarize fills the node's headline values from its metrics and meters.
 func summarize(n *snmp.Node) {

@@ -75,11 +75,13 @@ func tablesDue(st *State, now time.Time) bool {
 	return TablesInterval > 0 && (st.tablesAt.IsZero() || now.Sub(st.tablesAt) >= TablesInterval)
 }
 
-// collectTables reads the tables of a switch or router. Other devices (servers,
-// printers, PDUs) return nil: their ARP caches add nothing the network gear doesn't know.
-func collectTables(s *session, t snmp.Target, n *snmp.Node, profiles []string) *snmp.Tables {
+// collectTables reads the tables of a switch, router or wireless access point. Other
+// devices (servers, printers, PDUs) return nil: their ARP caches add nothing the network
+// gear doesn't know. An AP's ARP cache holds its wireless clients, which switches often
+// don't report on the AP's port.
+func collectTables(s *session, t snmp.Target, n *snmp.Node, profiles []string, ap bool) *snmp.Tables {
 	v, _ := s.get(dot1dBaseNumPorts, dot1dBaseBridgeAddress, ipForwarding)
-	tb := &snmp.Tables{At: time.Now().UnixMilli()}
+	tb := &snmp.Tables{At: time.Now().UnixMilli(), AP: ap}
 	if p := scalar(v, dot1dBaseNumPorts, 1); p != nil && *p > 0 {
 		tb.Bridge = true
 	}
@@ -218,7 +220,7 @@ func collectTables(s *session, t snmp.Target, n *snmp.Node, profiles []string) *
 	}
 
 	// ARP and IPv6 neighbours
-	if tb.Router || tb.Bridge {
+	if tb.Router || tb.Bridge || tb.AP {
 		seen := map[string]bool{}
 		typ, phys4 := s.walk(ipNetToMediaType), s.walk(ipNetToMediaPhys)
 		for _, idx := range phys4.keys() {
@@ -332,7 +334,7 @@ func collectTables(s *session, t snmp.Target, n *snmp.Node, profiles []string) *
 		tb.Links = append(tb.Links, l)
 	}
 
-	if !tb.Bridge && !tb.Router {
+	if !tb.Bridge && !tb.Router && !tb.AP {
 		return nil
 	}
 	return tb
@@ -364,8 +366,12 @@ func tablesSummary(tb *snmp.Tables) string {
 	case tb.Bridge:
 		parts = append(parts, "MAC table empty")
 	}
-	if len(tb.Arp) > 0 || tb.Router {
-		parts = append(parts, fmt.Sprintf("%d ARP", len(tb.Arp)))
+	if len(tb.Arp) > 0 || tb.Router || tb.AP {
+		arp := fmt.Sprintf("%d ARP", len(tb.Arp))
+		if tb.AP {
+			arp += " (wireless clients)"
+		}
+		parts = append(parts, arp)
 	}
 	if n := len(tb.Links); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d neighbours", n))

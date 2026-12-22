@@ -302,16 +302,21 @@ func (m *Manager) Rebuild(now time.Time) error {
 	// rather than a switch's management interface, when a router has it
 	ips := map[string][]IP{}
 	arpPlace := map[string]place{}
+	gearPlace := map[string]place{} // network gear only an AP's ARP table knows
 	arpOrder := append([]*devTables(nil), devs...)
-	// routers first, then switches, then agent hosts (which only fill gaps)
+	// wireless APs first (their ARP holds their own clients, which the switch often
+	// doesn't report on the AP's port), then routers, then switches, then agent hosts
+	// (which only fill gaps)
 	rank := func(d *devTables) int {
 		switch {
 		case d.agentHost:
-			return 2
-		case d.t.Router && !d.t.Bridge:
+			return 3
+		case d.t.AP:
 			return 0
+		case d.t.Router && !d.t.Bridge:
+			return 1
 		}
-		return 1
+		return 2
 	}
 	sort.SliceStable(arpOrder, func(i, j int) bool { return rank(arpOrder[i]) < rank(arpOrder[j]) })
 	for _, d := range arpOrder {
@@ -321,9 +326,25 @@ func (m *Manager) Rebuild(now time.Time) error {
 		}
 		for _, a := range d.t.Arp {
 			ips[a.Mac] = append(ips[a.Mac], IP{IP: a.IP, Router: d.name, Port: a.Port, Seen: ts})
-			if _, ok := arpPlace[a.Mac]; !ok {
-				arpPlace[a.Mac] = place{dev: d, ifIndex: a.IfIndex, port: a.Port, arpOnly: true, via: "ARP only"}
+			if d.t.AP && infra[a.Mac] != nil {
+				// other network gear (the gateway, a switch) isn't a wireless client
+				if _, ok := gearPlace[a.Mac]; !ok {
+					gearPlace[a.Mac] = place{dev: d, ifIndex: a.IfIndex, port: a.Port, arpOnly: true, via: "ARP only"}
+				}
+				continue
 			}
+			if _, ok := arpPlace[a.Mac]; !ok {
+				via := "ARP only"
+				if d.t.AP {
+					via = "wireless"
+				}
+				arpPlace[a.Mac] = place{dev: d, ifIndex: a.IfIndex, port: a.Port, arpOnly: true, via: via}
+			}
+		}
+	}
+	for mac, p := range gearPlace {
+		if _, ok := arpPlace[mac]; !ok {
+			arpPlace[mac] = p
 		}
 	}
 
