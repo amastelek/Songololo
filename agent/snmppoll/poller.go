@@ -165,6 +165,9 @@ func candidates(n *snmp.Node) []string {
 	if strings.HasPrefix(so, "1.3.6.1.4.1.9.") {
 		c = append(c, "cisco-env")
 	}
+	if strings.HasPrefix(so, "1.3.6.1.4.1.3854") {
+		c = append(c, "akcp")
+	}
 	if strings.HasPrefix(so, "1.3.6.1.4.1.41112") || strings.HasPrefix(so, "1.3.6.1.4.1.10002.") ||
 		reUBNT.MatchString(n.SysDescr) || genericSysObjectIDs[so] {
 		c = append(c, "unifi-ap")

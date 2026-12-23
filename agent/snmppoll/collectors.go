@@ -94,6 +94,7 @@ var collectors = map[string]collector{
 	"mikrotik":  {probeMikroTik, collectMikroTik},
 	"unifi-ap":  {probeUniFiAP, collectUniFiAP},
 	"cisco-env": {probeCiscoEnv, collectCiscoEnv},
+	"akcp":      {probeAKCP, collectAKCP},
 	"printer":   {probePrinter, collectPrinter},
 }
 
