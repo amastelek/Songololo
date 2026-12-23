@@ -377,6 +377,7 @@ var slowActions = map[common.WebSocketAction]bool{
 	common.SystemInfo:     true,
 	common.FieldDevices:   true,
 	common.AgentUpdate:    true,
+	common.MqttDevices:    true,
 }
 
 // slowRequests caps how many run at once.

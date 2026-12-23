@@ -17,6 +17,7 @@ import (
 	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/agent/deltatracker"
 	"github.com/henrygd/beszel/agent/field"
+	mqttagent "github.com/henrygd/beszel/agent/mqtt"
 	"github.com/henrygd/beszel/agent/nodescan"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/common"
@@ -47,6 +48,7 @@ type Agent struct {
 	dockerManager             *dockerManager                                        // Manages Docker API requests
 	proxmoxManager            *proxmoxManager                                       // Manages Proxmox VE API requests
 	fieldDevices              *field.Manager                                        // Energy/Cooling scans (fork addition)
+	mqttDevices               *mqttagent.Manager                                    // MQTT discovery (fork addition)
 	nodeScans                 *nodescan.Manager                                     // Nodes-app scans (fork addition)
 	snmpManager               *snmpManager                                          // Polls SNMP targets synced from the hub (fork addition)
 	sensorConfig              *SensorConfig                                         // Sensors config
@@ -137,6 +139,7 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	// initialize SNMP poller; it stays idle until the hub syncs targets
 	agent.snmpManager = newSnmpManager()
 	agent.fieldDevices = field.NewManager()
+	agent.mqttDevices = mqttagent.NewManager()
 	agent.nodeScans = nodescan.NewManager(func(ctx context.Context, ip string) (int64, error) {
 		return monitorICMP(ctx, ip, monitor.IPVersionAuto)
 	})

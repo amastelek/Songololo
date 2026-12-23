@@ -13,6 +13,7 @@ import {
 	SnowflakeIcon,
 	WaypointsIcon,
 	PlusIcon,
+	RadioTowerIcon,
 	RouterIcon,
 	SearchIcon,
 	ServerIcon,
@@ -136,6 +137,10 @@ export default function Navbar() {
 							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "neighbours"))} className="flex items-center">
 								<WaypointsIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
 								<Trans>Neighbours</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "mqtt"))} className="flex items-center">
+								<RadioTowerIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>MQTT</Trans>
 							</DropdownMenuItem>
 							{hasProxmox && (
 								<DropdownMenuItem
@@ -284,6 +289,20 @@ export default function Navbar() {
 					</TooltipTrigger>
 					<TooltipContent>
 						<Trans>Neighbours (LLDP / CDP)</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "mqtt")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="MQTT"
+						>
+							<RadioTowerIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>MQTT</Trans>
 					</TooltipContent>
 				</Tooltip>
 				{hasProxmox && (

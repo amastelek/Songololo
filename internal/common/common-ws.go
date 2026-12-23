@@ -121,3 +121,6 @@ type ProxmoxGuestDetailsRequest struct {
 
 // AgentUpdate asks the agent to replace its binary with the hub's and restart (fork addition).
 const AgentUpdate WebSocketAction = 208
+
+// MqttDevices scans for and reads MQTT brokers on the agent's network (fork addition).
+const MqttDevices WebSocketAction = 209

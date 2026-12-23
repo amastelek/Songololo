@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.28.9** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.29.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -151,10 +151,32 @@ and the table collapses to a "Switched off" note:
 | Nodes | no Nodes rebuilds or database writes, no weekly scan; tables are kept in memory, so switching on catches up |
 | Energy | no Modbus checks or scans, and no monthly kWh accounting from SNMP meters |
 | Cooling | no BACnet checks or scans |
+| MQTT | off by default; on means brokers are probed and re-read, off stops all of it |
 
 Read-only users see the sliders but can't move them. The states are stored in
 `songololo_settings` (key `features`); the API is `GET`/`PUT /api/beszel/features` with a body
 such as `{"energy": false}`.
+
+### MQTT
+
+The **MQTT** page (the antenna icon in the top bar) inventories the MQTT brokers on your
+network. It is **off by default**; switch it on with the slider by the title. **Discover**
+has each agent probe the MQTT ports (1883, and 8883 for TLS) of every address the Nodes
+list knows on its system. Each probe tries an anonymous connection first and then a short
+list of well-known broker defaults (admin/admin, mqtt/mqtt and the like) — the same idea
+as SNMP discovery trying the `public` community, to inventory what is reachable on your own
+network. A broker that refuses them all is marked **Needs auth**.
+
+For each broker that answers, the page shows a broad overview, most of it read from
+`$SYS/#`: the broker software and version, protocol, uptime, connected clients,
+subscriptions and retained-message counts, how many topics it carries, and a sample of
+those topics with a short payload preview. Click a broker for the full overview and its
+topic sample.
+
+For a broker that needs credentials, open it and add the username and password under
+**Credentials**; they are stored for that broker only (hidden from the API, like SNMP
+credentials) and used on every re-read. Saved brokers are re-read every 15 minutes to keep
+the overview fresh. The probe speaks MQTT 3.1.1, which nearly every broker accepts.
 
 ### Discovery
 
@@ -167,6 +189,10 @@ network. The scan runs in the background on the agent (64 parallel probes, 256 f
 community); the dialog shows progress and the devices found with
 their vendor, model and detected profile. Hosts already configured are marked, and the
 selected ones are added with the credential that answered.
+
+A device discovered this way is named after its SNMP hostname (`sysName`). If that
+hostname later changes on the device, the name follows it on the next poll, in the table
+and the node sheet. A name you type yourself is treated as yours and is never overwritten.
 
 **Addresses: Nodes table** (the default once the Nodes app knows addresses for the agent's
 system) scans those instead of ranges: the agent host's neighbours first, then everything
@@ -521,14 +547,15 @@ Per device: interval (default 60 s, minimum 10 s), timeout (3 s), port, skip int
 | `snmp_nodes` | latest poll per device, replaced on each agent update |
 | `snmp_stats` | history (CPU, memory, temperature, power, kWh, traffic), rolled up like system stats |
 | `snmp_energy` | kWh per device, meter and month |
+| `mqtt_devices` | MQTT brokers found on the network, with the overview read from each (the operator credential, if any, is hidden from the API) |
 | `comments` | comments on nodes (`node|<mac>`) and interfaces (`if|<device>|<ifIndex>`), up to 160 characters |
 | `network_nodes` | Nodes app: one record per MAC with vendor, icon, IPs, place, sightings, first/last seen |
 
 Wire format additions (CBOR keys from 100 up, so upstream keys stay free): `Info.SnmpCapable`
 100, `Info.Snmp` 101, `CombinedData.Snmp` 100, `CombinedData.SnmpUpdated` 101; WebSocket
 actions 200 (sync targets), 201 (test), 202 (discovery), 203 (host interfaces), 204 (node
-scan), 205 (host neighbours), 206 (system information), 207 (Modbus/BACnet). The agent handles
-201 to 207 off its message loop (up to 8 at once), so they never delay stats or pings. Migrations `1799000000_snmp.go`, `1799000001_songololo_name.go` (sets the app name),
+scan), 205 (host neighbours), 206 (system information), 207 (Modbus/BACnet), 209 (MQTT). The agent handles
+those off its message loop (up to 8 at once), so they never delay stats or pings. Migrations `1799000000_snmp.go`, `1799000001_songololo_name.go` (sets the app name),
 `1799000002_network_monitor_groups.go` (`network_monitor_groups` collection, `group` field on
 `network_monitors`), `1799000003_network_nodes.go` (`network_nodes`). The tables travel on
 `snmp.Node` key 31, sent once per read rather than with every report.
@@ -543,6 +570,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.29.0 | **MQTT** page (antenna icon, off by default): discover MQTT brokers from the Nodes list, trying an anonymous connect then well-known defaults, with a broad overview per broker ($SYS version, uptime, clients, subscriptions, topic sample) and a place to add credentials for brokers that need them; a device name now follows its SNMP hostname (sysName) when it changes, unless you named the device yourself |
 | 0.28.9 | Comments of up to 160 characters on any node and SNMP interface (grey icon to add, green with the comment on hover); On/Off sliders on the SNMP, Neighbours, Nodes, Energy and Cooling tables that stop the work behind them |
 | 0.28.8 | **Neighbours** page (icon in the top bar): every LLDP/CDP neighbour of the polled devices and of the agent hosts; the agent installer installs lldpd (`--no-lldpd` to skip) and the agent reads the host's neighbours with lldpcli |
 | 0.28.7 | Devices that report a stuck 100 % CPU with 0 % idle (older UniFi switches) show their real load, from the raw CPU counters (UCD-SNMP-MIB), between polls |

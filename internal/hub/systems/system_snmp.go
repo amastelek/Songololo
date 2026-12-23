@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/blang/semver"
+	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/internal/common"
 	"github.com/henrygd/beszel/internal/entities/agentupdate"
 	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/entities/hostif"
+	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
 	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/entities/sysinfo"
@@ -43,8 +45,87 @@ func snmpEnergyId(systemId, deviceId, meter string, ymonth int) string {
 // Nodes app, set by the hub). It must not block.
 var TablesHook func(systemId string, nodes []*snmp.Node)
 
+// firstLabel returns the first dot-separated label of a hostname (sw1.corp -> sw1),
+// matching how discovery names a device from its sysName.
+func firstLabel(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '.'); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// nameFollowsSysName decides whether a device whose stored name is devName should adopt
+// the hostname from a newly polled sysName, given the sysName seen on the previous poll
+// (fork addition). It follows only while the stored name still matches the last-seen
+// hostname label, so a name the operator typed is never overwritten. It returns the name
+// to use and whether it changed.
+func nameFollowsSysName(devName, oldSysName, newSysName string) (string, bool) {
+	desired := firstLabel(newSysName)
+	if desired == "" || desired == devName {
+		return devName, false
+	}
+	base := firstLabel(oldSysName)
+	tracking := devName == "" || (base != "" && devName == base)
+	if !tracking {
+		return devName, false
+	}
+	return desired, true
+}
+
+// applyDeviceNames keeps each node's displayed name in step with the device's hostname
+// (fork addition): a device discovered by its sysName follows that sysName if it changes
+// on the device, while a name the operator set is left alone. The name comes from the
+// snmp_devices record (the source of truth synced to the agent), so the hub applies it
+// authoritatively rather than trusting the agent's echo.
+func applyDeviceNames(app core.App, nodes []*snmp.Node, systemId string) {
+	type drow struct {
+		Id   string `db:"id"`
+		Name string `db:"name"`
+	}
+	var devs []drow
+	if err := app.DB().Select("id", "COALESCE(name, '') AS name").From("snmp_devices").
+		Where(dbx.HashExp{"system": systemId}).All(&devs); err != nil {
+		return
+	}
+	name := make(map[string]string, len(devs))
+	for _, d := range devs {
+		name[d.Id] = d.Name
+	}
+	type nrow struct {
+		Device  string `db:"device"`
+		SysName string `db:"sysName"`
+	}
+	var olds []nrow
+	_ = app.DB().Select("device", "COALESCE(sysName, '') AS sysName").From("snmp_nodes").
+		Where(dbx.HashExp{"system": systemId}).All(&olds)
+	oldSys := make(map[string]string, len(olds))
+	for _, o := range olds {
+		oldSys[o.Device] = o.SysName
+	}
+	for _, n := range nodes {
+		if n == nil || n.ID == "" {
+			continue
+		}
+		cur, ok := name[n.ID]
+		if !ok {
+			continue
+		}
+		if newName, changed := nameFollowsSysName(cur, oldSys[n.ID], n.SysName); changed {
+			if _, err := app.DB().NewQuery("UPDATE snmp_devices SET name = {:n} WHERE id = {:id}").
+				Bind(dbx.Params{"n": newName, "id": n.ID}).Execute(); err == nil {
+				cur = newName
+			}
+		}
+		if cur != "" {
+			n.Name = cur // the target record is the source of truth for the name
+		}
+	}
+}
+
 // createSnmpRecords stores a fresh SNMP snapshot from the agent.
 func createSnmpRecords(app core.App, nodes []*snmp.Node, systemId string) error {
+	applyDeviceNames(app, nodes, systemId) // keep names in step with device hostnames (fork addition)
 	if TablesHook != nil {
 		TablesHook(systemId, nodes)
 	}
@@ -426,6 +507,21 @@ func (sys *System) FieldDevices(req field.Request) (field.State, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 	err := sys.request(ctx, common.FieldDevices, req, &out)
+	return out, err
+}
+
+// SupportsMqtt says whether the agent can probe MQTT brokers (fork addition).
+func (sys *System) SupportsMqtt() bool { return !sys.getAgentVersion().LT(beszel.MinVersionMqtt) }
+
+// MqttDevices sends an MQTT scan/state/check/topics request to the agent (fork addition).
+func (sys *System) MqttDevices(req mqttent.Request) (mqttent.State, error) {
+	var out mqttent.State
+	if !sys.SupportsMqtt() {
+		return out, fmt.Errorf("agent %s is older than %s", sys.getAgentVersion(), beszel.MinVersionMqtt)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.MqttDevices, req, &out)
 	return out, err
 }
 

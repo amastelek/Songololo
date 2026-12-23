@@ -20,6 +20,8 @@ function featureLabel(name: FeatureName) {
 			return t`energy readings`
 		case "cooling":
 			return t`cooling readings`
+		case "mqtt":
+			return t`MQTT discovery`
 	}
 }
 

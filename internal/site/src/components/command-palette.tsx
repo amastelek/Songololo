@@ -14,6 +14,7 @@ import {
 	NetworkIcon,
 	PlugZapIcon,
 	SnowflakeIcon,
+	RadioTowerIcon,
 	WaypointsIcon,
 	RouterIcon,
 	EthernetPortIcon,
@@ -212,6 +213,20 @@ export default memo(function CommandPalette({ open, setOpen }: { open: boolean; 
 							<WaypointsIcon className="me-2 size-4" />
 							<span>
 								<Trans>Neighbours (LLDP / CDP)</Trans>
+							</span>
+							<CommandShortcut>
+								<Trans>Page</Trans>
+							</CommandShortcut>
+						</CommandItem>
+						<CommandItem
+							onSelect={() => {
+								navigate(getPagePath($router, "mqtt"))
+								setOpen(false)
+							}}
+						>
+							<RadioTowerIcon className="me-2 size-4" />
+							<span>
+								<Trans>MQTT</Trans>
 							</span>
 							<CommandShortcut>
 								<Trans>Page</Trans>

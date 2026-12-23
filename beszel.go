@@ -8,7 +8,7 @@ const (
 	// Version is the current version of the application. Songololo (fork) releases are
 	// numbered on from the Beszel code they are based on; hub and agent share the number,
 	// and the hub's feature checks (MinVersion* below) compare against it.
-	Version = "0.28.9"
+	Version = "0.29.0"
 	// AppName is the name of the application.
 	AppName = "beszel"
 )
@@ -27,3 +27,6 @@ var MinVersionNetworkMonitors = semver.MustParse("0.20.0")
 
 // MinVersionMonitorIPVersion is the minimum agent version that honors a monitor's IP version.
 var MinVersionMonitorIPVersion = semver.MustParse("0.22.0")
+
+// MinVersionMqtt is the first agent that probes MQTT brokers (fork addition).
+var MinVersionMqtt = semver.MustParse("0.29.0")

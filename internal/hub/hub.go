@@ -46,6 +46,8 @@ type Hub struct {
 	nodeScans       *nodeScans
 	fieldOnce       sync.Once // Energy/Cooling scans (fork addition)
 	fieldState      *fieldScans
+	mqttOnce        sync.Once // MQTT discovery (fork addition)
+	mqttState       *mqttScans
 	discoveryFollow sync.Map // systems whose SNMP discovery the hub is following (fork addition)
 }
 
@@ -113,6 +115,7 @@ func (h *Hub) StartHub() error {
 		go h.runScheduler(stopScheduler)      // weekly scan of all nodes (fork addition)
 		go h.runHostNeighbours(stopScheduler) // agent hosts' neighbour tables (fork addition)
 		go h.runFieldChecks(stopScheduler)    // Modbus and BACnet readings (fork addition)
+		go h.runMqttChecks(stopScheduler)     // MQTT broker overview refresh (fork addition)
 		// stop both before the database closes
 		e.App.OnTerminate().BindFunc(func(te *core.TerminateEvent) error {
 			h.netNodes.Stop()

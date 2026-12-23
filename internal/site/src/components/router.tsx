@@ -9,6 +9,7 @@ const routes = {
 	energy: "/energy",
 	cooling: "/cooling",
 	neighbours: "/neighbours",
+	mqtt: "/mqtt",
 	smart: "/smart",
 	monitors: "/monitors",
 	system: `/system/:id`,
