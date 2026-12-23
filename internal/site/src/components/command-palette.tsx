@@ -14,6 +14,7 @@ import {
 	NetworkIcon,
 	PlugZapIcon,
 	SnowflakeIcon,
+	WaypointsIcon,
 	RouterIcon,
 	EthernetPortIcon,
 	Server,
@@ -197,6 +198,20 @@ export default memo(function CommandPalette({ open, setOpen }: { open: boolean; 
 							<SnowflakeIcon className="me-2 size-4" />
 							<span>
 								<Trans>Cooling</Trans>
+							</span>
+							<CommandShortcut>
+								<Trans>Page</Trans>
+							</CommandShortcut>
+						</CommandItem>
+						<CommandItem
+							onSelect={() => {
+								navigate(getPagePath($router, "neighbours"))
+								setOpen(false)
+							}}
+						>
+							<WaypointsIcon className="me-2 size-4" />
+							<span>
+								<Trans>Neighbours (LLDP / CDP)</Trans>
 							</span>
 							<CommandShortcut>
 								<Trans>Page</Trans>

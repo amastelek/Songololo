@@ -18,6 +18,7 @@
 #   --no-ethtool   don't install ethtool when it is missing
 #   --no-nmap      don't install nmap (Nodes-app scans) when it is missing
 #   --no-fastfetch don't install fastfetch (System information) when it is missing
+#   --no-lldpd     don't install lldpd (the host's own LLDP/CDP neighbours) when it is missing
 #   --uninstall    remove the Songololo agent
 set -eu
 
@@ -40,6 +41,7 @@ NET_ADMIN=1
 ETHTOOL=1
 NMAP=1
 FASTFETCH=1
+LLDPD=1
 DATA_DIR=/var/lib/songololo-agent
 AGENT_USER=songololo-agent
 
@@ -59,6 +61,7 @@ while [ $# -gt 0 ]; do
 	--no-ethtool) ETHTOOL=0; shift ;;
 	--no-nmap) NMAP=0; shift ;;
 	--no-fastfetch) FASTFETCH=0; shift ;;
+	--no-lldpd) LLDPD=0; shift ;;
 	-h | --help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
 	esac
@@ -195,6 +198,38 @@ if [ "$FASTFETCH" -eq 1 ] && ! command -v fastfetch >/dev/null 2>&1; then
 	elif command -v dnf >/dev/null 2>&1; then dnf install -y fastfetch >/dev/null 2>&1
 	elif command -v apk >/dev/null 2>&1; then apk add --no-cache fastfetch >/dev/null 2>&1
 	fi || say "fastfetch isn't packaged for this system; System information will show the agent's own summary."
+fi
+
+# lldpd: the switch port each of the host's interfaces is on (LLDP, and CDP from Cisco
+# gear), shown on the Neighbours page. The agent reads it with lldpcli.
+if [ "$LLDPD" -eq 1 ]; then
+	if ! command -v lldpcli >/dev/null 2>&1; then
+		say "Installing lldpd..."
+		if command -v zypper >/dev/null 2>&1; then zypper --non-interactive install --no-recommends lldpd >/dev/null 2>&1
+		elif command -v apt-get >/dev/null 2>&1; then apt-get install -y lldpd >/dev/null 2>&1
+		elif command -v dnf >/dev/null 2>&1; then dnf install -y lldpd >/dev/null 2>&1
+		elif command -v apk >/dev/null 2>&1; then apk add --no-cache lldpd >/dev/null 2>&1
+		fi || say "lldpd isn't packaged for this system; the host's own neighbours won't be shown."
+	fi
+	if command -v lldpcli >/dev/null 2>&1; then
+		# receive CDP too, where the distribution has an options file and nothing is set yet
+		for f in /etc/default/lldpd /etc/sysconfig/lldpd; do
+			[ -f "$f" ] || continue
+			for var in DAEMON_ARGS LLDPD_OPTIONS; do
+				if grep -q "^#\?[[:space:]]*$var=" "$f" && ! grep -q "^$var=\"..*\"" "$f"; then
+					sed -i "s|^#\?[[:space:]]*$var=.*|$var=\"-c\"|" "$f"
+				fi
+			done
+		done
+		systemctl enable lldpd >/dev/null 2>&1 || true
+		systemctl restart lldpd >/dev/null 2>&1 || true
+		# lldpcli talks to lldpd's socket, which its group may read
+		for g in _lldpd lldpd; do
+			if getent group "$g" >/dev/null 2>&1; then
+				usermod -aG "$g" "$AGENT_USER" 2>/dev/null || true
+			fi
+		done
+	fi
 fi
 
 cat >"$UNIT" <<EOF

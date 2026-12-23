@@ -8,6 +8,7 @@ const routes = {
 	snmp: "/snmp",
 	energy: "/energy",
 	cooling: "/cooling",
+	neighbours: "/neighbours",
 	smart: "/smart",
 	monitors: "/monitors",
 	system: `/system/:id`,

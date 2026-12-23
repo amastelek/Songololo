@@ -96,7 +96,8 @@ func (m *Manager) AddHost(systemId, name string, tb *snmp.Tables) {
 	if tb == nil {
 		return
 	}
-	tb.Router, tb.Bridge, tb.Fdb, tb.Links, tb.OwnMacs = false, false, nil, nil, nil
+	// an agent host's Links are its lldpd neighbours: kept for the Neighbours page only
+	tb.Router, tb.Bridge, tb.Fdb, tb.OwnMacs = false, false, nil, nil
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.devs[HostKey(systemId)] = &devTables{system: systemId, device: HostKey(systemId), name: name, t: tb, got: time.Now(), agentHost: true}
@@ -265,6 +266,9 @@ func (m *Manager) Rebuild(now time.Time) error {
 	}
 	for _, d := range devs {
 		for _, l := range d.t.Links {
+			if d.agentHost {
+				break // a host's ports face nothing the Nodes app places
+			}
 			f := face(portKey{d.device, l.IfIndex})
 			f.links = append(f.links, l)
 		}
@@ -610,4 +614,27 @@ func (m *Manager) FindDevice(mac, name string) (id, devName string) {
 		}
 	}
 	return "", ""
+}
+
+// DeviceLinks is one device's LLDP/CDP neighbours, for the Neighbours page.
+type DeviceLinks struct {
+	System, Device, Name, Host string
+	AgentHost                  bool
+	At                         time.Time
+	Links                      []snmp.Link
+}
+
+// AllLinks returns every device's neighbours (SNMP devices and agent hosts).
+func (m *Manager) AllLinks() []DeviceLinks {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []DeviceLinks
+	for _, d := range m.devs {
+		if len(d.t.Links) == 0 {
+			continue
+		}
+		out = append(out, DeviceLinks{System: d.system, Device: d.device, Name: d.name, Host: d.host,
+			AgentHost: d.agentHost, At: d.got, Links: append([]snmp.Link(nil), d.t.Links...)})
+	}
+	return out
 }

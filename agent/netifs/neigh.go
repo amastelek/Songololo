@@ -48,6 +48,7 @@ func Neighbours(ctx context.Context) (*snmp.Tables, error) {
 	for _, e := range ownAddrs() {
 		add(e)
 	}
+	tb.Links = lldpNeighbours(ctx) // the switch ports the host is on, from lldpd
 	return tb, nil
 }
 
