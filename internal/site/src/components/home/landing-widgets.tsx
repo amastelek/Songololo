@@ -12,6 +12,7 @@ interface SlaPeriod {
 	loss: number | null
 	total: number
 	success: number
+	series: number[] | null
 }
 interface SlaResponse {
 	monitors: number
@@ -28,12 +29,49 @@ function slaClass(sla: number | null) {
 	return "text-red-600 dark:text-red-500"
 }
 
-function SlaStat({ label, p }: { label: React.ReactNode; p: SlaPeriod }) {
+/**
+ * Winamp-style equaliser: a row of coloured bars, one per rollup bucket, height ∝ uptime.
+ * Each bar is a vertical green→yellow→red gradient clipped to its height, with a bright
+ * peak cap — the classic spectrum-analyser look. Bars with low uptime stay short and
+ * expose the red/amber top, so outages punch visible gaps in an otherwise full-height wall.
+ */
+function Equaliser({ series }: { series: number[] | null }) {
+	// pad short series with leading blanks so the bars stay right-aligned and thin
+	const bars = series && series.length ? series.slice(-48) : []
 	return (
-		<div className="flex flex-col items-center px-3 flex-1">
-			<span className="text-[0.7rem] uppercase tracking-wide text-muted-foreground">{label}</span>
-			<span className={cn("text-2xl font-bold tabular-nums", slaClass(p.sla))}>
-				{p.sla === null ? "—" : `${p.sla.toFixed(p.sla >= 99.95 ? 2 : 2)}%`}
+		<div className="flex items-end gap-px h-9 flex-1 min-w-0" aria-hidden>
+			{bars.length === 0 ? (
+				<div className="flex-1 h-px bg-muted-foreground/20 self-end" />
+			) : (
+				bars.map((v, i) => {
+					// map uptime to a visible height: full at 100%, a short stub at/under 90%
+					const h = Math.max(6, Math.min(100, (v - 90) * 10))
+					return (
+						<div key={i} className="relative flex-1 min-w-[2px] h-full flex items-end">
+							<div
+								className="w-full rounded-[1px] eq-bar"
+								style={{ height: `${h}%` }}
+							/>
+							{/* peak cap */}
+							<div
+								className="absolute left-0 right-0 h-[2px] rounded-full eq-peak"
+								style={{ bottom: `calc(${h}% - 1px)` }}
+							/>
+						</div>
+					)
+				})
+			)}
+		</div>
+	)
+}
+
+function SlaRow({ label, p }: { label: React.ReactNode; p: SlaPeriod }) {
+	return (
+		<div className="flex items-center gap-3">
+			<span className="w-10 shrink-0 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{label}</span>
+			<Equaliser series={p.series} />
+			<span className={cn("w-[4.2rem] shrink-0 text-right text-base font-bold tabular-nums leading-none", slaClass(p.sla))}>
+				{p.sla === null ? "—" : `${p.sla.toFixed(2)}%`}
 			</span>
 		</div>
 	)
@@ -49,19 +87,19 @@ function SlaWidget() {
 	}, [])
 	if (!sla || sla.monitors === 0) return null
 	return (
-		<Card className="px-4 py-4 flex-1 min-w-[18rem]">
-			<div className="flex items-center justify-between mb-3">
+		<Card className="px-4 py-3 flex-1 min-w-[16rem] basis-[20rem]">
+			<div className="flex items-center justify-between mb-2">
 				<span className="font-semibold text-sm">
-					<Trans>Internet SLA</Trans>
+					<Trans>Connectivity SLA</Trans>
 				</span>
-				<span className="text-[0.7rem] text-muted-foreground">
+				<span className="text-[0.65rem] text-muted-foreground">
 					<Trans>uptime · {sla.monitors} probes</Trans>
 				</span>
 			</div>
-			<div className="flex divide-x">
-				<SlaStat label={<Trans>Hour</Trans>} p={sla.hour} />
-				<SlaStat label={<Trans>Day</Trans>} p={sla.day} />
-				<SlaStat label={<Trans>Month</Trans>} p={sla.month} />
+			<div className="flex flex-col gap-1.5">
+				<SlaRow label={<Trans>Hour</Trans>} p={sla.hour} />
+				<SlaRow label={<Trans>Day</Trans>} p={sla.day} />
+				<SlaRow label={<Trans>Month</Trans>} p={sla.month} />
 			</div>
 		</Card>
 	)
@@ -103,12 +141,12 @@ function SpeedtestWidget() {
 	if (!rows || !latest) return null
 
 	return (
-		<Card className="px-4 py-4 flex-1 min-w-[18rem]">
+		<Card className="px-4 py-3 flex-1 min-w-[16rem] basis-[20rem]">
 			<div className="flex items-center justify-between mb-2">
 				<span className="font-semibold text-sm">
 					<Trans>Latest speed test</Trans>
 				</span>
-				<span className="text-[0.7rem] text-muted-foreground">{new Date(latest.timestamp).toLocaleDateString()}</span>
+				<span className="text-[0.65rem] text-muted-foreground">{new Date(latest.timestamp).toLocaleDateString()}</span>
 			</div>
 			<div className="flex items-end justify-between gap-3">
 				<div className="flex gap-4">
@@ -163,7 +201,7 @@ function SpeedtestWidget() {
 	)
 }
 
-/** SLA and latest-speedtest widgets shown above the systems table (fork addition). */
+/** Connectivity-SLA and latest-speedtest widgets shown above the systems table (fork addition). */
 export function LandingWidgets() {
 	return (
 		<div className="flex flex-wrap gap-4 mb-4 empty:hidden">

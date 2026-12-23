@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.30.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.30.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -160,11 +160,11 @@ Read-only users see the sliders but can't move them. The states are stored in
 `songololo_settings` (key `features`); the API is `GET`/`PUT /api/beszel/features` with a body
 such as `{"energy": false}`.
 
-### SLA and speed tests
+### Connectivity SLA and speed tests
 
 Two widgets sit above the systems list on the landing page.
 
-**Internet SLA** turns the packet loss of the network monitors in the **Internet Probe**
+**Connectivity SLA** turns the packet loss of the network monitors in the **Internet Probe**
 group into an uptime figure (0% loss is 100% uptime) for the current hour, day and month.
 Each period reads the monitor rollup whose retention matches it (one minute for the hour,
 twenty minutes for the day, eight hours for the month), and sums successful against total
@@ -593,6 +593,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.30.1 | The SLA widget is now **Connectivity SLA**: compact (half the height), with a Winamp-style equaliser bar chart per period (hour/day/month) and the speed-test widget beside it |
 | 0.30.0 | **Internet SLA** widget (uptime from the Internet Probe monitors' packet loss, by hour/day/month) and a **Speed test** feature: each agent runs an Ookla speed test daily at a random time between midnight and 8am (plus on demand), shown on a Speed test page and as a landing-page widget with a 30-day sparkline; the agent installer adds the Ookla CLI |
 | 0.29.4 | Liebert/Vertiv cooling units read over SNMP (LGP MIB) now report just the main cooling metrics — return/supply air temperature, humidity, set points, fan and compressor/dehumidifier/reheat utilization, cold-aisle sensors and system state — instead of every point; they appear with AKCP sensors in a "Cooling & environment (SNMP)" section on the Cooling page |
 | 0.29.3 | AKCP sensors show their status (Normal, High critical, ...) next to each reading, as the AKCP web UI does; field devices that are power meters (including Schneider meters that answer BACnet) are shown on the Energy page, cooling devices on the Cooling page; each page has a slider to turn its protocol (Modbus / BACnet) on or off, separate from the Energy / Cooling page slider |
