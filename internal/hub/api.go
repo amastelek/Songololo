@@ -215,6 +215,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/neighbours", h.listNeighbours)
 	apiAuth.GET("/features", h.featuresRoute)
 	apiAuth.GET("/sla", h.slaRoute)
+	apiAuth.GET("/inventory", h.inventoryRoute)
 	apiAuth.GET("/speedtest", h.speedtestRoute)
 	apiAuth.POST("/speedtest/run", h.speedtestRoute)
 	apiAuth.PUT("/features", h.featuresRoute)

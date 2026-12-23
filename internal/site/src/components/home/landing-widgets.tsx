@@ -1,5 +1,5 @@
 import { Trans } from "@lingui/react/macro"
-import { ArrowDownIcon, ArrowUpIcon, GaugeIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, NetworkIcon, ShieldAlertIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { pb } from "@/lib/api"
@@ -44,7 +44,7 @@ function LedBars({
 						{Array.from({ length: segments }, (_, si) => (
 							<div
 								key={si}
-								className="flex-1 rounded-[1px]"
+								className="flex-1 rounded-[2.5px]"
 								style={si < lit ? { background: segColor(si, segments) } : undefined}
 								data-off={si < lit ? undefined : ""}
 							/>
@@ -212,12 +212,70 @@ function SpeedtestWidget() {
 	)
 }
 
-/** Connectivity-SLA and latest-speedtest widgets shown above the systems table (fork addition). */
+interface InventoryResponse {
+	macs: number
+	vendors: number
+	withIp: number
+	withVulns: number
+}
+
+function InventoryStat({ value, label, className }: { value: number; label: React.ReactNode; className?: string }) {
+	return (
+		<div className="flex flex-col">
+			<span className={cn("text-xl font-bold tabular-nums leading-none", className)}>{value.toLocaleString()}</span>
+			<span className="text-[0.7rem] text-muted-foreground mt-0.5">{label}</span>
+		</div>
+	)
+}
+
+/** Node-inventory roll-up: MACs, vendors, addressed hosts and vulnerable hosts (fork addition). */
+function InventoryWidget() {
+	const [inv, setInv] = useState<InventoryResponse | null>(null)
+	useEffect(() => {
+		const load = () => pb.send<InventoryResponse>("/api/beszel/inventory", {}).then(setInv).catch(() => {})
+		load()
+		const i = setInterval(load, 60_000)
+		return () => clearInterval(i)
+	}, [])
+	if (!inv || inv.macs === 0) return null
+	return (
+		<Card className="px-4 py-3 flex-1 min-w-[16rem] basis-[20rem]">
+			<div className="flex items-center gap-1.5 mb-3">
+				<NetworkIcon className="size-4 text-muted-foreground" />
+				<span className="font-semibold text-sm">
+					<Trans>Node inventory</Trans>
+				</span>
+			</div>
+			<div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+				<InventoryStat value={inv.macs} label={<Trans>MAC addresses</Trans>} />
+				<InventoryStat value={inv.vendors} label={<Trans>vendors</Trans>} />
+				<InventoryStat value={inv.withIp} label={<Trans>with an IP address</Trans>} />
+				<div className="flex flex-col">
+					<span
+						className={cn(
+							"text-xl font-bold tabular-nums leading-none flex items-center gap-1",
+							inv.withVulns > 0 ? "text-red-600 dark:text-red-500" : ""
+						)}
+					>
+						{inv.withVulns > 0 && <ShieldAlertIcon className="size-4" />}
+						{inv.withVulns.toLocaleString()}
+					</span>
+					<span className="text-[0.7rem] text-muted-foreground mt-0.5">
+						<Trans>with known vulnerabilities</Trans>
+					</span>
+				</div>
+			</div>
+		</Card>
+	)
+}
+
+/** Connectivity-SLA, speed-test and node-inventory widgets above the systems table (fork addition). */
 export function LandingWidgets() {
 	return (
 		<div className="flex flex-wrap gap-4 mb-4 empty:hidden">
 			<SlaWidget />
 			<SpeedtestWidget />
+			<InventoryWidget />
 		</div>
 	)
 }
