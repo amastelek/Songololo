@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.29.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.29.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -150,7 +150,9 @@ and the table collapses to a "Switched off" note:
 | LLDP | LLDP/CDP neighbours from devices and agent hosts are dropped and not shown |
 | Nodes | no Nodes rebuilds or database writes, no weekly scan; tables are kept in memory, so switching on catches up |
 | Energy | no Modbus checks or scans, and no monthly kWh accounting from SNMP meters |
-| Cooling | no BACnet checks or scans |
+| Cooling | collapses the Cooling page |
+| Modbus | no Modbus field scans or reads (power meters) |
+| BACnet | no BACnet field scans or reads (cooling controllers and power meters) |
 | MQTT | off by default; on means brokers are probed and re-read, off stops all of it |
 
 Read-only users see the sliders but can't move them. The states are stored in
@@ -570,6 +572,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.29.3 | AKCP sensors show their status (Normal, High critical, ...) next to each reading, as the AKCP web UI does; field devices that are power meters (including Schneider meters that answer BACnet) are shown on the Energy page, cooling devices on the Cooling page; each page has a slider to turn its protocol (Modbus / BACnet) on or off, separate from the Energy / Cooling page slider |
 | 0.29.2 | AKCP environment monitors report their temperature and humidity sensors: the readings show in a Cooling section on the device's node sheet, and all SNMP environment sensors are listed on the Cooling page under "Environment sensors" |
 | 0.29.1 | AKCP environment monitors (SPX+, sensorProbe, securityProbe; enterprise 3854) are identified as AKCP sensors with their model from the description, instead of showing as servers |
 | 0.29.0 | **MQTT** page (antenna icon, off by default): discover MQTT brokers from the Nodes list, trying an anonymous connect then well-known defaults, with a broad overview per broker ($SYS version, uptime, clients, subscriptions, topic sample) and a place to add credentials for brokers that need them; a device name now follows its SNMP hostname (sysName) when it changes, unless you named the device yourself |

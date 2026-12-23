@@ -928,6 +928,8 @@ export interface SnmpMetric {
 	v?: number
 	u?: string
 	t?: string
+	/** device's own status for the reading, e.g. "Normal", "High critical" (fork addition) */
+	s?: string
 }
 
 export interface SnmpMeter {

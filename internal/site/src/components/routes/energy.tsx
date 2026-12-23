@@ -337,7 +337,7 @@ const Page = memo(() => {
 				)}
 			</Card>
 			<div className="mt-4">
-				<FieldDevices protocol="modbus" />
+				<FieldDevices kind="energy" />
 			</div>
 			<FooterRepoLink />
 		</>

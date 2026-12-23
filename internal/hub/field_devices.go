@@ -346,13 +346,14 @@ func (h *Hub) runFieldChecks(stop <-chan struct{}) {
 	wg.Wait()
 }
 
-// fieldFeatureName is the feature switch behind a field protocol: Modbus meters are
-// Energy, BACnet units are Cooling.
+// fieldFeatureName is the feature switch behind a field protocol: each protocol has its
+// own switch, so a protocol can be turned off without disabling the Energy or Cooling
+// page (a BACnet scan feeds both cooling controllers and power meters).
 func fieldFeatureName(proto string) string {
 	if proto == "bacnet" {
-		return features.Cooling
+		return features.Bacnet
 	}
-	return features.Energy
+	return features.Modbus
 }
 
 func fieldFeatureOn(proto string) bool { return features.On(fieldFeatureName(proto)) }

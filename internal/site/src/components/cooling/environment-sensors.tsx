@@ -5,6 +5,8 @@ import { DeviceWebLink } from "@/components/device-web-link"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { pb } from "@/lib/api"
+import { isSensorAlert, sensorStatusClass } from "@/lib/snmp"
+import { cn } from "@/lib/utils"
 import type { SnmpMetric, SnmpNodeRecord } from "@/types"
 
 const SnmpNodeSheet = lazy(() => import("@/components/snmp-table/node-sheet").then((m) => ({ default: m.SnmpNodeSheet })))
@@ -34,14 +36,18 @@ function range(ms: SnmpMetric[]) {
 }
 
 function Reading({ m }: { m: SnmpMetric }) {
+	const alert = isSensorAlert(m.s)
 	return (
-		<div className="rounded-md border border-border/60 px-2.5 py-1.5 min-w-0">
+		<div className={cn("rounded-md border px-2.5 py-1.5 min-w-0", alert ? "border-red-500/40" : "border-border/60")}>
 			<div className="text-[0.7rem] text-muted-foreground truncate" title={m.l}>
 				{m.l}
 			</div>
-			<div className="text-sm font-medium tabular-nums">
-				{m.v}
-				{m.u === "%" ? "%" : ` °${m.u}`}
+			<div className="flex items-baseline justify-between gap-1">
+				<span className="text-sm font-medium tabular-nums">
+					{m.v}
+					{m.u === "%" ? "%" : ` °${m.u}`}
+				</span>
+				{m.s && m.s !== "Normal" && <span className={cn("text-[0.65rem] truncate", sensorStatusClass(m.s))}>{m.s}</span>}
 			</div>
 		</div>
 	)
@@ -53,6 +59,7 @@ function SensorCard({ node, onOpen }: { node: SnmpNodeRecord; onOpen: (n: SnmpNo
 	const hr = range(hums)
 	const fmt = (r: { lo: number; hi: number } | null, suffix: string) =>
 		r ? (r.lo === r.hi ? `${r.lo}${suffix}` : `${r.lo}–${r.hi}${suffix}`) : null
+	const alerts = useMemo(() => [...temps, ...hums].filter((m) => isSensorAlert(m.s)).length, [temps, hums])
 	return (
 		<Card className="w-full px-3 py-4 sm:px-5">
 			<button type="button" className="w-full text-start" onClick={() => onOpen(node)}>
@@ -69,6 +76,11 @@ function SensorCard({ node, onOpen }: { node: SnmpNodeRecord; onOpen: (n: SnmpNo
 						<Badge variant="outline" className="gap-1">
 							<DropletIcon className="size-3" />
 							{fmt(hr, "%")}
+						</Badge>
+					)}
+					{alerts > 0 && (
+						<Badge variant="outline" className="gap-1 border-red-500/40 text-red-600 dark:text-red-400">
+							<Trans>{alerts} in alert</Trans>
 						</Badge>
 					)}
 					<span className="text-xs text-muted-foreground ms-auto">

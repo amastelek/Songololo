@@ -25,6 +25,7 @@ import {
 	formatValue,
 	formatWatts,
 	projectKwh,
+	sensorStatusClass,
 	snmpKind,
 	deviceTypeLabels,
 	snmpDeviceType,
@@ -32,7 +33,7 @@ import {
 	ymonthLabel,
 } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
-import { secondsToUptimeString } from "@/lib/utils"
+import { cn, secondsToUptimeString } from "@/lib/utils"
 import type { SnmpDeviceRecord, SnmpEnergyRecord, SnmpNodeRecord, SnmpStatsRecord } from "@/types"
 import { SnmpDeviceDialog } from "./device-dialog"
 import { PortSections } from "./node-ports"
@@ -322,7 +323,10 @@ function MetricSections({ node }: { node: SnmpNodeRecord }) {
 								<span className="text-muted-foreground truncate" title={m.k}>
 									{m.l}
 								</span>
-								<span className="text-nowrap">{m.t || formatValue(m.v, m.u)}</span>
+								<span className="text-nowrap">
+									{m.t || formatValue(m.v, m.u)}
+									{m.s && <span className={cn("ms-1.5 text-xs", sensorStatusClass(m.s))}>{m.s}</span>}
+								</span>
 							</div>
 						))}
 					</div>

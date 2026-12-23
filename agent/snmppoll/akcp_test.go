@@ -41,24 +41,27 @@ func TestAKCPSensors(t *testing.T) {
 		"0.0.0.0.0": "%", "0.0.0.0.1": "C", "2.1.1.2.1": "C",
 		"0.0.2.0.0": "", "0.0.1.3.1": "", "9.9.9.9.9": "C",
 	})
+	status := akcpTable(map[string]any{
+		"0.0.0.0.0": 2, "0.0.0.0.1": 4, "2.1.1.2.1": 3,
+	})
 	online := akcpTable(map[string]any{
 		"0.0.0.0.0": 1, "0.0.0.0.1": 1, "2.1.1.2.1": 1,
 		"0.0.2.0.0": 1, "0.0.1.3.1": 1, "9.9.9.9.9": 0,
 	})
 
 	r := &result{node: &snmp.Node{}, metrics: map[string]int{}}
-	akcpSensors(r, names, vals, units, online)
+	akcpSensors(r, names, vals, units, status, online)
 
 	got := map[string]snmp.Metric{}
 	for _, m := range r.node.Metrics {
 		got[m.Label] = m
 	}
 	// temperature R1C1: Cooling, 30 C, Normal
-	if m, ok := got["Temperature R1C1"]; !ok || m.Cat != snmp.CatCooling || m.Value == nil || *m.Value != 30 || m.Unit != "C" {
+	if m, ok := got["Temperature R1C1"]; !ok || m.Cat != snmp.CatCooling || m.Value == nil || *m.Value != 30 || m.Unit != "C" || m.Status != "High critical" {
 		t.Fatalf("temperature R1C1: %+v (ok %v)", got["Temperature R1C1"], ok)
 	}
-	// humidity: Cooling, 38 %
-	if m, ok := got["Humidity R1C1"]; !ok || m.Cat != snmp.CatCooling || *m.Value != 38 || m.Unit != "%" {
+	// humidity: Cooling, 38 %, Normal
+	if m, ok := got["Humidity R1C1"]; !ok || m.Cat != snmp.CatCooling || *m.Value != 38 || m.Unit != "%" || m.Status != "Normal" {
 		t.Fatalf("humidity: %+v", got["Humidity R1C1"])
 	}
 	// R4C6 is the hottest temperature

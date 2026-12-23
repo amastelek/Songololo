@@ -9,11 +9,24 @@ import "github.com/henrygd/beszel/internal/entities/snmp"
 //	2  description ("Temperature R1C1")
 //	4  value (integer reading)
 //	5  unit ("C", "F", "%"; empty for switch/alarm sensors)
+//	6  status (see akcpStatus)
 //	8  online (1 = present and reporting)
 //
 // Temperatures and humidity are reported as Cooling readings (so they show on the node
-// sheet and the Cooling page); switch and alarm sensors go to Health.
+// sheet and the Cooling page); switch and alarm sensors go to Health. Each reading
+// carries the device's own status (Normal, High critical, ...), as the AKCP web UI shows.
 const akcpArray = "1.3.6.1.4.1.3854.3.5.1.1"
+
+// akcpStatus maps the array's status code to its label (AKCP hhmsSensorArrayStatus).
+var akcpStatus = map[float64]string{
+	1: "No status",
+	2: "Normal",
+	3: "High warning",
+	4: "High critical",
+	5: "Low warning",
+	6: "Low critical",
+	7: "Sensor error",
+}
 
 // akcpNA is the value AKCP returns for a sensor slot that has no reading.
 const akcpNA = 2147483647
@@ -27,13 +40,14 @@ func collectAKCP(s *session, r *result) {
 		s.walk(akcpArray+".2"), // names
 		s.walk(akcpArray+".4"), // values
 		s.walk(akcpArray+".5"), // units
+		s.walk(akcpArray+".6"), // status
 		s.walk(akcpArray+".8"), // online
 	)
 }
 
 // akcpSensors turns the array columns into metrics. Split out so it can be tested
 // without a live device.
-func akcpSensors(r *result, names, vals, units, online table) {
+func akcpSensors(r *result, names, vals, units, status, online table) {
 	var maxTemp *float64
 	for _, idx := range names.keys() {
 		if on := online.num(idx, 1); on == nil || *on != 1 {
@@ -47,19 +61,23 @@ func akcpSensors(r *result, names, vals, units, online table) {
 		if v != nil && *v == akcpNA {
 			continue // slot with no reading
 		}
+		st := ""
+		if sc := status.num(idx, 1); sc != nil {
+			st = akcpStatus[*sc]
+		}
 		switch units.str(idx) {
 		case "C", "F":
 			unit := units.str(idx)
-			r.m(snmp.CatCooling, "ak.t."+idx, name, v, unit, "")
+			r.mStatus(snmp.CatCooling, "ak.t."+idx, name, v, unit, st)
 			if unit == "C" && v != nil && (maxTemp == nil || *v > *maxTemp) {
 				maxTemp = v
 			}
 		case "%":
-			r.m(snmp.CatCooling, "ak.h."+idx, name, v, "%", "")
+			r.mStatus(snmp.CatCooling, "ak.h."+idx, name, v, "%", st)
 		default:
 			// switch, dry-contact and alarm sensors (Vesda, buzzer, ...): no unit, the
 			// state is the reading
-			r.m(snmp.CatHealth, "ak.s."+idx, name, v, "", "")
+			r.mStatus(snmp.CatHealth, "ak.s."+idx, name, v, "", st)
 		}
 	}
 	if maxTemp != nil {

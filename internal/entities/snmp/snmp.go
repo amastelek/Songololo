@@ -100,12 +100,13 @@ type TestRequest struct {
 
 // Metric is one named value read from a device.
 type Metric struct {
-	Cat   string   `json:"c" cbor:"0,keyasint"`
-	Key   string   `json:"k" cbor:"1,keyasint"`
-	Label string   `json:"l" cbor:"2,keyasint"`
-	Value *float64 `json:"v,omitempty" cbor:"3,keyasint,omitempty"`
-	Unit  string   `json:"u,omitempty" cbor:"4,keyasint,omitempty"`
-	Text  string   `json:"t,omitempty" cbor:"5,keyasint,omitempty"`
+	Cat    string   `json:"c" cbor:"0,keyasint"`
+	Key    string   `json:"k" cbor:"1,keyasint"`
+	Label  string   `json:"l" cbor:"2,keyasint"`
+	Value  *float64 `json:"v,omitempty" cbor:"3,keyasint,omitempty"`
+	Unit   string   `json:"u,omitempty" cbor:"4,keyasint,omitempty"`
+	Text   string   `json:"t,omitempty" cbor:"5,keyasint,omitempty"`
+	Status string   `json:"s,omitempty" cbor:"6,keyasint,omitempty"` // a device's own status for the reading (fork addition)
 }
 
 // Meter is a power/energy measuring point. Watts and/or a kWh counter.

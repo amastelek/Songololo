@@ -244,3 +244,18 @@ export function formatLabels(labels: Record<string, string> | null | undefined):
 		.map(([k, v]) => `${k}=${v}`)
 		.join("\n")
 }
+
+/** Tailwind text colour for a device's sensor status label (fork addition). */
+export function sensorStatusClass(status?: string): string {
+	const s = (status ?? "").toLowerCase()
+	if (!s || s === "normal" || s === "no status" || s === "cleared") return "text-muted-foreground"
+	if (s.includes("critical") || s.includes("error") || s.includes("alarm")) return "text-red-600 dark:text-red-400"
+	if (s.includes("warning")) return "text-amber-600 dark:text-amber-500"
+	return "text-muted-foreground"
+}
+
+/** Whether a sensor status is an active alert worth surfacing (fork addition). */
+export function isSensorAlert(status?: string): boolean {
+	const s = (status ?? "").toLowerCase()
+	return s.includes("critical") || s.includes("warning") || s.includes("error") || s.includes("alarm")
+}

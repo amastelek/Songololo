@@ -39,6 +39,15 @@ func (r *result) m(cat, key, label string, value *float64, unit, text string) {
 	r.node.Metrics = append(r.node.Metrics, mt)
 }
 
+// mStatus adds a metric and records the device's own status for the reading (fork
+// addition), so the value stays visible and the status shows alongside it.
+func (r *result) mStatus(cat, key, label string, value *float64, unit, status string) {
+	r.m(cat, key, label, value, unit, "")
+	if i, ok := r.metrics[key]; ok {
+		r.node.Metrics[i].Status = trunc(status, 32)
+	}
+}
+
 // drop removes a metric added earlier.
 func (r *result) drop(key string) {
 	i, ok := r.metrics[key]

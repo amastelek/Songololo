@@ -19,6 +19,7 @@ import { cn, formatNumber } from "@/lib/utils"
  */
 
 export type FieldProtocol = "modbus" | "bacnet"
+export type FieldKind = "energy" | "cooling"
 
 interface Reading {
 	name: string
@@ -75,7 +76,29 @@ function fmt(v: number) {
 	return a >= 1000 ? formatNumber(Math.round(v)) : a >= 100 ? v.toFixed(1) : v.toFixed(2).replace(/\.?0+$/, "")
 }
 
-export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
+/** A field device is a power meter if its readings are electrical or its model is a known
+ * meter; everything else (BACnet controllers, sensors) is treated as cooling. Modbus is
+ * only ever power. */
+export function isPowerDevice(d: Pick<FieldDeviceRecord, "protocol" | "vendor" | "model" | "maker" | "readings">): boolean {
+	if (d.protocol === "modbus") return true
+	const text = `${d.vendor} ${d.model} ${d.maker}`.toLowerCase()
+	if (/schneider|square ?d|powerlogic|\bpm\d{3,}|\bion\d|\biem\d|acti ?9|\bapc\b|power ?meter|energy ?meter|\bvt\b|\bct\b/.test(text))
+		return true
+	return (d.readings ?? []).some((r) => {
+		const u = (r.unit ?? "").toLowerCase()
+		const n = (r.name ?? "").toLowerCase()
+		return (
+			/^(kwh|kvarh|kvah|kva|kw|w|va|var|a|v|hz)$/.test(u) ||
+			/energy|active power|reactive|apparent|voltage|current|frequency|power factor|\bkwh\b|\bvt\b|\bct\b/.test(n)
+		)
+	})
+}
+
+function deviceKind(d: FieldDeviceRecord): FieldKind {
+	return isPowerDevice(d) ? "energy" : "cooling"
+}
+
+export function FieldDevices({ kind }: { kind: FieldKind }) {
 	const { t } = useLingui()
 	const systems = useStore($allSystemsById)
 	const [devices, setDevices] = useState<FieldDeviceRecord[] | null>(null)
@@ -84,20 +107,24 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 	const [familyOnly, setFamilyOnly] = useState(true)
 	const [openId, setOpenId] = useState("")
 	const readOnly = isReadOnlyUser()
-	const modbus = protocol === "modbus"
+	const energy = kind === "energy"
+	// scanning/reading and the per-protocol slider use the kind's primary protocol
+	const protocol: FieldProtocol = energy ? "modbus" : "bacnet"
+	const modbus = energy
 
 	const load = useCallback(async () => {
 		try {
+			// load both protocols and route by what the device is: Modbus meters and any
+			// BACnet device that is a power meter go to Energy, other BACnet to Cooling
 			const list = await pb.collection<FieldDeviceRecord>("field_devices").getFullList({
-				filter: pb.filter("protocol = {:p}", { p: protocol }),
 				sort: "-family,ip,unit,instance",
-				requestKey: `field-${protocol}`,
+				requestKey: `field-${kind}`,
 			})
-			setDevices(list)
+			setDevices(list.filter((d) => deviceKind(d) === kind))
 		} catch (e) {
 			if (!(e as { isAbort?: boolean })?.isAbort) setDevices([])
 		}
-	}, [protocol])
+	}, [kind])
 
 	// devices on open and every minute; the scan every few seconds while it runs
 	useEffect(() => {
@@ -157,17 +184,20 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 		}
 	}
 
-	const hasFamily = useMemo(() => devices?.some((d) => d.family) ?? false, [devices])
+	// for Energy, a real meter is a power-family maker (Schneider…) or any BACnet power
+	// meter routed here; other Modbus responders are "other makers", hidden by default
+	const isFamily = useCallback((d: FieldDeviceRecord) => d.family || (energy && d.protocol === "bacnet"), [energy])
+	const hasFamily = useMemo(() => devices?.some(isFamily) ?? false, [devices, isFamily])
 	const shown = useMemo(
-		() => (devices ?? []).filter((d) => !modbus || !familyOnly || !hasFamily || d.family),
-		[devices, modbus, familyOnly, hasFamily]
+		() => (devices ?? []).filter((d) => !modbus || !familyOnly || !hasFamily || isFamily(d)),
+		[devices, modbus, familyOnly, hasFamily, isFamily]
 	)
 	const counts = useMemo(() => {
 		const c = { reading: 0, online: 0, offline: 0 }
 		for (const d of shown) c[d.status] = (c[d.status] ?? 0) + 1
 		return c
 	}, [shown])
-	const others = (devices?.length ?? 0) - (devices?.filter((d) => d.family).length ?? 0)
+	const others = (devices?.length ?? 0) - (devices?.filter(isFamily).length ?? 0)
 
 	return (
 		<Card className="w-full px-3 py-5 sm:py-6 sm:px-6">
@@ -175,20 +205,20 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 				<div className="flex flex-wrap items-end justify-between gap-3">
 					<div className="max-w-2xl">
 						<CardTitle className="mb-2 flex items-center gap-3">
-							{modbus ? <Trans>Modbus devices</Trans> : <Trans>BACnet devices</Trans>}
-							{!modbus && <FeatureSwitch name="cooling" />}
+							{energy ? <Trans>Power meters (Modbus / BACnet)</Trans> : <Trans>BACnet devices</Trans>}
+							<FeatureSwitch name={energy ? "modbus" : "bacnet"} />
 						</CardTitle>
 						<CardDescription>
-							{modbus ? (
+							{energy ? (
 								<Trans>
-									Schneider Electric, Square D and APC power meters, PDUs, PDRs and PDMs that answer Modbus TCP, found
-									by your agents in the addresses the Nodes app knows and their own subnets. Read every{" "}
-									{scan?.every ?? 5} minutes.
+									Power meters that answer Modbus TCP (Schneider Electric, Square D, APC and others), plus any BACnet
+									device that reports energy. BACnet power meters are found by the Cooling scan and shown here. Read
+									every {scan?.every ?? 5} minutes.
 								</Trans>
 							) : (
 								<Trans>
-									Cooling controllers and other devices that answer BACnet/IP, found by your agents in the addresses the
-									Nodes app knows and their own subnets. Read every {scan?.every ?? 15} minutes.
+									Cooling controllers and other non-power devices that answer BACnet/IP, found by your agents in the
+									addresses the Nodes app knows and their own subnets. Read every {scan?.every ?? 15} minutes.
 								</Trans>
 							)}
 						</CardDescription>
