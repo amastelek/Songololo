@@ -47,3 +47,16 @@ func TestDeviceType(t *testing.T) {
 		}
 	}
 }
+
+// An EGX100 over SNMP: Square D's enterprise, its model from the description, a gateway.
+func TestEGXOverSNMP(t *testing.T) {
+	n := snmp.Node{SysDescr: "Schneider Electric - EGX100MG", SysObjectID: "1.3.6.1.4.1.3833.1.7.255.14", SysName: "EGX100", IfTotal: 2}
+	n.Vendor = vendorName(n.SysObjectID, n.SysDescr, nil)
+	n.Model = guessModel(&n)
+	if n.Vendor != "APC/Schneider Electric" || n.Model != "EGX100MG" {
+		t.Fatalf("vendor %q model %q", n.Vendor, n.Model)
+	}
+	if got := deviceType(&n, capabilities{services: 72}); got != TypeGateway {
+		t.Fatalf("type %q", got)
+	}
+}

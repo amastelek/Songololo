@@ -209,8 +209,9 @@ func remove(s []string, v string) []string {
 // ---------------------------------------------------------------- naming
 
 var enterprises = map[int]string{
+	3833: "APC/Schneider Electric", // Square D: EGX gateways, PowerLogic meters
 	2: "IBM", 9: "Cisco", 11: "HPE", 43: "3Com", 45: "Avaya", 171: "D-Link", 207: "Allied Telesis",
-	311: "Microsoft", 318: "APC/Schneider", 476: "Liebert/Vertiv", 534: "Eaton", 674: "Dell", 1588: "Brocade",
+	311: "Microsoft", 318: "APC/Schneider Electric", 476: "Liebert/Vertiv", 534: "Eaton", 674: "Dell", 1588: "Brocade",
 	1916: "Extreme", 1991: "Foundry", 2011: "Huawei", 2021: "UCD", 2272: "Nortel", 2636: "Juniper",
 	3375: "F5", 3808: "CyberPower", 4413: "Broadcom", 4526: "Netgear", 5596: "Tandberg", 6027: "Force10",
 	6141: "Ciena", 6486: "Alcatel-Lucent", 6527: "Nokia", 6876: "VMware", 8072: "Net-SNMP", 9839: "Carel",
@@ -269,9 +270,16 @@ func applyIdentity(r *result, id identity) {
 var reModel = regexp.MustCompile(`\b(MN:|Model:?\s*)([\w\-+/]+)`)
 
 // guessModel takes a model from sysDescr where devices put one there.
+// reSchneiderModel: Schneider and Square D devices describe themselves as
+// "Schneider Electric - EGX100MG".
+var reSchneiderModel = regexp.MustCompile(`(?i)^\s*(?:Schneider Electric|Square D|APC)\s+-\s+([A-Za-z0-9][\w./+-]*)\s*$`)
+
 func guessModel(n *snmp.Node) string {
 	if m := reModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return m[2]
+	}
+	if m := reSchneiderModel.FindStringSubmatch(n.SysDescr); m != nil {
+		return m[1]
 	}
 	if strings.HasPrefix(n.SysDescr, "RouterOS ") {
 		return strings.TrimPrefix(n.SysDescr, "RouterOS ")
