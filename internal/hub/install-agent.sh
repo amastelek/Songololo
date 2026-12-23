@@ -249,11 +249,11 @@ if [ "$SPEEDTEST" -eq 1 ] && ! command -v speedtest >/dev/null 2>&1; then
 		curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.rpm.sh | bash >/dev/null 2>&1 &&
 			yum install -y speedtest >/dev/null 2>&1
 	elif command -v zypper >/dev/null 2>&1; then
-		# openSUSE / SLES: add Ookla's SUSE repo, then install
-		zypper --non-interactive removerepo ookla_speedtest-cli >/dev/null 2>&1 || true
-		zypper --non-interactive addrepo -g -f "https://packagecloud.io/ookla/speedtest-cli/sles/15/$ARCH" ookla_speedtest-cli >/dev/null 2>&1 &&
-			zypper --non-interactive --gpg-auto-import-keys refresh ookla_speedtest-cli >/dev/null 2>&1 &&
-			zypper --non-interactive install --no-recommends speedtest >/dev/null 2>&1
+		# openSUSE / SLES: Ookla's generic rpm repo script (any=true makes it set the repo up
+		# on openSUSE), then install with zypper — matches Ookla's published instructions
+		curl -s "https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.rpm.sh?any=true" | bash >/dev/null 2>&1
+		zypper --non-interactive --gpg-auto-import-keys refresh >/dev/null 2>&1 || true
+		zypper --non-interactive --gpg-auto-import-keys install --no-recommends speedtest >/dev/null 2>&1
 	fi
 	if command -v speedtest >/dev/null 2>&1; then
 		# accept the licence once so unattended runs don't block

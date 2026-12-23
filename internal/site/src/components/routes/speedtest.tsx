@@ -36,7 +36,16 @@ function Stat({ icon, label, value, unit }: { icon: React.ReactNode; label: Reac
 
 function SystemSpeedtests({ system, rows, readOnly }: { system: SystemRecord; rows: SpeedtestRecord[]; readOnly: boolean }) {
 	const [running, setRunning] = useState(false)
+	const [startedAt, setStartedAt] = useState(0)
 	const latest = rows[0]
+
+	// stop the "Testing…" spinner as soon as a result from this run lands (via realtime),
+	// instead of waiting out the fallback timeout — covers both success and error rows
+	useEffect(() => {
+		if (running && latest && latest.timestamp >= startedAt - 2000) {
+			setRunning(false)
+		}
+	}, [running, latest, startedAt])
 	const chartData = useMemo(
 		() =>
 			[...rows]
@@ -47,12 +56,14 @@ function SystemSpeedtests({ system, rows, readOnly }: { system: SystemRecord; ro
 	)
 
 	const run = async () => {
+		setStartedAt(Date.now())
 		setRunning(true)
 		try {
 			await pb.send("/api/beszel/speedtest/run", { method: "POST", body: { system: system.id } })
 			toast({ title: t`Speed test started`, description: t`It takes about a minute; the result will appear here.` })
-			// clear the running state after the test window, realtime will add the row
-			setTimeout(() => setRunning(false), 70_000)
+			// fallback: clear the spinner if no result row arrives (e.g. agent offline); the
+			// effect above clears it as soon as the result lands
+			setTimeout(() => setRunning(false), 120_000)
 		} catch (e) {
 			setRunning(false)
 			toast({ title: t`Error`, description: (e as Error).message, variant: "destructive" })

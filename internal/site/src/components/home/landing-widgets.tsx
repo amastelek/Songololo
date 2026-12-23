@@ -1,11 +1,60 @@
 import { Trans } from "@lingui/react/macro"
 import { ArrowDownIcon, ArrowUpIcon, GaugeIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
-import { Area, AreaChart, ResponsiveContainer } from "recharts"
 import { Card } from "@/components/ui/card"
 import { pb } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { SpeedtestRecord } from "@/types"
+
+/** colour of LED segment i (0 = bottom) of n: red at the bottom → green at the top */
+function segColor(i: number, n: number) {
+	const hue = n <= 1 ? 120 : (i / (n - 1)) * 120
+	return `hsl(${hue} 85% 50%)`
+}
+
+/**
+ * Winamp/LED-style equaliser: a row of columns, each split into `segments` stacked
+ * cells with gaps. For each column, `frac(value)` (0–1) decides how many cells light up
+ * from the bottom; lit cells carry a red→amber→green gradient (green only on tall columns),
+ * unlit cells stay dim. The classic spectrum-analyser / VU-meter look.
+ */
+function LedBars({
+	series,
+	frac,
+	segments = 11,
+	max = 48,
+	className,
+}: {
+	series: number[] | null
+	frac: (v: number) => number
+	segments?: number
+	max?: number
+	className?: string
+}) {
+	const bars = series && series.length ? series.slice(-max) : []
+	if (bars.length === 0) {
+		return <div className={cn("flex items-end h-9 flex-1 min-w-0", className)}><div className="flex-1 h-px bg-muted-foreground/20 self-end" /></div>
+	}
+	return (
+		<div className={cn("flex items-end gap-px h-9 flex-1 min-w-0", className)} aria-hidden>
+			{bars.map((v, bi) => {
+				const lit = Math.round(Math.max(0, Math.min(1, frac(v))) * segments)
+				return (
+					<div key={bi} className="flex flex-col-reverse gap-px flex-1 min-w-[2px] h-full">
+						{Array.from({ length: segments }, (_, si) => (
+							<div
+								key={si}
+								className="flex-1 rounded-[1px]"
+								style={si < lit ? { background: segColor(si, segments) } : undefined}
+								data-off={si < lit ? undefined : ""}
+							/>
+						))}
+					</div>
+				)
+			})}
+		</div>
+	)
+}
 
 interface SlaPeriod {
 	sla: number | null
@@ -29,47 +78,14 @@ function slaClass(sla: number | null) {
 	return "text-red-600 dark:text-red-500"
 }
 
-/**
- * Winamp-style equaliser: a row of coloured bars, one per rollup bucket, height ∝ uptime.
- * Each bar is a vertical green→yellow→red gradient clipped to its height, with a bright
- * peak cap — the classic spectrum-analyser look. Bars with low uptime stay short and
- * expose the red/amber top, so outages punch visible gaps in an otherwise full-height wall.
- */
-function Equaliser({ series }: { series: number[] | null }) {
-	// pad short series with leading blanks so the bars stay right-aligned and thin
-	const bars = series && series.length ? series.slice(-48) : []
-	return (
-		<div className="flex items-end gap-px h-9 flex-1 min-w-0" aria-hidden>
-			{bars.length === 0 ? (
-				<div className="flex-1 h-px bg-muted-foreground/20 self-end" />
-			) : (
-				bars.map((v, i) => {
-					// map uptime to a visible height: full at 100%, a short stub at/under 90%
-					const h = Math.max(6, Math.min(100, (v - 90) * 10))
-					return (
-						<div key={i} className="relative flex-1 min-w-[2px] h-full flex items-end">
-							<div
-								className="w-full rounded-[1px] eq-bar"
-								style={{ height: `${h}%` }}
-							/>
-							{/* peak cap */}
-							<div
-								className="absolute left-0 right-0 h-[2px] rounded-full eq-peak"
-								style={{ bottom: `calc(${h}% - 1px)` }}
-							/>
-						</div>
-					)
-				})
-			)}
-		</div>
-	)
-}
+// map uptime to lit fraction: full at 100%, empty at/under 90% so dips show as short columns
+const slaFrac = (v: number) => (v - 90) / 10
 
 function SlaRow({ label, p }: { label: React.ReactNode; p: SlaPeriod }) {
 	return (
 		<div className="flex items-center gap-3">
 			<span className="w-10 shrink-0 text-[0.65rem] uppercase tracking-wide text-muted-foreground">{label}</span>
-			<Equaliser series={p.series} />
+			<LedBars series={p.series} frac={slaFrac} max={48} />
 			<span className={cn("w-[4.2rem] shrink-0 text-right text-base font-bold tabular-nums leading-none", slaClass(p.sla))}>
 				{p.sla === null ? "—" : `${p.sla.toFixed(2)}%`}
 			</span>
@@ -130,13 +146,15 @@ function SpeedtestWidget() {
 	}, [])
 
 	const latest = useMemo(() => (rows ?? []).find((r) => !r.error), [rows])
-	const spark = useMemo(() => {
+	// last 30 days of download speeds for this system, oldest→newest, for the LED bars
+	const dl = useMemo(() => {
 		if (!latest) return []
 		return [...(rows ?? [])]
 			.filter((r) => r.system === latest.system && !r.error)
 			.reverse()
-			.map((r) => ({ t: r.timestamp, download: r.download }))
+			.map((r) => r.download)
 	}, [rows, latest])
+	const dlMax = useMemo(() => Math.max(1, ...dl), [dl])
 
 	if (!rows || !latest) return null
 
@@ -181,20 +199,13 @@ function SpeedtestWidget() {
 						</span>
 					</div>
 				</div>
-				{spark.length > 1 && (
-					<div className="w-28 h-10">
-						<ResponsiveContainer width="100%" height="100%">
-							<AreaChart data={spark} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
-								<defs>
-									<linearGradient id="sparkdl" x1="0" y1="0" x2="0" y2="1">
-										<stop offset="5%" stopColor="hsl(var(--chart-2))" stopOpacity={0.5} />
-										<stop offset="95%" stopColor="hsl(var(--chart-2))" stopOpacity={0.05} />
-									</linearGradient>
-								</defs>
-								<Area type="monotone" dataKey="download" stroke="hsl(var(--chart-2))" fill="url(#sparkdl)" strokeWidth={1.5} isAnimationActive={false} />
-							</AreaChart>
-						</ResponsiveContainer>
-					</div>
+				{dl.length > 1 && (
+					<LedBars
+						series={dl}
+						frac={(v) => v / dlMax}
+						max={30}
+						className="w-40 h-10 flex-none"
+					/>
 				)}
 			</div>
 		</Card>
