@@ -24,6 +24,8 @@ function featureLabel(name: FeatureName) {
 			return t`Modbus scanning`
 		case "bacnet":
 			return t`BACnet scanning`
+		case "speedtest":
+			return t`internet speed tests`
 		case "mqtt":
 			return t`MQTT discovery`
 	}

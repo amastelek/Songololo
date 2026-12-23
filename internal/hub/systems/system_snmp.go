@@ -17,6 +17,7 @@ import (
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
 	"github.com/henrygd/beszel/internal/entities/snmp"
+	speedtestent "github.com/henrygd/beszel/internal/entities/speedtest"
 	"github.com/henrygd/beszel/internal/entities/sysinfo"
 	"github.com/henrygd/beszel/internal/hub/portstats"
 
@@ -507,6 +508,23 @@ func (sys *System) FieldDevices(req field.Request) (field.State, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 	err := sys.request(ctx, common.FieldDevices, req, &out)
+	return out, err
+}
+
+// SupportsSpeedtest says whether the agent can run internet speed tests (fork addition).
+func (sys *System) SupportsSpeedtest() bool {
+	return !sys.getAgentVersion().LT(beszel.MinVersionSpeedtest)
+}
+
+// Speedtest asks the agent to run an Ookla speed test and returns the result (fork addition).
+func (sys *System) Speedtest(req speedtestent.Request) (speedtestent.Result, error) {
+	var out speedtestent.Result
+	if !sys.SupportsSpeedtest() {
+		return out, fmt.Errorf("agent %s is older than %s", sys.getAgentVersion(), beszel.MinVersionSpeedtest)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.Speedtest, req, &out)
 	return out, err
 }
 

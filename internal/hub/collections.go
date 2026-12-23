@@ -117,7 +117,7 @@ func setCollectionAuthSettings(app core.App) error {
 	}
 
 	// SNMP poller (fork addition): nodes, stats and energy are written by the hub only
-	if err := applyCollectionRules(app, []string{"snmp_nodes", "snmp_stats", "snmp_energy", "network_nodes", "node_scans", "field_devices", "mqtt_devices", "snmp_no_credential"}, collectionRules{
+	if err := applyCollectionRules(app, []string{"snmp_nodes", "snmp_stats", "snmp_energy", "network_nodes", "node_scans", "field_devices", "mqtt_devices", "speedtest_results", "snmp_no_credential"}, collectionRules{
 		list: &systemScopedReadRule,
 		view: &systemScopedReadRule,
 	}); err != nil {

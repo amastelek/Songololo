@@ -42,6 +42,7 @@ ETHTOOL=1
 NMAP=1
 FASTFETCH=1
 LLDPD=1
+SPEEDTEST=1
 DATA_DIR=/var/lib/songololo-agent
 AGENT_USER=songololo-agent
 
@@ -62,6 +63,7 @@ while [ $# -gt 0 ]; do
 	--no-nmap) NMAP=0; shift ;;
 	--no-fastfetch) FASTFETCH=0; shift ;;
 	--no-lldpd) LLDPD=0; shift ;;
+	--no-speedtest) SPEEDTEST=0; shift ;;
 	-h | --help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
 	esac
@@ -229,6 +231,35 @@ if [ "$LLDPD" -eq 1 ]; then
 				usermod -aG "$g" "$AGENT_USER" 2>/dev/null || true
 			fi
 		done
+	fi
+fi
+
+# Ookla speedtest CLI (speed tests, off by default in the hub): installed from Ookla's
+# own package repository, following their published instructions
+# (https://www.speedtest.net/apps/cli). The agent calls `speedtest` when a test runs.
+if [ "$SPEEDTEST" -eq 1 ] && ! command -v speedtest >/dev/null 2>&1; then
+	say "Installing Ookla speedtest CLI..."
+	if command -v apt-get >/dev/null 2>&1; then
+		curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | bash >/dev/null 2>&1 &&
+			apt-get install -y speedtest >/dev/null 2>&1
+	elif command -v dnf >/dev/null 2>&1; then
+		curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.rpm.sh | bash >/dev/null 2>&1 &&
+			dnf install -y speedtest >/dev/null 2>&1
+	elif command -v yum >/dev/null 2>&1; then
+		curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.rpm.sh | bash >/dev/null 2>&1 &&
+			yum install -y speedtest >/dev/null 2>&1
+	elif command -v zypper >/dev/null 2>&1; then
+		# openSUSE / SLES: add Ookla's SUSE repo, then install
+		zypper --non-interactive removerepo ookla_speedtest-cli >/dev/null 2>&1 || true
+		zypper --non-interactive addrepo -g -f "https://packagecloud.io/ookla/speedtest-cli/sles/15/$ARCH" ookla_speedtest-cli >/dev/null 2>&1 &&
+			zypper --non-interactive --gpg-auto-import-keys refresh ookla_speedtest-cli >/dev/null 2>&1 &&
+			zypper --non-interactive install --no-recommends speedtest >/dev/null 2>&1
+	fi
+	if command -v speedtest >/dev/null 2>&1; then
+		# accept the licence once so unattended runs don't block
+		speedtest --accept-license --accept-gdpr --format=json >/dev/null 2>&1 || true
+	else
+		say "Couldn't install the Ookla speedtest CLI; install it from https://www.speedtest.net/apps/cli to use speed tests."
 	fi
 fi
 

@@ -124,3 +124,6 @@ const AgentUpdate WebSocketAction = 208
 
 // MqttDevices scans for and reads MQTT brokers on the agent's network (fork addition).
 const MqttDevices WebSocketAction = 209
+
+// Speedtest runs an Ookla internet speed test on the agent (fork addition).
+const Speedtest WebSocketAction = 210

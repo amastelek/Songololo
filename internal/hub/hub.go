@@ -48,6 +48,8 @@ type Hub struct {
 	fieldState      *fieldScans
 	mqttOnce        sync.Once // MQTT discovery (fork addition)
 	mqttState       *mqttScans
+	speedtestOnce   sync.Once // internet speed tests (fork addition)
+	speedtestSched  *speedtestSched
 	discoveryFollow sync.Map // systems whose SNMP discovery the hub is following (fork addition)
 }
 
@@ -112,10 +114,11 @@ func (h *Hub) StartHub() error {
 		systems.TablesHook = h.netNodes.Add
 		h.netNodes.Start()
 		stopScheduler := make(chan struct{})
-		go h.runScheduler(stopScheduler)      // weekly scan of all nodes (fork addition)
-		go h.runHostNeighbours(stopScheduler) // agent hosts' neighbour tables (fork addition)
-		go h.runFieldChecks(stopScheduler)    // Modbus and BACnet readings (fork addition)
-		go h.runMqttChecks(stopScheduler)     // MQTT broker overview refresh (fork addition)
+		go h.runScheduler(stopScheduler)          // weekly scan of all nodes (fork addition)
+		go h.runHostNeighbours(stopScheduler)     // agent hosts' neighbour tables (fork addition)
+		go h.runFieldChecks(stopScheduler)        // Modbus and BACnet readings (fork addition)
+		go h.runMqttChecks(stopScheduler)         // MQTT broker overview refresh (fork addition)
+		go h.runSpeedtestScheduler(stopScheduler) // daily internet speed tests (fork addition)
 		// stop both before the database closes
 		e.App.OnTerminate().BindFunc(func(te *core.TerminateEvent) error {
 			h.netNodes.Stop()

@@ -1,0 +1,231 @@
+import { t } from "@lingui/core/macro"
+import { Trans, useLingui } from "@lingui/react/macro"
+import { useStore } from "@nanostores/react"
+import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, LoaderCircleIcon } from "lucide-react"
+import { memo, useCallback, useEffect, useMemo, useState } from "react"
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { FeatureGate, FeatureSwitch } from "@/components/feature-switch"
+import { FooterRepoLink } from "@/components/footer-repo-link"
+import { Button } from "@/components/ui/button"
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { toast } from "@/components/ui/use-toast"
+import { isReadOnlyUser, pb } from "@/lib/api"
+import { $allSystemsById } from "@/lib/stores"
+import type { SpeedtestRecord, SystemRecord } from "@/types"
+
+const DAYS = 30
+
+function mbps(v: number) {
+	return v >= 100 ? v.toFixed(0) : v.toFixed(1)
+}
+
+function Stat({ icon, label, value, unit }: { icon: React.ReactNode; label: React.ReactNode; value: string; unit: string }) {
+	return (
+		<div className="flex flex-col gap-0.5">
+			<span className="text-xs text-muted-foreground flex items-center gap-1">
+				{icon}
+				{label}
+			</span>
+			<span className="text-xl font-semibold tabular-nums">
+				{value}
+				<span className="text-sm font-normal text-muted-foreground ms-1">{unit}</span>
+			</span>
+		</div>
+	)
+}
+
+function SystemSpeedtests({ system, rows, readOnly }: { system: SystemRecord; rows: SpeedtestRecord[]; readOnly: boolean }) {
+	const [running, setRunning] = useState(false)
+	const latest = rows[0]
+	const chartData = useMemo(
+		() =>
+			[...rows]
+				.reverse()
+				.filter((r) => !r.error)
+				.map((r) => ({ t: r.timestamp, download: r.download, upload: r.upload, ping: r.ping })),
+		[rows]
+	)
+
+	const run = async () => {
+		setRunning(true)
+		try {
+			await pb.send("/api/beszel/speedtest/run", { method: "POST", body: { system: system.id } })
+			toast({ title: t`Speed test started`, description: t`It takes about a minute; the result will appear here.` })
+			// clear the running state after the test window, realtime will add the row
+			setTimeout(() => setRunning(false), 70_000)
+		} catch (e) {
+			setRunning(false)
+			toast({ title: t`Error`, description: (e as Error).message, variant: "destructive" })
+		}
+	}
+
+	return (
+		<Card className="w-full px-3 py-5 sm:px-6">
+			<div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+				<div>
+					<h3 className="font-semibold text-lg">{system.name}</h3>
+					{latest && !latest.error && (
+						<p className="text-xs text-muted-foreground mt-0.5">
+							{latest.server && <span>{latest.server} · </span>}
+							{latest.isp}
+							{" · "}
+							{new Date(latest.timestamp).toLocaleString()}
+							{latest.result_url && (
+								<>
+									{" · "}
+									<a href={latest.result_url} target="_blank" rel="noreferrer" className="underline">
+										<Trans>result</Trans>
+									</a>
+								</>
+							)}
+						</p>
+					)}
+				</div>
+				{!readOnly && (
+					<Button variant="outline" size="sm" onClick={run} disabled={running}>
+						{running ? <LoaderCircleIcon className="size-4 me-1.5 animate-spin" /> : <GaugeIcon className="size-4 me-1.5" />}
+						{running ? <Trans>Testing…</Trans> : <Trans>Test now</Trans>}
+					</Button>
+				)}
+			</div>
+
+			{latest?.error ? (
+				<p className="text-sm text-red-500">{latest.error}</p>
+			) : latest ? (
+				<div className="flex gap-8 mb-5">
+					<Stat icon={<ArrowDownIcon className="size-3" />} label={<Trans>Download</Trans>} value={mbps(latest.download)} unit="Mbps" />
+					<Stat icon={<ArrowUpIcon className="size-3" />} label={<Trans>Upload</Trans>} value={mbps(latest.upload)} unit="Mbps" />
+					<Stat icon={<GaugeIcon className="size-3" />} label={<Trans>Ping</Trans>} value={latest.ping.toFixed(1)} unit="ms" />
+					<Stat icon={null} label={<Trans>Jitter</Trans>} value={latest.jitter.toFixed(1)} unit="ms" />
+				</div>
+			) : (
+				<p className="text-sm text-muted-foreground mb-4">
+					<Trans>No results yet.</Trans>
+				</p>
+			)}
+
+			{chartData.length > 1 && (
+				<ResponsiveContainer width="100%" height={200}>
+					<AreaChart data={chartData} margin={{ top: 5, right: 5, bottom: 0, left: -10 }}>
+						<defs>
+							<linearGradient id={`dl-${system.id}`} x1="0" y1="0" x2="0" y2="1">
+								<stop offset="5%" stopColor="hsl(var(--chart-2))" stopOpacity={0.5} />
+								<stop offset="95%" stopColor="hsl(var(--chart-2))" stopOpacity={0.05} />
+							</linearGradient>
+							<linearGradient id={`ul-${system.id}`} x1="0" y1="0" x2="0" y2="1">
+								<stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.4} />
+								<stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.05} />
+							</linearGradient>
+						</defs>
+						<CartesianGrid strokeDasharray="3 3" opacity={0.15} />
+						<XAxis
+							dataKey="t"
+							type="number"
+							domain={["dataMin", "dataMax"]}
+							scale="time"
+							tickFormatter={(v) => new Date(v).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+							tick={{ fontSize: 11 }}
+							minTickGap={40}
+						/>
+						<YAxis tick={{ fontSize: 11 }} width={40} />
+						<Tooltip
+							labelFormatter={(v) => new Date(v).toLocaleString()}
+							formatter={(v: number, n: string) => [`${mbps(v)} Mbps`, n === "download" ? t`Download` : t`Upload`]}
+							contentStyle={{ fontSize: 12, borderRadius: 8, background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }}
+						/>
+						<Area type="monotone" dataKey="download" stroke="hsl(var(--chart-2))" fill={`url(#dl-${system.id})`} strokeWidth={1.5} />
+						<Area type="monotone" dataKey="upload" stroke="hsl(var(--chart-1))" fill={`url(#ul-${system.id})`} strokeWidth={1.5} />
+					</AreaChart>
+				</ResponsiveContainer>
+			)}
+		</Card>
+	)
+}
+
+function SpeedtestList() {
+	const systems = useStore($allSystemsById)
+	const [rows, setRows] = useState<SpeedtestRecord[] | null>(null)
+	const readOnly = isReadOnlyUser()
+
+	const load = useCallback(async () => {
+		const since = Date.now() - DAYS * 86400_000
+		try {
+			const list = await pb.collection<SpeedtestRecord>("speedtest_results").getFullList({
+				filter: pb.filter("timestamp > {:s}", { s: since }),
+				sort: "-timestamp",
+				requestKey: "speedtests",
+			})
+			setRows(list)
+		} catch (e) {
+			if (!(e as { isAbort?: boolean })?.isAbort) setRows([])
+		}
+	}, [])
+
+	useEffect(() => {
+		load()
+		let unsub: (() => void) | undefined
+		pb.collection("speedtest_results")
+			.subscribe("*", () => load())
+			.then((u) => {
+				unsub = u
+			})
+		return () => unsub?.()
+	}, [load])
+
+	const bySystem = useMemo(() => {
+		const m = new Map<string, SpeedtestRecord[]>()
+		for (const r of rows ?? []) {
+			const a = m.get(r.system) ?? []
+			a.push(r)
+			m.set(r.system, a)
+		}
+		return m
+	}, [rows])
+
+	if (rows === null) {
+		return <LoaderCircleIcon className="animate-spin size-10 opacity-60 mx-auto my-16" />
+	}
+
+	// show a card per system that has results, plus any connected system with none yet
+	const ids = new Set<string>(bySystem.keys())
+	for (const id of Object.keys(systems)) ids.add(id)
+	const list = [...ids].map((id) => systems[id]).filter(Boolean) as SystemRecord[]
+	list.sort((a, b) => a.name.localeCompare(b.name))
+
+	return (
+		<div className="flex flex-col gap-4">
+			<Card className="w-full px-3 py-5 sm:py-6 sm:px-6">
+				<CardHeader className="p-0">
+					<CardTitle className="mb-2 flex items-center gap-3">
+						<Trans>Speed test</Trans>
+						<FeatureSwitch name="speedtest" />
+					</CardTitle>
+					<CardDescription>
+						<Trans>
+							Each agent runs an Ookla speed test once a day at a random time between midnight and 8am, kept for 30 days.
+							Turn it off with the slider, or run one now with Test now.
+						</Trans>
+					</CardDescription>
+				</CardHeader>
+			</Card>
+			{list.map((system) => (
+				<SystemSpeedtests key={system.id} system={system} rows={bySystem.get(system.id) ?? []} readOnly={readOnly} />
+			))}
+		</div>
+	)
+}
+
+export default memo(() => {
+	const { t } = useLingui()
+	useEffect(() => {
+		document.title = `${t`Speed test`} / Songololo`
+	}, [t])
+	return (
+		<>
+			<FeatureGate name="speedtest" title={<Trans>Speed test</Trans>}>
+				<SpeedtestList />
+			</FeatureGate>
+			<FooterRepoLink />
+		</>
+	)
+})

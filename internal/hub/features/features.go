@@ -8,21 +8,22 @@ import "sync/atomic"
 
 // Names of the switches.
 const (
-	SNMP    = "snmp"
-	LLDP    = "lldp"
-	Nodes   = "nodes"
-	Energy  = "energy"
-	Cooling = "cooling"
-	Modbus  = "modbus" // Modbus field scanning/reading (power meters)
-	Bacnet  = "bacnet" // BACnet field scanning/reading (cooling and power)
-	MQTT    = "mqtt"
+	SNMP      = "snmp"
+	LLDP      = "lldp"
+	Nodes     = "nodes"
+	Energy    = "energy"
+	Cooling   = "cooling"
+	Modbus    = "modbus" // Modbus field scanning/reading (power meters)
+	Bacnet    = "bacnet" // BACnet field scanning/reading (cooling and power)
+	MQTT      = "mqtt"
+	Speedtest = "speedtest" // Ookla internet speed tests
 )
 
 // All lists the switches in display order.
-var All = []string{SNMP, LLDP, Nodes, Energy, Cooling, Modbus, Bacnet, MQTT}
+var All = []string{SNMP, LLDP, Nodes, Energy, Cooling, Modbus, Bacnet, MQTT, Speedtest}
 
 // defaultOff lists the switches that are off until the operator turns them on.
-var defaultOff = map[string]bool{MQTT: true}
+var defaultOff = map[string]bool{MQTT: true, Speedtest: true}
 
 // state holds, per switch, whether it is on. It is replaced wholesale by Set.
 var state atomic.Pointer[map[string]bool]

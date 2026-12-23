@@ -11,6 +11,7 @@ import (
 	fieldent "github.com/henrygd/beszel/internal/entities/field"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
 	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
+	speedtestent "github.com/henrygd/beszel/internal/entities/speedtest"
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/henrygd/beszel/agent/netifs"
@@ -84,6 +85,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.FieldDevices, &FieldDevicesHandler{})
 	registry.Register(common.AgentUpdate, &AgentUpdateHandler{})
 	registry.Register(common.MqttDevices, &MqttDevicesHandler{})
+	registry.Register(common.Speedtest, &SpeedtestHandler{})
 
 	return registry
 }
@@ -493,6 +495,20 @@ func (h *MqttDevicesHandler) Handle(hctx *HandlerContext) error {
 		return err
 	}
 	return hctx.SendResponse(st, hctx.RequestID)
+}
+
+// SpeedtestHandler runs an Ookla internet speed test on the agent (fork addition).
+type SpeedtestHandler struct{}
+
+func (h *SpeedtestHandler) Handle(hctx *HandlerContext) error {
+	var req speedtestent.Request
+	_ = cbor.Unmarshal(hctx.Request.Data, &req)
+	res, err := runSpeedtest(context.Background())
+	if err != nil {
+		res.Err = err.Error()
+	}
+	res.Reason = req.Reason
+	return hctx.SendResponse(res, hctx.RequestID)
 }
 
 // AgentUpdateHandler replaces the agent's binary with the hub's, answers, and exits so

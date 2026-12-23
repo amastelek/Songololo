@@ -36,6 +36,7 @@ const Energy = lazy(() => import("@/components/routes/energy.tsx"))
 const Cooling = lazy(() => import("@/components/routes/cooling.tsx"))
 const Neighbours = lazy(() => import("@/components/routes/neighbours.tsx"))
 const Mqtt = lazy(() => import("@/components/routes/mqtt.tsx"))
+const Speedtest = lazy(() => import("@/components/routes/speedtest.tsx"))
 const Smart = lazy(() => import("@/components/routes/smart.tsx"))
 const Monitors = lazy(() => import("@/components/routes/monitors.tsx"))
 const SystemDetail = lazy(() => import("@/components/routes/system.tsx"))
@@ -100,6 +101,8 @@ const App = memo(() => {
 		return <Neighbours />
 	} else if (page.route === "mqtt") {
 		return <Mqtt />
+	} else if (page.route === "speedtest") {
+		return <Speedtest />
 	} else if (page.route === "smart") {
 		return <Smart />
 	} else if (page.route === "monitors") {

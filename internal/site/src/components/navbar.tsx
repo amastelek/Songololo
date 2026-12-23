@@ -13,6 +13,7 @@ import {
 	SnowflakeIcon,
 	WaypointsIcon,
 	PlusIcon,
+	GaugeIcon,
 	RadioTowerIcon,
 	RouterIcon,
 	SearchIcon,
@@ -141,6 +142,10 @@ export default function Navbar() {
 							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "mqtt"))} className="flex items-center">
 								<RadioTowerIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
 								<Trans>MQTT</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "speedtest"))} className="flex items-center">
+								<GaugeIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>Speed test</Trans>
 							</DropdownMenuItem>
 							{hasProxmox && (
 								<DropdownMenuItem
@@ -303,6 +308,20 @@ export default function Navbar() {
 					</TooltipTrigger>
 					<TooltipContent>
 						<Trans>MQTT</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "speedtest")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="Speed test"
+						>
+							<GaugeIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>Speed test</Trans>
 					</TooltipContent>
 				</Tooltip>
 				{hasProxmox && (

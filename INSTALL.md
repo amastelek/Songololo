@@ -235,13 +235,15 @@ SONGOLOLO_PASSWORD='...' python3 tools/nedi-import.py \
 
 Drop `--dry-run` when the list looks right. For MySQL use `--mysql-host` (needs `pip install pymysql`).
 
-The agent installer also installs `ethtool`, `nmap`, `fastfetch` and `lldpd`, and gives the
-agent `CAP_NET_ADMIN`: the system menu's **Interfaces** uses ethtool and CAP_NET_ADMIN for SFP
-module readings, the Nodes app's **Scan** uses nmap, **System information** uses fastfetch
-where the system packages it, and the **Neighbours** page shows the host's own LLDP/CDP
-neighbours from lldpd (enabled, with CDP reception where the distribution's options file
-allows, and the agent's user in lldpd's group). Add `--no-net-admin`, `--no-ethtool`,
-`--no-nmap`, `--no-fastfetch` or `--no-lldpd` to the install command to leave any of them out. Scans look up vulnerabilities on vulners.com, so
+The agent installer also installs `ethtool`, `nmap`, `fastfetch`, `lldpd` and Ookla's
+`speedtest` CLI, and gives the agent `CAP_NET_ADMIN`: the system menu's **Interfaces** uses
+ethtool and CAP_NET_ADMIN for SFP module readings, the Nodes app's **Scan** uses nmap,
+**System information** uses fastfetch where the system packages it, the **Neighbours** page
+shows the host's own LLDP/CDP neighbours from lldpd (enabled, with CDP reception where the
+distribution's options file allows, and the agent's user in lldpd's group), and the **Speed
+test** page uses the Ookla CLI (installed from Ookla's own package repository per their
+instructions at https://www.speedtest.net/apps/cli). Add `--no-net-admin`, `--no-ethtool`,
+`--no-nmap`, `--no-fastfetch`, `--no-lldpd` or `--no-speedtest` to the install command to leave any of them out. Scans look up vulnerabilities on vulners.com, so
 the agent's host needs outbound HTTPS to it.
 
 The **Nodes** page (Ethernet port icon next to Containers) fills in by itself from the

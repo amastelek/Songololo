@@ -1096,3 +1096,20 @@ export interface NetworkNodeRecord {
 	last_seen: number
 	moved: number
 }
+
+export interface SpeedtestRecord {
+	id: string
+	system: string
+	timestamp: number
+	download: number
+	upload: number
+	ping: number
+	jitter: number
+	loss: number
+	server: string
+	isp: string
+	external_ip: string
+	result_url: string
+	reason: string
+	error: string
+}
