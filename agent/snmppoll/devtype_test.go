@@ -60,3 +60,22 @@ func TestEGXOverSNMP(t *testing.T) {
 		t.Fatalf("type %q", got)
 	}
 }
+
+// A UDM Pro: its model from the description, a router.
+func TestUDMPro(t *testing.T) {
+	n := snmp.Node{SysDescr: "Ubiquiti UniFi UDM-Pro 6.0.19 Linux 4.19.152 al324", SysObjectID: "1.3.6.1.4.1.8072.3.2.10", IfTotal: 54}
+	n.Vendor = vendorName(n.SysObjectID, n.SysDescr, nil)
+	n.Model = guessModel(&n)
+	if n.Vendor != "Ubiquiti" || n.Model != "UniFi UDM-Pro" {
+		t.Fatalf("vendor %q model %q", n.Vendor, n.Model)
+	}
+	// a UDM Pro has a switch and forwards: its own words decide
+	if got := deviceType(&n, capabilities{services: 78, forwarding: true, bridge: 8}); got != TypeRouter {
+		t.Fatalf("type %q", got)
+	}
+	// switches keep the comma form
+	sw := snmp.Node{SysDescr: "USW-48-PoE, 6.6.65.15610, Linux 3.6.5"}
+	if m := guessModel(&sw); m != "USW-48-PoE" {
+		t.Fatalf("switch model %q", m)
+	}
+}

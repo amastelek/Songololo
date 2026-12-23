@@ -274,12 +274,18 @@ var reModel = regexp.MustCompile(`\b(MN:|Model:?\s*)([\w\-+/]+)`)
 // "Schneider Electric - EGX100MG".
 var reSchneiderModel = regexp.MustCompile(`(?i)^\s*(?:Schneider Electric|Square D|APC)\s+-\s+([A-Za-z0-9][\w./+-]*)\s*$`)
 
+// reUniFiModel: UniFi gateways describe themselves as "Ubiquiti UniFi UDM-Pro 6.0.19 Linux ...".
+var reUniFiModel = regexp.MustCompile(`^\s*Ubiquiti\s+UniFi\s+([A-Za-z][\w+-]*)\s+v?\d`)
+
 func guessModel(n *snmp.Node) string {
 	if m := reModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return m[2]
 	}
 	if m := reSchneiderModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return m[1]
+	}
+	if m := reUniFiModel.FindStringSubmatch(n.SysDescr); m != nil {
+		return "UniFi " + m[1]
 	}
 	if strings.HasPrefix(n.SysDescr, "RouterOS ") {
 		return strings.TrimPrefix(n.SysDescr, "RouterOS ")
