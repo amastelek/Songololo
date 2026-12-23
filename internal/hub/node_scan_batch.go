@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/henrygd/beszel/internal/hub/features"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -310,7 +311,7 @@ func (h *Hub) runScheduler(stop <-chan struct{}) {
 		case <-t.C:
 		}
 		sc := h.loadSchedule()
-		if !sc.Enabled {
+		if !sc.Enabled || !features.On(features.Nodes) {
 			continue
 		}
 		now := time.Now()

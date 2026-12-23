@@ -3,6 +3,7 @@ package hub
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/henrygd/beszel/internal/hub/features"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -141,6 +142,9 @@ func (h *Hub) startFieldScan(proto, by string) (fieldScan, error) {
 // startFieldScanOf scans every agent's addresses, or with onlySystem and onlyIP just
 // that address from that system's agent (a device sheet's "Scan this address").
 func (h *Hub) startFieldScanOf(proto, by, onlySystem, onlyIP string) (fieldScan, error) {
+	if !fieldFeatureOn(proto) {
+		return fieldScan{}, fmt.Errorf("%s is switched off", fieldFeatureName(proto))
+	}
 	fs := h.fieldScans()
 	fs.mu.Lock()
 	if s := fs.scans[proto]; s != nil && s.Running {
@@ -342,7 +346,21 @@ func (h *Hub) runFieldChecks(stop <-chan struct{}) {
 	wg.Wait()
 }
 
+// fieldFeatureName is the feature switch behind a field protocol: Modbus meters are
+// Energy, BACnet units are Cooling.
+func fieldFeatureName(proto string) string {
+	if proto == "bacnet" {
+		return features.Cooling
+	}
+	return features.Energy
+}
+
+func fieldFeatureOn(proto string) bool { return features.On(fieldFeatureName(proto)) }
+
 func (h *Hub) checkFieldDevices(proto string) {
+	if !fieldFeatureOn(proto) {
+		return
+	}
 	h.followFieldMacs(proto)
 	recs, err := h.FindRecordsByFilter(fieldCol, "protocol = {:p}", "", 0, 0, dbx.Params{"p": proto})
 	if err != nil || len(recs) == 0 {

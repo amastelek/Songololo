@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.28.8** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.28.9** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -127,6 +127,34 @@ it: buffers and page cache are not "used".
 2. Open **SNMP Nodes** (router icon in the top bar) or a system page, and use **Add device**
    or **Discover**. Each device is polled by the agent you pick, from that agent's network.
 3. **Test** in the device dialog makes the agent poll the settings once and shows what it found.
+
+### Comments
+
+Every node in the Nodes table and every interface of an SNMP device (in the device sheet) has a
+comment icon. Grey means no comment: hover shows **Add**, a click opens a box for up to 160
+characters. Green means there is one: hover shows it and who wrote it, a click edits it, and
+clearing it (or **Delete**) removes it. Comments are stored in the `comments` collection, keyed
+by MAC (`node|<mac>`) or by device and interface index (`if|<device>|<ifIndex>`), so a node keeps
+its comment when it moves port or IP. Everyone who can see the system sees them; read-only
+users can't change them.
+
+### Feature switches
+
+The SNMP Nodes, Neighbours, Nodes, Energy and Cooling tables each have an **On/Off** slider by
+their title. All are on by default. Switching one off stops the work behind it, for every user,
+and the table collapses to a "Switched off" note:
+
+| Switch | Off means |
+| --- | --- |
+| SNMP | the agents get an empty device list and stop polling; the SNMP snapshot clears |
+| LLDP | LLDP/CDP neighbours from devices and agent hosts are dropped and not shown |
+| Nodes | no Nodes rebuilds or database writes, no weekly scan; tables are kept in memory, so switching on catches up |
+| Energy | no Modbus checks or scans, and no monthly kWh accounting from SNMP meters |
+| Cooling | no BACnet checks or scans |
+
+Read-only users see the sliders but can't move them. The states are stored in
+`songololo_settings` (key `features`); the API is `GET`/`PUT /api/beszel/features` with a body
+such as `{"energy": false}`.
 
 ### Discovery
 
@@ -493,6 +521,7 @@ Per device: interval (default 60 s, minimum 10 s), timeout (3 s), port, skip int
 | `snmp_nodes` | latest poll per device, replaced on each agent update |
 | `snmp_stats` | history (CPU, memory, temperature, power, kWh, traffic), rolled up like system stats |
 | `snmp_energy` | kWh per device, meter and month |
+| `comments` | comments on nodes (`node|<mac>`) and interfaces (`if|<device>|<ifIndex>`), up to 160 characters |
 | `network_nodes` | Nodes app: one record per MAC with vendor, icon, IPs, place, sightings, first/last seen |
 
 Wire format additions (CBOR keys from 100 up, so upstream keys stay free): `Info.SnmpCapable`
@@ -514,6 +543,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.28.9 | Comments of up to 160 characters on any node and SNMP interface (grey icon to add, green with the comment on hover); On/Off sliders on the SNMP, Neighbours, Nodes, Energy and Cooling tables that stop the work behind them |
 | 0.28.8 | **Neighbours** page (icon in the top bar): every LLDP/CDP neighbour of the polled devices and of the agent hosts; the agent installer installs lldpd (`--no-lldpd` to skip) and the agent reads the host's neighbours with lldpcli |
 | 0.28.7 | Devices that report a stuck 100 % CPU with 0 % idle (older UniFi switches) show their real load, from the raw CPU counters (UCD-SNMP-MIB), between polls |
 | 0.28.6 | New device type PLC (Phoenix Contact AXC/ILC/PLCnext, Siemens S7, Allen-Bradley Logix, Modicon, WAGO, Beckhoff), with a chip icon; Phoenix Contact controllers named from their description (AXC F 2152) |

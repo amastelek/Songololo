@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react"
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, LoaderCircleIcon } from "lucide-react"
 import { Fragment, memo, useEffect, useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { FeatureGate, FeatureSwitch } from "@/components/feature-switch"
 import { FieldDevices } from "@/components/field/field-devices"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { Button } from "@/components/ui/button"
@@ -25,7 +26,7 @@ interface DeviceRow {
 }
 
 /** Monthly kWh from all power meters polled over SNMP / Modbus */
-export default memo(() => {
+const Page = memo(() => {
 	const { t } = useLingui()
 	const systems = useStore($allSystemsById)
 	const [ym, setYm] = useState(ymonth())
@@ -144,8 +145,9 @@ export default memo(() => {
 				<CardHeader className="p-0 mb-4">
 					<div className="grid md:flex gap-x-5 gap-y-3 w-full items-end">
 						<div className="px-2 sm:px-1">
-							<CardTitle className="mb-2">
+							<CardTitle className="mb-2 flex items-center gap-3">
 								<Trans>Energy</Trans>
+								<FeatureSwitch name="energy" />
 							</CardTitle>
 							<CardDescription>
 								<Trans>
@@ -354,3 +356,9 @@ function Stat({ label, value }: { label: string; value: string }) {
 function csv(v: string) {
 	return /[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v
 }
+
+export default memo(() => (
+	<FeatureGate name="energy" title={<Trans>Energy</Trans>}>
+		<Page />
+	</FeatureGate>
+))

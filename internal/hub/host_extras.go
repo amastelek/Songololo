@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"github.com/henrygd/beszel/internal/hub/features"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -84,6 +85,9 @@ func (h *Hub) runHostNeighbours(stop <-chan struct{}) {
 }
 
 func (h *Hub) pollHostNeighbours() {
+	if !features.On(features.Nodes) && !features.On(features.LLDP) {
+		return
+	}
 	var rows []struct {
 		Id   string `db:"id"`
 		Name string `db:"name"`

@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { LoaderCircleIcon, RadarIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { FeatureSwitch } from "@/components/feature-switch"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
@@ -173,8 +174,9 @@ export function FieldDevices({ protocol }: { protocol: FieldProtocol }) {
 			<CardHeader className="p-0 mb-4">
 				<div className="flex flex-wrap items-end justify-between gap-3">
 					<div className="max-w-2xl">
-						<CardTitle className="mb-2">
+						<CardTitle className="mb-2 flex items-center gap-3">
 							{modbus ? <Trans>Modbus devices</Trans> : <Trans>BACnet devices</Trans>}
+							{!modbus && <FeatureSwitch name="cooling" />}
 						</CardTitle>
 						<CardDescription>
 							{modbus ? (

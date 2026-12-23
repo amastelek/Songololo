@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { memo, useEffect, useMemo, useState } from "react"
+import { FeatureGate, FeatureSwitch } from "@/components/feature-switch"
 import { DeviceWebLink } from "@/components/device-web-link"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -27,7 +28,7 @@ interface NeighbourRow {
 	polledId?: string
 }
 
-export default memo(() => {
+const Page = memo(() => {
 	const { t } = useLingui()
 	const systems = useStore($allSystemsById)
 	const [rows, setRows] = useState<NeighbourRow[] | null>(null)
@@ -65,8 +66,9 @@ export default memo(() => {
 			<Card className="w-full px-3 py-5 sm:py-6 sm:px-6">
 				<CardHeader className="p-0 mb-4 flex flex-row flex-wrap items-start justify-between gap-3">
 					<div>
-						<CardTitle className="mb-2">
+						<CardTitle className="mb-2 flex items-center gap-3">
 							<Trans>Neighbours (LLDP / CDP)</Trans>
+							<FeatureSwitch name="lldp" />
 						</CardTitle>
 						<CardDescription>
 							<Trans>
@@ -180,3 +182,9 @@ export default memo(() => {
 		</>
 	)
 })
+
+export default memo(() => (
+	<FeatureGate name="lldp" title={<Trans>Neighbours (LLDP / CDP)</Trans>}>
+		<Page />
+	</FeatureGate>
+))

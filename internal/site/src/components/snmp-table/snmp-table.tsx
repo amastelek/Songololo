@@ -13,6 +13,7 @@ import {
 import { LoaderCircleIcon, PlusIcon, RadarIcon } from "lucide-react"
 import { listenKeys } from "nanostores"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { FeatureGate, FeatureSwitch } from "@/components/feature-switch"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTablePagination, usePagination } from "@/components/ui/data-table-pagination"
@@ -30,6 +31,14 @@ import { snmpNodeCols, snmpStatusLabel } from "./snmp-table-columns"
 
 /** SNMP nodes polled by one agent (system page) or by all agents */
 export default function SnmpTable({ systemId }: { systemId?: string }) {
+	return (
+		<FeatureGate name="snmp" title={<Trans>SNMP Nodes</Trans>}>
+			<SnmpTableInner systemId={systemId} />
+		</FeatureGate>
+	)
+}
+
+function SnmpTableInner({ systemId }: { systemId?: string }) {
 	const [data, setData] = useState<SnmpNodeRecord[] | undefined>(undefined)
 	const [globalFilter, setGlobalFilter] = useState("")
 	const [addOpen, setAddOpen] = useState(false)
@@ -156,8 +165,9 @@ export default function SnmpTable({ systemId }: { systemId?: string }) {
 				<CardHeader className="p-0 px-2 sm:px-1">
 					<div className="flex flex-wrap gap-3 items-end">
 						<div>
-							<CardTitle className="mb-2">
+							<CardTitle className="mb-2 flex items-center gap-3">
 								<Trans>SNMP Nodes</Trans>
+								<FeatureSwitch name="snmp" />
 							</CardTitle>
 							<CardDescription>
 								<Trans>No SNMP devices yet. Add a device or run a discovery to have the agent poll it.</Trans>
@@ -176,8 +186,9 @@ export default function SnmpTable({ systemId }: { systemId?: string }) {
 			<CardHeader className="p-0 mb-3 sm:mb-4">
 				<div className="grid md:flex gap-x-5 gap-y-3 w-full items-end">
 					<div className="px-2 sm:px-1">
-						<CardTitle className="mb-2">
+						<CardTitle className="mb-2 flex items-center gap-3">
 							<Trans>SNMP Nodes</Trans>
+							<FeatureSwitch name="snmp" />
 						</CardTitle>
 						<CardDescription className="flex">
 							<Trans>Click on a node to view its readings, interfaces and energy.</Trans>

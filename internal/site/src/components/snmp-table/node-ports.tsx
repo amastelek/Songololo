@@ -1,6 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { ChevronDownIcon, ChevronRightIcon, ArrowLeftRightIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { CommentButton } from "@/components/comment-button"
+import { ifCommentKey } from "@/lib/comments"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { Separator } from "@/components/ui/separator"
@@ -147,6 +149,9 @@ export function PortSections({ node, open }: { node: SnmpNodeRecord; open: boole
 										open={!!expanded[i.i]}
 										onToggle={() => setExpanded({ ...expanded, [i.i]: !expanded[i.i] })}
 										icons={icons}
+										device={node.device}
+										system={node.system}
+										deviceName={node.name}
 									/>
 								))}
 							</tbody>
@@ -219,7 +224,13 @@ function InterfaceRow({
 	open,
 	onToggle,
 	icons,
+	device,
+	system,
+	deviceName,
 }: {
+	device: string
+	system: string
+	deviceName: string
 	i: SnmpInterface
 	macs?: PortMac[]
 	neighbours?: Neighbour[]
@@ -237,6 +248,9 @@ function InterfaceRow({
 				className={cn("border-b last:border-0 [&>td]:px-2 [&>td]:py-1 [&>td]:whitespace-nowrap", open && "bg-muted/40")}
 			>
 				<td title={i.a}>
+					<span className="me-1.5">
+						<CommentButton commentKey={ifCommentKey(device, i.i)} system={system} label={`${deviceName} ${i.n}`} />
+					</span>
 					{i.n}
 					{i.a && i.a !== i.n ? <span className="text-muted-foreground"> {i.a}</span> : null}
 					{neighbours && neighbours.length > 0 && (

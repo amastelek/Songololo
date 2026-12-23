@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/henrygd/beszel/internal/hub/features"
 	"strings"
 	"time"
 
@@ -51,7 +52,7 @@ func createSnmpRecords(app core.App, nodes []*snmp.Node, systemId string) error 
 		return err
 	}
 	for _, n := range nodes {
-		if n == nil || n.Status != snmp.StatusUp || len(n.Meters) == 0 {
+		if n == nil || n.Status != snmp.StatusUp || len(n.Meters) == 0 || !features.On(features.Energy) {
 			continue
 		}
 		ts := n.Polled / 1000
@@ -321,6 +322,9 @@ func SnmpTargetFromRecord(r *core.Record) snmp.Target {
 
 // GetSnmpTargetsForSystem returns the enabled SNMP devices assigned to a system.
 func (sm *SystemManager) GetSnmpTargetsForSystem(systemId string) ([]snmp.Target, error) {
+	if !features.On(features.SNMP) {
+		return []snmp.Target{}, nil // switched off: the agent stops polling
+	}
 	records, err := sm.hub.FindAllRecords("snmp_devices", dbx.HashExp{"system": systemId, "enabled": true})
 	if err != nil {
 		return nil, err

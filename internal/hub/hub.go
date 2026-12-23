@@ -105,6 +105,7 @@ func (h *Hub) StartHub() error {
 			h.Logger().Warn("failed to add default monitors", "err", err)
 		}
 		// Nodes app: MAC/ARP tables from the agents into network_nodes
+		h.loadFeatures() // feature switches (fork addition)
 		h.netNodes = netnodes.New(e.App)
 		systems.TablesHook = h.netNodes.Add
 		h.netNodes.Start()

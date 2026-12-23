@@ -12,6 +12,9 @@ import {
 	TriangleAlertIcon,
 } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useState } from "react"
+import { FeatureGate, FeatureSwitch } from "@/components/feature-switch"
+import { CommentButton } from "@/components/comment-button"
+import { nodeCommentKey } from "@/lib/comments"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { NodeScan } from "@/components/nodes/node-scan"
 import { PortReport, type ReportKind } from "@/components/nodes/port-report"
@@ -86,7 +89,7 @@ function matches(n: NetworkNodeRecord, q: string) {
 	return hay.some((h) => h?.toLowerCase().includes(q))
 }
 
-export default memo(() => {
+const Page = memo(() => {
 	const { t } = useLingui()
 	const icons = useVendorIcons()
 	const [nodes, setNodes] = useState<NetworkNodeRecord[] | null>(null)
@@ -222,8 +225,9 @@ export default memo(() => {
 				<CardHeader className="p-0 mb-4">
 					<div className="grid md:flex gap-x-5 gap-y-3 w-full items-end">
 						<div className="px-2 sm:px-1">
-							<CardTitle className="mb-2">
+							<CardTitle className="mb-2 flex items-center gap-3">
 								<Trans>Nodes</Trans>
+								<FeatureSwitch name="nodes" />
 							</CardTitle>
 							<CardDescription>
 								<Trans>
@@ -550,6 +554,9 @@ function GroupRows({
 				>
 					<td className="font-mono text-[0.8rem]">
 						<span className="ps-6">{n.mac}</span>
+						<span className="ms-1.5">
+							<CommentButton commentKey={nodeCommentKey(n.mac)} system={n.system} label={n.mac} />
+						</span>
 						{n.infra && (
 							<span className="ms-2 text-[0.7rem] font-sans px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
 								<Trans>polled device</Trans>
@@ -741,3 +748,9 @@ function NodeSheet({
 		</Sheet>
 	)
 }
+
+export default memo(() => (
+	<FeatureGate name="nodes" title={<Trans>Nodes</Trans>}>
+		<Page />
+	</FeatureGate>
+))

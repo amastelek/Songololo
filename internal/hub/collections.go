@@ -123,6 +123,16 @@ func setCollectionAuthSettings(app core.App) error {
 	}); err != nil {
 		return err
 	}
+	// comments on nodes and interfaces (fork addition): any user of the system may write
+	if err := applyCollectionRules(app, []string{"comments"}, collectionRules{
+		list:   &systemScopedReadRule,
+		view:   &systemScopedReadRule,
+		create: &systemScopedWriteRule,
+		update: &systemScopedWriteRule,
+		delete: &systemScopedWriteRule,
+	}); err != nil {
+		return err
+	}
 	if err := applyCollectionRules(app, []string{"network_monitor_groups"}, collectionRules{
 		list:   &systemScopedReadRule,
 		view:   &systemScopedReadRule,

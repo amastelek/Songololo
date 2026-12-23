@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/henrygd/beszel/internal/hub/features"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -81,6 +82,9 @@ func (m *Manager) Add(systemId string, nodes []*snmp.Node) {
 		if n == nil || n.Tables == nil {
 			continue
 		}
+		if !features.On(features.LLDP) {
+			n.Tables.Links = nil
+		}
 		if os.Getenv("NODES_DEBUG") != "" {
 			slog.Info("Nodes tables", "device", n.Name, "fdb", len(n.Tables.Fdb), "arp", len(n.Tables.Arp), "own", len(n.Tables.OwnMacs), "links", n.Tables.Links)
 		}
@@ -95,6 +99,9 @@ func (m *Manager) Add(systemId string, nodes []*snmp.Node) {
 func (m *Manager) AddHost(systemId, name string, tb *snmp.Tables) {
 	if tb == nil {
 		return
+	}
+	if !features.On(features.LLDP) {
+		tb.Links = nil
 	}
 	// an agent host's Links are its lldpd neighbours: kept for the Neighbours page only
 	tb.Router, tb.Bridge, tb.Fdb, tb.OwnMacs = false, false, nil, nil
@@ -136,6 +143,9 @@ func (m *Manager) Start() {
 			case <-m.stop:
 				return
 			case now := <-tick.C:
+				if !features.On(features.Nodes) {
+					continue // switched off: tables stay in memory, nothing is written
+				}
 				m.mu.Lock()
 				dirty := m.dirty
 				m.dirty = false
