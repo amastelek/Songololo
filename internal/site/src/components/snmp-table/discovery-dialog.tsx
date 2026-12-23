@@ -162,11 +162,25 @@ export function SnmpDiscoveryDialog({
 		setAdding(true)
 		let ok = 0
 		const errors: string[] = []
+		// seed with the names already in use on this system so we don't collide with them
+		// (device names are unique per system), avoiding opaque "Failed to create record" errors
 		const usedNames = new Set<string>()
+		try {
+			const existing = await pb
+				.collection("snmp_devices")
+				.getFullList({ filter: pb.filter("system = {:s}", { s: system }), fields: "name", requestKey: null })
+			for (const r of existing as unknown as { name: string }[]) usedNames.add(r.name)
+		} catch {}
 		for (const d of items) {
 			const cred = creds[d.cred] || creds[0]
-			let name = (d.sysName || d.host).split(".")[0] || d.host
-			if (usedNames.has(name)) name = `${name}-${d.host}`
+			// name from the device's short sysName; for an IP-only host use the whole address
+			// (splitting the host on "." would turn 10.10.240.1 into just "10" and collide)
+			const base = (d.sysName ? d.sysName.split(".")[0] : "") || d.host
+			let name = base
+			if (usedNames.has(name)) {
+				name = `${base}-${d.host}`
+				for (let n = 2; usedNames.has(name); n++) name = `${base}-${d.host}-${n}`
+			}
 			usedNames.add(name)
 			try {
 				await pb.collection("snmp_devices").create(
@@ -189,7 +203,15 @@ export function SnmpDiscoveryDialog({
 				)
 				ok++
 			} catch (e) {
-				errors.push(`${d.host}: ${(e as Error)?.message}`)
+				// PocketBase returns a generic "Failed to create record." — dig out the field
+				// error (e.g. a duplicate name) so the toast says what actually went wrong
+				const data = (e as { response?: { data?: Record<string, { message?: string }> } })?.response?.data
+				const fields = data
+					? Object.entries(data)
+							.map(([k, v]) => `${k}: ${v?.message || "invalid"}`)
+							.join(", ")
+					: ""
+				errors.push(`${d.host}: ${fields || (e as Error)?.message}`)
 			}
 		}
 		setAdding(false)

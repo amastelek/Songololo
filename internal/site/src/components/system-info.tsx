@@ -82,7 +82,7 @@ export function SystemInfoSheet({
 
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
-			<SheetContent className="w-full sm:max-w-4xl overflow-y-auto p-4 sm:p-6">
+			<SheetContent className="w-full sm:max-w-5xl overflow-y-auto p-4 sm:p-6">
 				<SheetHeader className="p-0 mb-3">
 					<SheetTitle>
 						<Trans>System information</Trans> · {system.name}
@@ -123,10 +123,10 @@ export function SystemInfoSheet({
 
 				{rows.length > 0 && (
 					// a terminal: always dark, whatever the theme, so fastfetch's colours read as meant
-					<div className="rounded-lg bg-[#1e1e1e] text-[#e5e5e5] p-4 overflow-x-auto mb-4 shadow-inner">
-						<pre className="font-mono text-[0.78rem] leading-[1.3] w-max">
+					<div className="rounded-lg bg-[#1e1e1e] text-[#e5e5e5] p-5 overflow-x-auto mb-4 shadow-inner">
+						<pre className="font-mono text-[0.95rem] leading-[1.4] w-max">
 							{rows.map((line, i) => (
-								<div key={i} className="min-h-[1.3em] whitespace-pre">
+								<div key={i} className="min-h-[1.4em] whitespace-pre">
 									{line.map((s, j) => (
 										<span key={j} style={cssOf(s.style)}>
 											{s.text}

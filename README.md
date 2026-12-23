@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.30.4** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.30.5** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -593,6 +593,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.30.5 | New **SNMP devices** landing widget (total, how many are up, and counts of APs, routers, switches, power and cooling/environmental); larger, more readable System-information (fastfetch) window; SNMP discovery no longer fails to add IP-only devices with a "Failed to create record" error (it gave them colliding names) and now shows the real reason when an add is rejected |
 | 0.30.4 | New **Node inventory** landing widget (MAC addresses, vendors, hosts with an IP, hosts with known vulnerabilities); rounder equaliser bars |
 | 0.30.3 | openSUSE/zypper agents install the Ookla CLI from Ookla's generic rpm repo script; the Connectivity SLA and speed-test widgets use a segmented LED-style equaliser (red→green); the "Test now" spinner clears as soon as the result lands |
 | 0.30.2 | Liebert/Vertiv units show a consistent model (falls back to sysDescr when the MIB has no model point) and the Device column lays every unit out the same way |

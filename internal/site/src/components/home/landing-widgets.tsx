@@ -1,10 +1,11 @@
 import { Trans } from "@lingui/react/macro"
-import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, NetworkIcon, ShieldAlertIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, NetworkIcon, RouterIcon, ShieldAlertIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Card } from "@/components/ui/card"
 import { pb } from "@/lib/api"
+import { snmpDeviceType } from "@/lib/snmp"
 import { cn } from "@/lib/utils"
-import type { SpeedtestRecord } from "@/types"
+import type { SnmpNodeRecord, SpeedtestRecord } from "@/types"
 
 /** colour of LED segment i (0 = bottom) of n: red at the bottom → green at the top */
 function segColor(i: number, n: number) {
@@ -269,13 +270,81 @@ function InventoryWidget() {
 	)
 }
 
-/** Connectivity-SLA, speed-test and node-inventory widgets above the systems table (fork addition). */
+function SmallStat({ value, label, className }: { value: number; label: React.ReactNode; className?: string }) {
+	return (
+		<div className="flex flex-col">
+			<span className={cn("text-lg font-bold tabular-nums leading-none", className)}>{value.toLocaleString()}</span>
+			<span className="text-[0.7rem] text-muted-foreground mt-0.5">{label}</span>
+		</div>
+	)
+}
+
+/** SNMP-device roll-up: total, how many are up, and a breakdown by category (fork addition). */
+function SnmpWidget() {
+	const [nodes, setNodes] = useState<SnmpNodeRecord[] | null>(null)
+	useEffect(() => {
+		const load = () =>
+			pb
+				.collection<SnmpNodeRecord>("snmp_nodes")
+				.getFullList({ fields: "status,devType,profiles,vendor,model,sysDescr,name", requestKey: "snmp-widget" })
+				.then(setNodes)
+				.catch((e) => {
+					if (!(e as { isAbort?: boolean })?.isAbort) setNodes([])
+				})
+		load()
+		let unsub: (() => void) | undefined
+		pb.collection("snmp_nodes").subscribe("*", load).then((u) => {
+			unsub = u
+		})
+		return () => unsub?.()
+	}, [])
+
+	const c = useMemo(() => {
+		const ns = nodes ?? []
+		const cat = (types: string[]) => ns.filter((n) => types.includes(snmpDeviceType(n))).length
+		return {
+			total: ns.length,
+			up: ns.filter((n) => n.status === "up").length,
+			aps: cat(["ap"]),
+			routers: cat(["router"]),
+			switches: cat(["switch"]),
+			power: cat(["pdu", "power", "meter", "ups"]),
+			cooling: cat(["cooling", "sensor"]),
+		}
+	}, [nodes])
+
+	if (!nodes || c.total === 0) return null
+	return (
+		<Card className="px-4 py-3 flex-1 min-w-[16rem] basis-[22rem]">
+			<div className="flex items-center gap-1.5 mb-3">
+				<RouterIcon className="size-4 text-muted-foreground" />
+				<span className="font-semibold text-sm">
+					<Trans>SNMP devices</Trans>
+				</span>
+			</div>
+			<div className="flex items-center gap-x-6 gap-y-3 mb-3">
+				<InventoryStat value={c.total} label={<Trans>devices</Trans>} />
+				<InventoryStat value={c.up} label={<Trans>up</Trans>} className={c.up === c.total ? "text-green-600 dark:text-green-500" : ""} />
+			</div>
+			<div className="flex flex-wrap items-start gap-x-5 gap-y-2.5 border-t pt-3">
+				<SmallStat value={c.aps} label={<Trans>APs</Trans>} />
+				<SmallStat value={c.routers} label={<Trans>routers</Trans>} />
+				<SmallStat value={c.switches} label={<Trans>switches</Trans>} />
+				<SmallStat value={c.power} label={<Trans>power</Trans>} />
+				<SmallStat value={c.cooling} label={<Trans>cooling & env</Trans>} />
+			</div>
+		</Card>
+	)
+}
+
+/** Connectivity-SLA, speed-test, node-inventory and SNMP-device widgets above the systems table (fork addition). */
 export function LandingWidgets() {
 	return (
 		<div className="flex flex-wrap gap-4 mb-4 empty:hidden">
 			<SlaWidget />
 			<SpeedtestWidget />
 			<InventoryWidget />
+			<SnmpWidget />
 		</div>
 	)
 }
