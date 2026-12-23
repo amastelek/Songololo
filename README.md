@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.28.4** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.28.5** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -66,7 +66,13 @@ and maker: Catalyst and other switch models, ISR and UniFi gateways, FortiGate a
 firewalls, EGX gateways, AKCP sensors, Windows hosts); wireless clients (an access point);
 then what it can do over standard MIBs: a bridge with 4 or more ports and 8 or more
 interfaces is a switch, IP forwarding without a bridge a router, and a device that only
-serves the application layer a server. Its name is used last. Devices on agents before
+serves the application layer a server. Its name is used last.
+
+The model comes from the device's description where it gives one (Cisco's IOS image
+"C2960X Software" is a Catalyst 2960X; UniFi, MikroTik, Schneider and RT Systems forms),
+with the ENTITY-MIB model name (entPhysicalModelName, the part number of the chassis, such
+as WS-C2960X-48LPS-L) added in brackets, or used on its own where the description names no
+model. It is read with the profiles, so once a day. Devices on agents before
 0.28.1 get a guess in the UI from the same words, without the capabilities.
 
 ### Devices that report as Net-SNMP
@@ -493,6 +499,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.28.5 | Cisco devices are named from their IOS image (C2960X Software → Catalyst 2960X); the ENTITY-MIB model name (a part number such as WS-C2960X-48LPS-L) is read with the profiles and added to the model, or stands in where none is known |
 | 0.28.4 | Top errors and Top traffic port reports list 40 ports each; RT Systems TM2/TM3 units show as RT Systems environment sensors with their model |
 | 0.28.3 | UniFi gateways that describe themselves as "Ubiquiti UniFi UDM-Pro 6.0.19 ..." show their model (UniFi UDM-Pro) |
 | 0.28.2 | SNMP devices of Square D's enterprise (3833, such as EGX gateways) show as APC/Schneider Electric (as do APC's, 318), and a description like "Schneider Electric - EGX100MG" gives the model |

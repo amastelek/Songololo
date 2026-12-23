@@ -2,6 +2,8 @@ package snmppoll
 
 import (
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/henrygd/beszel/internal/entities/snmp"
@@ -132,4 +134,72 @@ func deviceType(n *snmp.Node, c capabilities) string {
 		return TypeServer // application layer only: a host
 	}
 	return ""
+}
+
+const (
+	entPhysicalClass     = "1.3.6.1.2.1.47.1.1.1.1.5"
+	entPhysicalModelName = "1.3.6.1.2.1.47.1.1.1.1.13"
+)
+
+// entityModel reads the device's model from ENTITY-MIB: the first chassis that names
+// one, else the first entity that does (a Catalyst gives "WS-C2960X-48LPS-L").
+func entityModel(s *session) string {
+	models := s.walk(entPhysicalModelName)
+	if len(models) == 0 {
+		return ""
+	}
+	classes := s.walk(entPhysicalClass)
+	keys := make([]string, 0, len(models))
+	for k := range models {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		a, _ := strconv.Atoi(keys[i])
+		b, _ := strconv.Atoi(keys[j])
+		return a < b
+	})
+	first := ""
+	for _, k := range keys {
+		m := strings.TrimSpace(str(models[k]))
+		if m == "" {
+			continue
+		}
+		if c, ok := num(classes[k]); ok && c == 3 { // chassis
+			return trunc(m, 80)
+		}
+		if first == "" {
+			first = m
+		}
+	}
+	return trunc(first, 80)
+}
+
+// reCiscoImage: Cisco IOS names its image after the platform, "C2960X Software".
+var reCiscoImage = regexp.MustCompile(`Cisco IOS(?: XE)? Software(?: \[\w+\])?, (?:(C\d{3,4}[A-Z]*|CAT[39]K|IE\d{4})[A-Z0-9_]*|[\w ]*\((CAT[39]K)[\w]*\))[ ,]`)
+
+var reCatalystPlatform = regexp.MustCompile(`^C(2950|2960|2970|3[5-9][0-9]0|4500|6500|6800|9[2-6]00|1000)`)
+
+// ciscoModel names a Cisco device from its IOS image: Catalyst 2960X, Catalyst 9000,
+// IE 4000, else Cisco 2900.
+func ciscoModel(sysDescr string) string {
+	m := reCiscoImage.FindStringSubmatch(sysDescr)
+	if m == nil {
+		return ""
+	}
+	p := m[1]
+	if p == "" {
+		p = m[2]
+	}
+	p = strings.ToUpper(p)
+	switch {
+	case p == "CAT9K":
+		return "Catalyst 9000"
+	case p == "CAT3K":
+		return "Catalyst 3000"
+	case strings.HasPrefix(p, "IE"):
+		return "IE " + p[2:]
+	case reCatalystPlatform.MatchString(p):
+		return "Catalyst " + p[1:]
+	}
+	return "Cisco " + p[1:]
 }

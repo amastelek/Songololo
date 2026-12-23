@@ -92,3 +92,26 @@ func TestRTSystems(t *testing.T) {
 		t.Fatalf("type %q", got)
 	}
 }
+
+func TestCiscoModel(t *testing.T) {
+	cases := map[string]string{
+		"Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.0(2a)EX5, RELEASE SOFTWARE (fc3)": "Catalyst 2960X",
+		"Cisco IOS Software, C3750E Software (C3750E-UNIVERSALK9-M), Version 15.0(2)SE11":                         "Catalyst 3750E",
+		"Cisco IOS Software [Bengaluru], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.6.4":               "Catalyst 9000",
+		"Cisco IOS Software, C2900 Software (C2900-UNIVERSALK9-M), Version 15.7(3)M":                              "Cisco 2900",
+		"Cisco IOS Software, IE4000 Software (IE4000-UNIVERSALK9-M), Version 15.2(7)E":                            "IE 4000",
+		"Linux 5.10": "",
+	}
+	for d, want := range cases {
+		if got := ciscoModel(d); got != want {
+			t.Errorf("%q: %q, want %q", d, got, want)
+		}
+	}
+	n := snmp.Node{SysDescr: "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.0(2a)EX5"}
+	if got := withEntityModel(guessModel(&n), "WS-C2960X-48LPS-L"); got != "Catalyst 2960X (WS-C2960X-48LPS-L)" {
+		t.Fatalf("with entity: %q", got)
+	}
+	if got := withEntityModel("", "FL SWITCH 2208"); got != "FL SWITCH 2208" {
+		t.Fatalf("entity only: %q", got)
+	}
+}

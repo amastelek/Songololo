@@ -21,6 +21,7 @@ type State struct {
 	Detected  time.Time
 	Ident     identity // who makes a device that reports a generic Net-SNMP identity
 	caps      capabilities
+	entModel  string    // ENTITY-MIB model name, read with the profiles
 	tablesAt  time.Time // last MAC/ARP table read
 	tablesSum string    // what the last read found, shown on the node
 	ifPrev    map[uint32]ifCounters
@@ -60,6 +61,7 @@ func Poll(t snmp.Target, st *State) *snmp.Node {
 	if st.Profiles == nil || time.Since(st.Detected) > RedetectInterval {
 		st.Profiles = detect(s, n)
 		_ = safe(func() { st.caps = readCapabilities(s) })
+		_ = safe(func() { st.entModel = entityModel(s) })
 		st.Ident = identity{}
 		if genericEnterprise(n.SysObjectID) {
 			_ = safe(func() { st.Ident = identify(s, n) })
@@ -108,6 +110,7 @@ func Poll(t snmp.Target, st *State) *snmp.Node {
 	if n.Model == "" {
 		n.Model = guessModel(n)
 	}
+	n.Model = withEntityModel(n.Model, st.entModel)
 	summarize(n)
 	n.Type = deviceType(n, st.caps)
 	n.Error = strings.Join(errs, "; ")
@@ -281,7 +284,22 @@ var reUniFiModel = regexp.MustCompile(`^\s*Ubiquiti\s+UniFi\s+([A-Za-z][\w+-]*)\
 // reRTSystemsModel: "RT Systems TM2 Unit, MB SW Ver Ver 3.09, ..."
 var reRTSystemsModel = regexp.MustCompile(`^\s*RT Systems\s+(\w+)\s+Unit\b`)
 
+// withEntityModel adds the ENTITY-MIB model (a part number such as WS-C2960X-48LPS-L)
+// to a model from the description, or stands in for a missing one.
+func withEntityModel(model, ent string) string {
+	switch {
+	case ent == "" || strings.EqualFold(model, ent) || strings.Contains(strings.ToLower(model), strings.ToLower(ent)):
+		return model
+	case model == "":
+		return ent
+	}
+	return model + " (" + ent + ")"
+}
+
 func guessModel(n *snmp.Node) string {
+	if m := ciscoModel(n.SysDescr); m != "" {
+		return m
+	}
 	if m := reModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return m[2]
 	}
