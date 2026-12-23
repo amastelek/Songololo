@@ -112,14 +112,17 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 			const type = snmpDeviceType(n)
 			const kind = snmpKind(n)
 			const typeLabel = type ? (deviceTypeLabels[type]?.() ?? "") : ""
-			const sub = [typeLabel, n.model && kind.toLowerCase() !== typeLabel.toLowerCase() ? kind : ""]
+			const primary = n.model || kind || "-"
+			// subtitle: always the type, plus the kind/family when it isn't already the primary
+			// line or the type — so every unit of a family reads the same ("Cooling · Liebert")
+			const sub = [typeLabel, kind && kind.toLowerCase() !== primary.toLowerCase() && kind.toLowerCase() !== typeLabel.toLowerCase() ? kind : ""]
 				.filter(Boolean)
 				.join(" · ")
 			return (
 				<div className="ms-1.5 flex items-center gap-2.5 min-w-0 max-w-64">
 					<DeviceTypeIcon type={type} />
 					<div className="flex flex-col min-w-0 leading-tight">
-						<span className="truncate">{n.model || kind || "-"}</span>
+						<span className="truncate">{primary}</span>
 						{sub && <span className="text-xs text-muted-foreground truncate">{sub}</span>}
 					</div>
 				</div>

@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.30.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.30.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -593,6 +593,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.30.2 | Liebert/Vertiv units show a consistent model (falls back to sysDescr when the MIB has no model point) and the Device column lays every unit out the same way |
 | 0.30.1 | The SLA widget is now **Connectivity SLA**: compact (half the height), with a Winamp-style equaliser bar chart per period (hour/day/month) and the speed-test widget beside it |
 | 0.30.0 | **Internet SLA** widget (uptime from the Internet Probe monitors' packet loss, by hour/day/month) and a **Speed test** feature: each agent runs an Ookla speed test daily at a random time between midnight and 8am (plus on demand), shown on a Speed test page and as a landing-page widget with a 30-day sparkline; the agent installer adds the Ookla CLI |
 | 0.29.4 | Liebert/Vertiv cooling units read over SNMP (LGP MIB) now report just the main cooling metrics — return/supply air temperature, humidity, set points, fan and compressor/dehumidifier/reheat utilization, cold-aisle sensors and system state — instead of every point; they appear with AKCP sensors in a "Cooling & environment (SNMP)" section on the Cooling page |

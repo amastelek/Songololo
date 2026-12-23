@@ -259,9 +259,30 @@ var liebertModel = regexp.MustCompile(`(?i)^(system )?(unit |product )?model( nu
 // liebertSummaryTemp is the reading used for the table's Temp column.
 const liebertSummaryTemp = "return air temperature"
 
+// liebertModelFromDescr uses sysDescr as the model when the MIB has no model point, so
+// every Liebert unit shows a model (e.g. "PX033HAL") rather than falling back to the bare
+// vendor name. It ignores long, verbose descriptions and the bare vendor word.
+func liebertModelFromDescr(descr string) string {
+	d := strings.TrimSpace(descr)
+	if d == "" || len(d) > 28 || strings.ContainsAny(d, ";\n\r") {
+		return ""
+	}
+	if strings.EqualFold(d, "liebert") || strings.EqualFold(d, "vertiv") || strings.EqualFold(d, "emerson") {
+		return ""
+	}
+	return d
+}
+
 // collectLiebert reads the main cooling metrics a Liebert IntelliSlot/Unity card publishes
 // (LIEBERT-GP-FLEXIBLE-MIB), or temperatures and humidity from older cards.
 func collectLiebert(s *session, r *result) {
+	// if no model point is found below, fall back to sysDescr so the device always shows a
+	// model instead of the bare "Liebert" vendor name (keeps the Liebert fleet consistent)
+	defer func() {
+		if r.node.Model == "" {
+			r.node.Model = liebertModelFromDescr(r.node.SysDescr)
+		}
+	}()
 	f := lgp + ".9.20.1" // lgpFlexibleBasicEntry; .2.1 is the metric (SI) instance
 	lab := s.walk(f + ".10.1.2.1")
 	if len(lab) > 0 {
