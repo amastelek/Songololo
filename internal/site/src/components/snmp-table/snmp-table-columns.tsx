@@ -4,6 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table"
 import {
 	ActivityIcon,
 	ArrowDownUpIcon,
+	ChartLineIcon,
 	ClockIcon,
 	CpuIcon,
 	MemoryStickIcon,
@@ -16,7 +17,9 @@ import {
 	UsersIcon,
 	ZapIcon,
 } from "lucide-react"
+import { useState } from "react"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
+import { NodeTrafficDialog } from "@/components/snmp-table/node-traffic-dialog"
 import { DeviceWebLink } from "@/components/device-web-link"
 import { sortableHeader } from "@/components/ui/data-table-settings"
 import { deviceTypeLabels, formatBps, formatKwh, formatWatts, snmpDeviceType, snmpKind } from "@/lib/snmp"
@@ -56,6 +59,33 @@ export function SnmpStatusBadge({ status, error }: { status: string; error?: str
 }
 
 const notAvailable = <span className="ms-1.5 text-muted-foreground">-</span>
+
+/** Traffic cell: in/out rates plus a graph icon that opens the node's 24h traffic chart. */
+function TrafficCell({ node }: { node: SnmpNodeRecord }) {
+	const [open, setOpen] = useState(false)
+	if (!node.ifTotal) return notAvailable
+	return (
+		<div className="ms-1 flex items-center gap-2">
+			<div className="flex flex-col leading-tight tabular-nums text-xs">
+				<span>↓ {formatBps(node.netIn)}</span>
+				<span>↑ {formatBps(node.netOut)}</span>
+			</div>
+			<button
+				type="button"
+				onClick={(e) => {
+					e.stopPropagation()
+					setOpen(true)
+				}}
+				className="text-muted-foreground hover:text-foreground transition-colors p-1 -m-1 rounded"
+				title={t`24-hour traffic graph`}
+				aria-label={t`24-hour traffic graph`}
+			>
+				<ChartLineIcon className="size-4" />
+			</button>
+			{open && <NodeTrafficDialog node={node} open={open} onOpenChange={setOpen} />}
+		</div>
+	)
+}
 
 function pct(v?: number) {
 	if (v === undefined || v === null) return notAvailable
@@ -196,16 +226,7 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 		invertSorting: true,
 		meta: { label: () => t`Traffic`, Icon: ArrowDownUpIcon },
 		header: sortableHeader,
-		cell: ({ row }) => {
-			const { netIn, netOut, ifTotal } = row.original
-			if (!ifTotal) return notAvailable
-			return (
-				<div className="ms-1 flex flex-col leading-tight tabular-nums text-xs">
-					<span>↓ {formatBps(netIn)}</span>
-					<span>↑ {formatBps(netOut)}</span>
-				</div>
-			)
-		},
+		cell: ({ row }) => <TrafficCell node={row.original} />,
 	},
 	{
 		id: "ports",
