@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.28.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.28.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -54,6 +54,20 @@ trays**, plus status, error flags (low toner, jammed, door open...), page count,
 alerts and the panel text. The overview lists the lowest supply. Where a printer only
 says "some left" or "unknown" the bar is hatched. Printers list their RAM with nothing
 used, so memory isn't shown for them.
+
+### Device types
+
+The SNMP table's Device column has an icon and a type for each device (0.28.1): router,
+firewall, switch, access point, PDU, power distribution, UPS, power meter, cooling,
+environment sensor, gateway, printer, camera, storage or server. The agent decides it, in
+this order: the profiles the device answered (a UniFi AP, an APC rack PDU or panel,
+Liebert or pCOWeb cooling, a printer); what the device says it is (its model, description
+and maker: Catalyst and other switch models, ISR and UniFi gateways, FortiGate and other
+firewalls, EGX gateways, AKCP sensors, Windows hosts); wireless clients (an access point);
+then what it can do over standard MIBs: a bridge with 4 or more ports and 8 or more
+interfaces is a switch, IP forwarding without a bridge a router, and a device that only
+serves the application layer a server. Its name is used last. Devices on agents before
+0.28.1 get a guess in the UI from the same words, without the capabilities.
 
 ### Devices that report as Net-SNMP
 
@@ -114,7 +128,7 @@ one hop of switches at a time.
 Hosts where none of the credentials work are asked an SNMPv3 engine discovery at the same
 time (RFC 3414; it needs no credentials, and every SNMPv3-capable agent answers it, Net-SNMP
 included). Those that answer run SNMP with another community or user: the dialog lists them,
-and so does **SNMP runs, but the community didn't work** under the Nodes table, with the maker
+and so does **SNMP runs, but the community didn't work** under the SNMP table (0.28.1; before, under the Nodes table), with the maker
 from the engine ID, the node and its switch port. A host comes off that list when a later
 discovery gets in, or once it's added as a device. Agents that only run SNMPv1/v2c without v3
 can't be told apart from no SNMP.
@@ -479,6 +493,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.28.1 | SNMP table: each device gets a type (router, firewall, switch, access point, PDU, power distribution, UPS, power meter, cooling, environment sensor, gateway, printer, camera, storage, server) with an icon, from its profiles, model and description, then sysServices, IP forwarding and bridge ports; "SNMP runs, but the community didn't work" moved under the SNMP table; LLDP/CDP neighbours on an interface are an icon with the details on hover; AKCP vendor icon |
 | 0.28.0 | The Modbus device sheet says, when there are no readings, to check that the 2-wire meters on the serial bus are switched on; "no answer from that serial address" names a switched-off meter as a cause |
 | 0.27.9 | A gateway that gets its own request back (serial port set to 4-wire on a 2-wire bus) is reported as such, instead of its echo being read as a meter's answer |
 | 0.27.8 | **Identify** in the Modbus device sheet asks any unit what it is: device identification at all levels (function 43) and Report Slave ID (function 17), shown field by field and as hex with text |

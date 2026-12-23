@@ -1,0 +1,49 @@
+package snmppoll
+
+import (
+	"testing"
+
+	"github.com/henrygd/beszel/internal/entities/snmp"
+)
+
+func TestDeviceType(t *testing.T) {
+	sw := capabilities{services: 2, bridge: 52}
+	l3 := capabilities{services: 6, forwarding: true, bridge: 52}
+	rt := capabilities{services: 78, forwarding: true}
+	host := capabilities{services: 72}
+	cases := []struct {
+		name string
+		n    snmp.Node
+		c    capabilities
+		want string
+	}{
+		{"Cisco 2960XR", snmp.Node{Model: "WS-C2960XR-48LPS-I", Vendor: "Cisco", SysDescr: "Cisco IOS Software, C2960X Software", IfTotal: 54}, l3, TypeSwitch},
+		{"Cisco 2960X by its IOS image", snmp.Node{Vendor: "Cisco", Profiles: []string{"cisco-env"}, SysDescr: "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E8"}, capabilities{}, TypeSwitch},
+		{"Cisco 9300", snmp.Node{Vendor: "Cisco", SysDescr: "Cisco IOS Software [Bengaluru], Catalyst L3 Switch Software (CAT9K_IOSXE)"}, rt, TypeSwitch},
+		{"Cisco ISR 4331", snmp.Node{Vendor: "Cisco", SysDescr: "Cisco IOS Software [Fuji], ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), ISR4331"}, rt, TypeRouter},
+		{"Cisco 2911 router", snmp.Node{Vendor: "Cisco", SysDescr: "Cisco IOS Software, C2900 Software (C2900-UNIVERSALK9-M), Version 15.7(3)M, C2911"}, rt, TypeRouter},
+		{"UniFi switch by model", snmp.Node{Model: "USW-48-PoE", Vendor: "Ubiquiti", IfTotal: 52}, sw, TypeSwitch},
+		{"UniFi switch by bridge", snmp.Node{Vendor: "Ubiquiti", SysDescr: "Linux 3.6.5", IfTotal: 30}, sw, TypeSwitch},
+		{"UniFi gateway", snmp.Node{Vendor: "Ubiquiti", SysDescr: "Linux UDM-Pro 4.4.6", IfTotal: 14}, rt, TypeRouter},
+		{"UniFi AP", snmp.Node{Profiles: []string{"unifi-ap"}, Model: "U7-Pro"}, host, TypeAP},
+		{"APC panel", snmp.Node{Profiles: []string{"apc-isx"}, Model: "0G-9354-01", Vendor: "APC"}, host, TypePower},
+		{"APC rack PDU", snmp.Node{Profiles: []string{"apc-rpdu2"}, Vendor: "APC"}, host, TypePDU},
+		{"Liebert cooling", snmp.Node{Profiles: []string{"liebert"}, Vendor: "Liebert/Vertiv"}, host, TypeCooling},
+		{"Canon printer", snmp.Node{Profiles: []string{"printer"}, Model: "Canon iR-ADV C3525"}, host, TypePrinter},
+		{"Windows host", snmp.Node{Vendor: "Microsoft", SysDescr: "Hardware: Intel64 Family 6 Model 85 - Software: Windows Version 6.3", IfTotal: 12}, host, TypeServer},
+		{"FortiGate", snmp.Node{Vendor: "Fortinet", Model: "FortiGate-100F", IfTotal: 30}, rt, TypeFirewall},
+		{"MikroTik CRS switch", snmp.Node{Profiles: []string{"mikrotik"}, Model: "CRS326-24G-2S+", IfTotal: 28}, sw, TypeSwitch},
+		{"MikroTik router", snmp.Node{Profiles: []string{"mikrotik"}, Model: "CCR2004-16G-2S+", IfTotal: 18}, rt, TypeRouter},
+		{"AKCP", snmp.Node{Vendor: "AKCP", SysDescr: "sensorProbe8-X20"}, host, TypeSensor},
+		{"EGX gateway", snmp.Node{Vendor: "Schneider Electric", SysDescr: "PowerLogic EGX150"}, host, TypeGateway},
+		{"Phoenix Contact switch", snmp.Node{Vendor: "Phoenix Contact", SysDescr: "FL SWITCH 2208", IfTotal: 10}, sw, TypeSwitch},
+		{"unknown router by forwarding", snmp.Node{SysDescr: "Linux 5.10", IfTotal: 4}, rt, TypeRouter},
+		{"nothing to go on", snmp.Node{SysDescr: "embedded"}, capabilities{}, ""},
+		{"a name alone", snmp.Node{SysName: "PDU 3A", SysDescr: "embedded"}, capabilities{}, TypePDU},
+	}
+	for _, c := range cases {
+		if got := deviceType(&c.n, c.c); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

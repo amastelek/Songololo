@@ -16,9 +16,10 @@ import {
 	UsersIcon,
 	ZapIcon,
 } from "lucide-react"
+import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { DeviceWebLink } from "@/components/device-web-link"
 import { sortableHeader } from "@/components/ui/data-table-settings"
-import { formatBps, formatKwh, formatWatts, snmpKind } from "@/lib/snmp"
+import { deviceTypeLabels, formatBps, formatKwh, formatWatts, snmpDeviceType, snmpKind } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
 import { cn, decimalString, hourWithSeconds, secondsToUptimeString } from "@/lib/utils"
 import type { SnmpNodeRecord } from "@/types"
@@ -100,17 +101,30 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 	},
 	{
 		id: "kind",
-		accessorFn: (record) => `${snmpKind(record)} ${record.model}`,
+		accessorFn: (record) => {
+			const type = snmpDeviceType(record)
+			return `${type ? deviceTypeLabels[type]?.() : ""} ${snmpKind(record)} ${record.model}`
+		},
 		meta: { label: () => t`Device`, Icon: TagIcon },
 		header: sortableHeader,
-		cell: ({ row }) => (
-			<div className="ms-1.5 flex flex-col min-w-0 max-w-56 leading-tight">
-				<span className="truncate">{row.original.model || snmpKind(row.original) || "-"}</span>
-				<span className="text-xs text-muted-foreground truncate">
-					{row.original.model ? snmpKind(row.original) : ""}
-				</span>
-			</div>
-		),
+		cell: ({ row }) => {
+			const n = row.original
+			const type = snmpDeviceType(n)
+			const kind = snmpKind(n)
+			const typeLabel = type ? (deviceTypeLabels[type]?.() ?? "") : ""
+			const sub = [typeLabel, n.model && kind.toLowerCase() !== typeLabel.toLowerCase() ? kind : ""]
+				.filter(Boolean)
+				.join(" · ")
+			return (
+				<div className="ms-1.5 flex items-center gap-2.5 min-w-0 max-w-64">
+					<DeviceTypeIcon type={type} />
+					<div className="flex flex-col min-w-0 leading-tight">
+						<span className="truncate">{n.model || kind || "-"}</span>
+						{sub && <span className="text-xs text-muted-foreground truncate">{sub}</span>}
+					</div>
+				</div>
+			)
+		},
 	},
 	{
 		id: "cpu",

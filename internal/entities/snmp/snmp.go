@@ -169,6 +169,9 @@ type Node struct {
 	// Tables are the device's MAC, ARP and neighbour tables, sent every TablesInterval
 	// (not on every poll) for the Nodes app. Not stored with the node.
 	Tables *Tables `json:"-" cbor:"31,keyasint,omitempty"`
+	// Type: router, firewall, switch, ap, pdu, power, ups, meter, cooling, sensor,
+	// gateway, printer, camera, storage or server; "" when unknown (fork addition)
+	Type string `json:"type,omitempty" cbor:"32,keyasint,omitempty"`
 }
 
 // Stats is the compact per-node chart sample stored in snmp_stats.

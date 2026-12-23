@@ -21,6 +21,7 @@ func TestIconForOwnIcons(t *testing.T) {
 	for _, c := range []struct{ mac, want string }{
 		{"a4:14:37:00:00:01", "hikvision"},
 		{"C0-56-E3-00-00-01", "hikvision"},
+		{"00:0b:dc:12:34:56", "akcp"},
 		{"08:ed:ed:1a:a0:4e", "dahua"},
 		{"bc:32:5f:00:00:01", "dahua"},
 		{"00:11:2d:ff:e2:b4", "ipulse"},

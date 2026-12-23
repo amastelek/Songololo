@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { useEffect, useMemo, useState } from "react"
+import { DeviceWebLink } from "@/components/device-web-link"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { pb } from "@/lib/api"
 import { $allSystemsById } from "@/lib/stores"
@@ -24,16 +25,30 @@ interface NoCredRecord {
 }
 
 export function NoCredentialList({
-	nodes,
+	nodes: given,
 	onSelect,
 }: {
-	nodes: NetworkNodeRecord[] | null | undefined
-	onSelect: (n: NetworkNodeRecord) => void
+	/** the Nodes table, if the page has it; otherwise the nodes of the listed hosts are loaded */
+	nodes?: NetworkNodeRecord[] | null
+	onSelect?: (n: NetworkNodeRecord) => void
 }) {
 	const { t } = useLingui()
 	const systems = useStore($allSystemsById)
 	const [list, setList] = useState<NoCredRecord[] | null>(null)
 	const [configured, setConfigured] = useState<Set<string>>(new Set())
+	const [loaded, setLoaded] = useState<NetworkNodeRecord[] | null>(null)
+	const nodes = given ?? loaded
+
+	// no Nodes table given: load the nodes of the listed hosts, for their MAC, maker and port
+	useEffect(() => {
+		if (given !== undefined || !list?.length) return
+		const ips = [...new Set(list.map((r) => r.host))].slice(0, 100)
+		const filter = ips.map((ip) => pb.filter("ip = {:ip}", { ip })).join(" || ")
+		pb.collection<NetworkNodeRecord>("network_nodes")
+			.getFullList({ filter, requestKey: "snmp-nocred-nodes" })
+			.then(setLoaded)
+			.catch(() => setLoaded([]))
+	}, [given, list])
 
 	useEffect(() => {
 		const load = async () => {
@@ -116,17 +131,24 @@ export function NoCredentialList({
 							const n = byIp.get(`${r.system}|${r.host}`)
 							return (
 								<tr key={r.id} className="border-b last:border-0 align-top [&>td]:px-3 [&>td]:py-2">
-									<td className="font-mono text-xs whitespace-nowrap">{r.host}</td>
+									<td className="font-mono text-xs whitespace-nowrap">
+										<DeviceWebLink host={r.host} />
+									</td>
 									<td>
 										<div>{r.maker || t`Unknown maker`}</div>
 										<div className="font-mono text-[0.7rem] text-muted-foreground break-all">{r.engine_id}</div>
 									</td>
 									<td>
-										{n ? (
+										{n && onSelect ? (
 											<button type="button" className="text-start hover:underline" onClick={() => onSelect(n)}>
 												<span className="font-mono text-xs">{n.mac}</span>
 												{n.vendor && <span className="block text-xs text-muted-foreground">{n.vendor}</span>}
 											</button>
+										) : n ? (
+											<>
+												<span className="font-mono text-xs">{n.mac}</span>
+												{n.vendor && <span className="block text-xs text-muted-foreground">{n.vendor}</span>}
+											</>
 										) : r.mac ? (
 											<span className="font-mono text-xs">{r.mac}</span>
 										) : null}

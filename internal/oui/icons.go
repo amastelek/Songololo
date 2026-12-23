@@ -55,6 +55,7 @@ var prefixIcons = map[string]string{
 	"00112d": "ipulse",
 	"000299": "vertiv", // Apex, Inc.: Avocent, now Vertiv
 	"008067": "apc",    // Square D: Schneider Electric, like APC
+	"000bdc": "akcp",   // AKCP sensorProbe and SecurityProbe
 }
 
 // Songololo's own icons by maker name, checked before NeDi's rules and their skips.
@@ -66,6 +67,7 @@ var ownIcons = []struct {
 	{regexp.MustCompile(`(?i)\bdahua\b`), "dahua"},
 	{regexp.MustCompile(`(?i)\bipulse\b`), "ipulse"},
 	{regexp.MustCompile(`(?i)\bvertiv\b`), "vertiv"},
+	{regexp.MustCompile(`(?i)\bakcp\b`), "akcp"},
 }
 
 // Makers whose names trip a broader NeDi rule ("Hangzhou Hikvision" is not HP).

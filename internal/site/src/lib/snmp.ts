@@ -1,11 +1,12 @@
 /* SNMP poller helpers (fork addition) */
+import { t } from "@lingui/core/macro"
 import { pb } from "@/lib/api"
 import { decimalString, formatBytes } from "@/lib/utils"
 import type { SnmpDeviceRecord, SnmpDiscoveryState, SnmpNodeRecord } from "@/types"
 
 /** Fields of snmp_nodes for tables (without the large JSON lists) */
 export const snmpNodeListFields =
-	"id,system,device,name,host,status,profiles,model,vendor,sysDescr,sysName,location,uptime,summary,netIn,netOut,ifUp,ifTotal,pollMs,polled,error,updated"
+	"id,system,device,name,host,status,profiles,model,vendor,sysDescr,sysName,location,uptime,summary,netIn,netOut,ifUp,ifTotal,pollMs,polled,error,updated,devType"
 
 export const snmpProfileLabels: Record<string, string> = {
 	"apc-rpdu2": "APC PDU",
@@ -18,6 +19,71 @@ export const snmpProfileLabels: Record<string, string> = {
 	"cisco-env": "Cisco",
 	printer: "Printer",
 	modbus: "PowerLogic (Modbus)",
+}
+
+/**
+ * What a polled device is (fork addition): the agent sends it (devType); for older
+ * agents a guess from the same words. Keep in step with agent/snmppoll/devtype.go.
+ */
+export const deviceTypeLabels: Record<string, () => string> = {
+	router: () => t`Router`,
+	firewall: () => t`Firewall`,
+	switch: () => t`Switch`,
+	ap: () => t`Access point`,
+	pdu: () => t`PDU`,
+	power: () => t`Power distribution`,
+	ups: () => t`UPS`,
+	meter: () => t`Power meter`,
+	cooling: () => t`Cooling`,
+	sensor: () => t`Environment sensor`,
+	gateway: () => t`Gateway`,
+	printer: () => t`Printer`,
+	camera: () => t`Camera`,
+	storage: () => t`Storage`,
+	server: () => t`Server`,
+}
+
+const typeGuesses: [RegExp, string][] = [
+	[/fortigate|fortinet|palo ?alto|pan-os|sonicwall|\bASA ?\d|firepower|pfsense|opnsense|watchguard|sophos|check ?point|\bSRX ?\d/i, "firewall"],
+	[/\bEGX ?\d|link ?150|com'?x|modbus gateway|nport|serial (device )?server/i, "gateway"],
+	[/\bAKCP\b|sensorprobe|securityprobe|netbotz|environmental monitor/i, "sensor"],
+	[/smart-?ups|symmetra|\bUPS\b|galaxy ?\d|powerware|eaton 9/i, "ups"],
+	[/rack ?pdu|\bePDU\b|\bPDU\b|raritan|server technology|sentry/i, "pdu"],
+	[/transfer switch|\bATS\b|power distribution|\bPDP\b|busway|\bRPP\b|\bISX\b|infrastruxure/i, "power"],
+	[/power ?meter|\bPM ?\d{3,4}\b|\biEM ?\d|\bION ?\d|energy meter/i, "meter"],
+	[/liebert|airedale|pcoweb|carel|stulz|uniflair|\bCRAC\b|chiller|cooling/i, "cooling"],
+	[/printer|laserjet|officejet|imagerunner|\biR-?ADV|bizhub|ecosys|workcentre|\bMFP\b/i, "printer"],
+	[/hikvision|dahua|ip camera|\bNVR\b|\bDVR\b|network camera/i, "camera"],
+	[/synology|diskstation|qnap|netapp|truenas|\bNAS\b/i, "storage"],
+	[/\bU(AP|6|7)[- ]|unifi ap|\bUAP\b|aironet|access point/i, "ap"],
+	[/\bUDM\b|dream machine|\bUSG\b|\bUXG\b|\bUCG\b|edgerouter|\bISR ?\d|\bASR ?\d|routeros|\bCCR\d/i, "router"],
+	[/\bC(2950|2960|2970|3[5-9][0-9]0|4500|6500|6800|9[2-6]00|1000)[A-Z0-9]*[ -]|\bCAT[39]K|\bIE[- ]?\d{4}/i, "switch"],
+	[/\bC(8[0-9]0|1[19][0-9]{2}|29[0-5]1|39[0-5]5|4[34][0-9]1)\b|\bISR4/i, "router"],
+	[/\bUSW\b|\bUS-\d|\bWS-C|catalyst|nexus|\bC9[23]00|\bSG\d{3}|\bCBS\d{3}|\bCRS\d|procurve|\bFL SWITCH\b|edgeswitch|\bswitch\b/i, "switch"],
+	[/windows|hardware: (intel|amd)|esxi|vmware|proxmox|idrac|supermicro|poweredge|proliant/i, "server"],
+]
+
+const profileTypes: Record<string, string> = {
+	"unifi-ap": "ap",
+	"apc-rpdu2": "pdu",
+	"apc-rpdu": "pdu",
+	"apc-isx": "power",
+	liebert: "cooling",
+	pcoweb: "cooling",
+	printer: "printer",
+	modbus: "meter",
+}
+
+/** the device's type: from the agent, else guessed from its profiles and words */
+export function snmpDeviceType(
+	node: Pick<SnmpNodeRecord, "profiles" | "vendor" | "model" | "sysDescr" | "name"> & { devType?: string }
+): string {
+	if (node.devType) return node.devType
+	for (const p of (node.profiles || "").split(",")) if (profileTypes[p]) return profileTypes[p]
+	const own = `${node.model} ${node.sysDescr} ${node.vendor}`
+	for (const [re, type] of typeGuesses) if (re.test(own)) return type
+	for (const [re, type] of typeGuesses) if (re.test(node.name)) return type
+	return ""
 }
 
 /** Short device kind for a node, from its detected profiles */

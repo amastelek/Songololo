@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { ChevronDownIcon, ChevronRightIcon, ArrowLeftRightIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { Separator } from "@/components/ui/separator"
 import { pb } from "@/lib/api"
@@ -238,13 +239,33 @@ function InterfaceRow({
 				<td title={i.a}>
 					{i.n}
 					{i.a && i.a !== i.n ? <span className="text-muted-foreground"> {i.a}</span> : null}
-					{neighbours?.map((nb, k) => (
-						<span key={k} className="ms-2 inline-flex items-center gap-1 text-xs text-muted-foreground">
-							<ArrowLeftRightIcon className="size-3" />
-							{nb.name || nb.mac}
-							{nb.remPort ? ` ${nb.remPort}` : ""}
-						</span>
-					))}
+					{neighbours && neighbours.length > 0 && (
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<button
+									type="button"
+									className="ms-2 inline-flex items-center gap-0.5 align-middle text-xs text-muted-foreground hover:text-foreground"
+									aria-label={neighbours.map((nb) => nb.name || nb.mac).join(", ")}
+								>
+									<ArrowLeftRightIcon className="size-3.5" />
+									{neighbours.length > 1 && neighbours.length}
+								</button>
+							</TooltipTrigger>
+							<TooltipContent className="max-w-md">
+								<div className="space-y-1.5 py-0.5">
+									{neighbours.map((nb, k) => (
+										<div key={k} className="leading-snug">
+											<div className="font-medium">{nb.name || nb.mac}</div>
+											<div className="opacity-80">
+												{[nb.remPort, nb.addr, nb.proto?.toUpperCase()].filter(Boolean).join(" · ")}
+											</div>
+											{nb.desc && <div className="opacity-70 whitespace-normal">{nb.desc}</div>}
+										</div>
+									))}
+								</div>
+							</TooltipContent>
+						</Tooltip>
+					)}
 				</td>
 				<td className={i.o === 1 ? "text-green-600 dark:text-green-500" : i.ad === 2 ? "text-muted-foreground" : ""}>
 					{i.ad === 2 ? "admin down" : (operStatus[i.o] ?? (i.o || ""))}

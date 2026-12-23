@@ -1,6 +1,7 @@
 import { useLingui } from "@lingui/react/macro"
 import { lazy, memo, Suspense, useEffect, useState } from "react"
 import { FooterRepoLink } from "@/components/footer-repo-link"
+import { NoCredentialList } from "@/components/nodes/no-credential"
 import SnmpTable from "@/components/snmp-table/snmp-table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
@@ -24,6 +25,7 @@ export default memo(() => {
 				</TabsList>
 				<TabsContent value="nodes" className="mt-0">
 					<SnmpTable />
+					<NoCredentialList />
 				</TabsContent>
 				<TabsContent value="devices" className="mt-0">
 					<Suspense>{tab === "devices" && <SnmpDevicesList />}</Suspense>

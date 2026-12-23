@@ -26,6 +26,8 @@ import {
 	formatWatts,
 	projectKwh,
 	snmpKind,
+	deviceTypeLabels,
+	snmpDeviceType,
 	ymonth,
 	ymonthLabel,
 } from "@/lib/snmp"
@@ -129,7 +131,12 @@ export function SnmpNodeSheet({
 					</SheetTitle>
 					<SheetDescription>
 						<DeviceWebLink host={n.host} />
-						{[snmpKind(n), n.model, system ? t`polled by ${system.name}` : ""]
+						{[
+							deviceTypeLabels[snmpDeviceType(n)]?.(),
+							snmpKind(n),
+							n.model,
+							system ? t`polled by ${system.name}` : "",
+						]
 							.filter(Boolean)
 							.map((x) => ` · ${x}`)
 							.join("")}

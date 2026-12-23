@@ -998,6 +998,8 @@ export interface SnmpNodeRecord extends RecordModel {
 	polled: number
 	error: string
 	updated: number
+	/** router, switch, ap, pdu, ... from the agent (fork addition) */
+	devType?: string
 }
 
 export interface SnmpEnergyRecord extends RecordModel {

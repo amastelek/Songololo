@@ -19,7 +19,8 @@ var RedetectInterval = 24 * time.Hour
 type State struct {
 	Profiles  []string
 	Detected  time.Time
-	Ident     identity  // who makes a device that reports a generic Net-SNMP identity
+	Ident     identity // who makes a device that reports a generic Net-SNMP identity
+	caps      capabilities
 	tablesAt  time.Time // last MAC/ARP table read
 	tablesSum string    // what the last read found, shown on the node
 	ifPrev    map[uint32]ifCounters
@@ -40,6 +41,7 @@ func Poll(t snmp.Target, st *State) *snmp.Node {
 	}()
 	if t.Version == snmp.VersionModbus {
 		pollModbus(t, n)
+		n.Type = TypeMeter
 		return n
 	}
 	s, err := dial(t)
@@ -57,6 +59,7 @@ func Poll(t snmp.Target, st *State) *snmp.Node {
 
 	if st.Profiles == nil || time.Since(st.Detected) > RedetectInterval {
 		st.Profiles = detect(s, n)
+		_ = safe(func() { st.caps = readCapabilities(s) })
 		st.Ident = identity{}
 		if genericEnterprise(n.SysObjectID) {
 			_ = safe(func() { st.Ident = identify(s, n) })
@@ -106,6 +109,7 @@ func Poll(t snmp.Target, st *State) *snmp.Node {
 		n.Model = guessModel(n)
 	}
 	summarize(n)
+	n.Type = deviceType(n, st.caps)
 	n.Error = strings.Join(errs, "; ")
 	return n
 }
