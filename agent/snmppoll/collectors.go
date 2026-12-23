@@ -237,29 +237,60 @@ func probeLiebert(s *session) bool {
 	return len(s.walk(lgp+".9.20.1.10")) > 0 || len(s.walk(lgp+".4.1.3.3.1.3")) > 0
 }
 
-var modelLabel = regexp.MustCompile(`(?i)^(model|unit model|product model|model number)`)
+// liebertKeep matches the main, readable cooling metrics a Liebert/Vertiv unit publishes
+// in its flexible point table. The table also carries hundreds of event-control, event-
+// type, threshold, dead-band, run-hours and "inactive event" rows, plus a Fahrenheit copy
+// of every temperature; those are not readings, so they are left out.
+var liebertKeep = regexp.MustCompile(`(?i)^(` +
+	`return air temperature|supply air temperature|` +
+	`return humidity|supply humidity|adjusted humidity|` +
+	`air temperature set point|supply air temperature set point|humidity set point|` +
+	`fan speed|` +
+	`(compressor|dehumidifier|reheat|humidifier|cooling|heating|free cooling) utilization|` +
+	`cold aisle sensor \d+ (temperature|humidity)|` +
+	`filter pressure drop|underflow static pressure|` +
+	`system status|system operating state|` +
+	`(fan|cooling|free cooling|compressor|humidifier|dehumidifier|electric reheat|hot water / hot gas) state` +
+	`)$`)
 
-// collectLiebert reads every data point a Liebert IntelliSlot/Unity card publishes
+// liebertModel matches the point that names the unit model.
+var liebertModel = regexp.MustCompile(`(?i)^(system )?(unit |product )?model( number)?$`)
+
+// liebertSummaryTemp is the reading used for the table's Temp column.
+const liebertSummaryTemp = "return air temperature"
+
+// collectLiebert reads the main cooling metrics a Liebert IntelliSlot/Unity card publishes
 // (LIEBERT-GP-FLEXIBLE-MIB), or temperatures and humidity from older cards.
 func collectLiebert(s *session, r *result) {
-	f := lgp + ".9.20.1" // lgpFlexibleBasicEntry
-	lab := s.walk(f + ".10")
+	f := lgp + ".9.20.1" // lgpFlexibleBasicEntry; .2.1 is the metric (SI) instance
+	lab := s.walk(f + ".10.1.2.1")
 	if len(lab) > 0 {
-		val, uni := s.walk(f+".20"), s.walk(f+".30")
+		val, uni := s.walk(f+".20.1.2.1"), s.walk(f+".30.1.2.1")
 		for _, i := range lab.keys() {
 			label := lab.str(i)
 			if label == "" {
 				continue
 			}
+			if r.node.Model == "" && liebertModel.MatchString(label) {
+				r.node.Model = val.str(i)
+			}
+			if !liebertKeep.MatchString(label) {
+				continue
+			}
 			text := val.str(i)
 			var x *float64
-			if n, err := strconv.ParseFloat(text, 64); err == nil {
+			if n, err := strconv.ParseFloat(strings.Replace(text, ",", ".", 1), 64); err == nil {
+				if n <= -32768 { // the unit's "unavailable" sentinel
+					continue
+				}
 				x = snmp.F(n)
 				text = ""
+			} else if text == "" || strings.EqualFold(text, "Unavailable") {
+				continue
 			}
 			r.m(snmp.CatCooling, "lgp."+i, label, x, unit(uni.str(i)), text)
-			if r.node.Model == "" && modelLabel.MatchString(label) {
-				r.node.Model = val.str(i)
+			if x != nil && strings.EqualFold(label, liebertSummaryTemp) {
+				r.node.Temp = x
 			}
 		}
 		return
@@ -284,6 +315,8 @@ func unit(u string) string {
 		return "C"
 	case "deg F", "degF":
 		return "F"
+	case "% RH", "%RH", "percent RH":
+		return "%"
 	}
 	return u
 }

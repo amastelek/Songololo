@@ -11,42 +11,32 @@ import type { SnmpMetric, SnmpNodeRecord } from "@/types"
 
 const SnmpNodeSheet = lazy(() => import("@/components/snmp-table/node-sheet").then((m) => ({ default: m.SnmpNodeSheet })))
 
-/** readings of a sensor node, split into temperature and humidity */
-function split(node: SnmpNodeRecord) {
-	const temps: SnmpMetric[] = []
-	const hums: SnmpMetric[] = []
-	for (const m of node.metrics ?? []) {
-		if (m.c !== "cooling" || m.v === undefined || m.v === null) continue
-		if (m.u === "C" || m.u === "F") temps.push(m)
-		else if (m.u === "%") hums.push(m)
-	}
-	return { temps, hums }
-}
+const coolingMetrics = (n: SnmpNodeRecord) => (n.metrics ?? []).filter((m) => m.c === "cooling")
+const hasCooling = (n: SnmpNodeRecord) => coolingMetrics(n).some((m) => m.u === "C" || m.u === "F" || m.u === "%")
 
 function range(ms: SnmpMetric[]) {
 	if (ms.length === 0) return null
 	let lo = Infinity
 	let hi = -Infinity
 	for (const m of ms) {
-		const v = m.v as number
-		if (v < lo) lo = v
-		if (v > hi) hi = v
+		if (m.v === undefined || m.v === null) continue
+		if (m.v < lo) lo = m.v
+		if (m.v > hi) hi = m.v
 	}
-	return { lo, hi }
+	return lo === Infinity ? null : { lo, hi }
 }
 
 function Reading({ m }: { m: SnmpMetric }) {
 	const alert = isSensorAlert(m.s)
+	const value =
+		m.v !== undefined && m.v !== null ? `${m.v}${m.u === "%" ? " %" : m.u ? ` °${m.u}` : ""}` : m.t || "—"
 	return (
 		<div className={cn("rounded-md border px-2.5 py-1.5 min-w-0", alert ? "border-red-500/40" : "border-border/60")}>
 			<div className="text-[0.7rem] text-muted-foreground truncate" title={m.l}>
 				{m.l}
 			</div>
 			<div className="flex items-baseline justify-between gap-1">
-				<span className="text-sm font-medium tabular-nums">
-					{m.v}
-					{m.u === "%" ? "%" : ` °${m.u}`}
-				</span>
+				<span className="text-sm font-medium tabular-nums truncate">{value}</span>
 				{m.s && m.s !== "Normal" && <span className={cn("text-[0.65rem] truncate", sensorStatusClass(m.s))}>{m.s}</span>}
 			</div>
 		</div>
@@ -54,12 +44,18 @@ function Reading({ m }: { m: SnmpMetric }) {
 }
 
 function SensorCard({ node, onOpen }: { node: SnmpNodeRecord; onOpen: (n: SnmpNodeRecord) => void }) {
-	const { temps, hums } = useMemo(() => split(node), [node])
-	const tr = range(temps)
-	const hr = range(hums)
+	const metrics = useMemo(() => coolingMetrics(node), [node])
+	const temps = metrics.filter((m) => m.u === "C" || m.u === "F")
+	const hums = metrics.filter((m) => m.u === "%" && /humidity|rh\b/i.test(m.l))
+	// a CRAC reports a system status; prefer it, else the number of sensors in alert
+	const sysStatus = metrics.find((m) => /system status|operating state/i.test(m.l) && m.t)
+	const alerts = useMemo(() => metrics.filter((m) => isSensorAlert(m.s)).length, [metrics])
+
+	const tr = range(temps.filter((m) => /return air|^temperature|air temp/i.test(m.l))) ?? range(temps)
+	const hr = range(hums.filter((m) => /return/i.test(m.l))) ?? range(hums)
 	const fmt = (r: { lo: number; hi: number } | null, suffix: string) =>
 		r ? (r.lo === r.hi ? `${r.lo}${suffix}` : `${r.lo}–${r.hi}${suffix}`) : null
-	const alerts = useMemo(() => [...temps, ...hums].filter((m) => isSensorAlert(m.s)).length, [temps, hums])
+
 	return (
 		<Card className="w-full px-3 py-4 sm:px-5">
 			<button type="button" className="w-full text-start" onClick={() => onOpen(node)}>
@@ -75,7 +71,12 @@ function SensorCard({ node, onOpen }: { node: SnmpNodeRecord; onOpen: (n: SnmpNo
 					{hr && (
 						<Badge variant="outline" className="gap-1">
 							<DropletIcon className="size-3" />
-							{fmt(hr, "%")}
+							{fmt(hr, " %")}
+						</Badge>
+					)}
+					{sysStatus && (
+						<Badge variant="outline" className={cn(sensorStatusClass(sysStatus.t))}>
+							{sysStatus.t}
 						</Badge>
 					)}
 					{alerts > 0 && (
@@ -84,14 +85,12 @@ function SensorCard({ node, onOpen }: { node: SnmpNodeRecord; onOpen: (n: SnmpNo
 						</Badge>
 					)}
 					<span className="text-xs text-muted-foreground ms-auto">
-						<Trans>
-							{temps.length + hums.length} readings · click for all
-						</Trans>
+						<Trans>{metrics.length} readings · click for all</Trans>
 					</span>
 				</div>
 			</button>
 			<div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-72 overflow-y-auto">
-				{[...temps, ...hums].map((m) => (
+				{metrics.map((m) => (
 					<Reading key={m.k} m={m} />
 				))}
 			</div>
@@ -99,7 +98,7 @@ function SensorCard({ node, onOpen }: { node: SnmpNodeRecord; onOpen: (n: SnmpNo
 	)
 }
 
-/** Environment sensors reported over SNMP (AKCP and other monitors) shown on the Cooling page. */
+/** Cooling units and environment monitors read over SNMP (Liebert/Vertiv, AKCP, ...), shown on the Cooling page. */
 export function EnvironmentSensors() {
 	const [nodes, setNodes] = useState<SnmpNodeRecord[] | null>(null)
 	const [sheetOpen, setSheetOpen] = useState(false)
@@ -108,11 +107,10 @@ export function EnvironmentSensors() {
 	const load = useCallback(async () => {
 		try {
 			const list = await pb.collection<SnmpNodeRecord>("snmp_nodes").getFullList({
-				filter: pb.filter("devType = {:t}", { t: "sensor" }),
+				sort: "name",
 				requestKey: "env-sensors",
 			})
-			// keep only ones that actually have temperature/humidity readings
-			setNodes(list.filter((n) => (n.metrics ?? []).some((m) => m.c === "cooling" && (m.u === "C" || m.u === "F" || m.u === "%"))))
+			setNodes(list.filter(hasCooling))
 		} catch (e) {
 			if (!(e as { isAbort?: boolean })?.isAbort) setNodes([])
 		}
@@ -139,12 +137,12 @@ export function EnvironmentSensors() {
 			<Card className="w-full px-3 py-5 sm:py-6 sm:px-6">
 				<CardHeader className="p-0">
 					<CardTitle className="mb-2">
-						<Trans>Environment sensors</Trans>
+						<Trans>Cooling &amp; environment (SNMP)</Trans>
 					</CardTitle>
 					<CardDescription>
 						<Trans>
-							Temperature and humidity from SNMP environment monitors (AKCP and similar). Click a device for all of its
-							readings.
+							Cooling units and environment monitors read over SNMP — Liebert/Vertiv CRAC units (main cooling metrics
+							only) and AKCP sensors. Click a device for all of its readings.
 						</Trans>
 					</CardDescription>
 				</CardHeader>
