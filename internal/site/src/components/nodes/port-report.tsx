@@ -9,7 +9,7 @@ import { pb } from "@/lib/api"
 import { cn, formatNumber } from "@/lib/utils"
 
 /**
- * Nodes reports (fork addition): the 20 switch ports nodes are connected to with the most
+ * Nodes reports (fork addition): the 40 switch ports nodes are connected to with the most
  * errors, or the most traffic, over the last hours, with the nodes on each port.
  */
 
@@ -128,7 +128,7 @@ export function PortReport({
 			<DialogContent className="w-[calc(100%-1rem)] max-w-6xl max-h-[90vh] overflow-auto p-4 sm:p-6">
 				<DialogHeader>
 					<DialogTitle>
-						{errors ? <Trans>Top 20 ports by errors</Trans> : <Trans>Top 20 ports by traffic</Trans>}
+						{errors ? <Trans>Top 40 ports by errors</Trans> : <Trans>Top 40 ports by traffic</Trans>}
 					</DialogTitle>
 					<DialogDescription>
 						{errors ? (

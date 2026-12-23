@@ -267,7 +267,7 @@ export default memo(() => {
 								variant="outline"
 								className="h-9"
 								onClick={() => setReport("errors")}
-								title={t`The 20 node ports with the most errors`}
+								title={t`The 40 node ports with the most errors`}
 							>
 								<OctagonAlertIcon className="size-4 me-1.5" />
 								<Trans>Top errors</Trans>
@@ -276,7 +276,7 @@ export default memo(() => {
 								variant="outline"
 								className="h-9"
 								onClick={() => setReport("traffic")}
-								title={t`The 20 node ports with the most traffic`}
+								title={t`The 40 node ports with the most traffic`}
 							>
 								<ActivityIcon className="size-4 me-1.5" />
 								<Trans>Top traffic</Trans>

@@ -14,11 +14,11 @@ import (
 	"github.com/henrygd/beszel/internal/hub/portstats"
 )
 
-// Nodes reports (fork addition): the 20 switch ports with the most errors, or the most
+// Nodes reports (fork addition): the 40 switch ports with the most errors, or the most
 // traffic, among the ports nodes are connected to, with the nodes on each. Totals come
 // from portstats, so they cover at most the time since the hub started.
 
-const reportRows = 20
+const reportRows = 40
 
 type reportNode struct {
 	ID     string `json:"id"`
