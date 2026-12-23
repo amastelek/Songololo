@@ -14,6 +14,7 @@ import (
 type result struct {
 	node    *snmp.Node
 	target  snmp.Target
+	st      *State         // between polls; nil in some tests
 	metrics map[string]int // key -> index in node.Metrics
 	meters  map[string]int
 }

@@ -26,6 +26,7 @@ type State struct {
 	tablesSum string    // what the last read found, shown on the node
 	ifPrev    map[uint32]ifCounters
 	ifAt      time.Time
+	cpuPrev   *cpuRaw // last UCD raw CPU counters, for a load where the device's own is stuck
 }
 
 // Poll reads one target and returns its node. It never returns nil.
@@ -56,7 +57,7 @@ func Poll(t snmp.Target, st *State) *snmp.Node {
 		return n
 	}
 	n.Status = snmp.StatusUp
-	r := &result{node: n, target: t, metrics: map[string]int{}, meters: map[string]int{}}
+	r := &result{node: n, target: t, st: st, metrics: map[string]int{}, meters: map[string]int{}}
 
 	if st.Profiles == nil || time.Since(st.Detected) > RedetectInterval {
 		st.Profiles = detect(s, n)

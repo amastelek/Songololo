@@ -131,3 +131,23 @@ func TestPhoenixPLC(t *testing.T) {
 		t.Fatalf("S7 type %q", got)
 	}
 }
+
+// A UniFi switch that reports 100 % CPU and 0 % idle: the raw counters give the load.
+func TestCPUShare(t *testing.T) {
+	st := &State{}
+	// RVITCHotelAgg01's counters: user 1330350, system 16198861, softirq 34154, idle 50917645
+	first := cpuShare(cpuRaw{busy: 1330350 + 16198861 + 34154, idle: 50917645}, st)
+	if *first != 25.6 {
+		t.Fatalf("since boot %v", *first)
+	}
+	// 10 s later: 300 busy and 700 idle ticks more
+	next := cpuShare(cpuRaw{busy: 1330350 + 16198861 + 34154 + 300, idle: 50917645 + 700}, st)
+	if *next != 30 {
+		t.Fatalf("since last poll %v", *next)
+	}
+	// a 32-bit counter wrapped: back to the share since boot
+	wrapped := cpuShare(cpuRaw{busy: 100, idle: 300}, st)
+	if *wrapped != 25 {
+		t.Fatalf("after wrap %v", *wrapped)
+	}
+}

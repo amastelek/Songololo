@@ -67,6 +67,13 @@ func collectHost(s *session, r *result) {
 			r.node.Cpu = snmp.F(100 - *idle)
 		}
 	}
+	if r.node.Cpu != nil && *r.node.Cpu >= 99.5 {
+		// some firmware (older UniFi switches) reports 100 % with 0 % idle all the time;
+		// the raw CPU counters, where it has them, tell the real load
+		if c := rawCPULoad(s, r.st); c != nil {
+			r.node.Cpu = c
+		}
+	}
 	r.m(snmp.CatHealth, "h.cpu", "CPU load", r.node.Cpu, "%", "")
 
 	memTotal := 0.0
@@ -313,4 +320,59 @@ func delta(prev, cur uint64) uint64 {
 
 func round1(v float64) float64 {
 	return math.Round(v*10) / 10
+}
+
+// UCD-SNMP-MIB raw CPU counters (ticks): user, nice, system, idle, wait, kernel,
+// interrupt, softirq, steal.
+var cpuRawOIDs = []string{
+	"1.3.6.1.4.1.2021.11.50.0", "1.3.6.1.4.1.2021.11.51.0", "1.3.6.1.4.1.2021.11.52.0",
+	"1.3.6.1.4.1.2021.11.53.0", "1.3.6.1.4.1.2021.11.54.0", "1.3.6.1.4.1.2021.11.55.0",
+	"1.3.6.1.4.1.2021.11.56.0", "1.3.6.1.4.1.2021.11.61.0", "1.3.6.1.4.1.2021.11.64.0",
+}
+
+type cpuRaw struct{ busy, idle float64 }
+
+// rawCPULoad is the share of non-idle ticks since the last poll (since boot on the
+// first, or when a 32-bit counter wrapped). nil when the device has no raw counters.
+func rawCPULoad(s *session, st *State) *float64 {
+	v, err := s.get(cpuRawOIDs...)
+	if err != nil {
+		return nil
+	}
+	var now cpuRaw
+	got := false
+	for i, o := range cpuRawOIDs {
+		f := scalar(v, o, 1)
+		if f == nil {
+			continue
+		}
+		got = true
+		switch i {
+		case 3, 4: // idle, and waiting for I/O, which is idle time too
+			now.idle += *f
+		case 5:
+			// kernel ticks are usually counted in system already; leave them out
+		default:
+			now.busy += *f
+		}
+	}
+	if !got || now.busy+now.idle <= 0 {
+		return nil
+	}
+	return cpuShare(now, st)
+}
+
+// cpuShare is the busy share of ticks since the previous sample kept in st.
+func cpuShare(now cpuRaw, st *State) *float64 {
+	busy, total := now.busy, now.busy+now.idle
+	if st != nil {
+		if p := st.cpuPrev; p != nil {
+			db, di := now.busy-p.busy, now.idle-p.idle
+			if db >= 0 && di >= 0 && db+di > 0 {
+				busy, total = db, db+di
+			}
+		}
+		st.cpuPrev = &now
+	}
+	return snmp.F(round1(100 * busy / total))
 }

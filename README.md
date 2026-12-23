@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.28.6** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.28.7** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -501,6 +501,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.28.7 | Devices that report a stuck 100 % CPU with 0 % idle (older UniFi switches) show their real load, from the raw CPU counters (UCD-SNMP-MIB), between polls |
 | 0.28.6 | New device type PLC (Phoenix Contact AXC/ILC/PLCnext, Siemens S7, Allen-Bradley Logix, Modicon, WAGO, Beckhoff), with a chip icon; Phoenix Contact controllers named from their description (AXC F 2152) |
 | 0.28.5 | Cisco devices are named from their IOS image (C2960X Software → Catalyst 2960X); the ENTITY-MIB model name (a part number such as WS-C2960X-48LPS-L) is read with the profiles and added to the model, or stands in where none is known |
 | 0.28.4 | Top errors and Top traffic port reports list 40 ports each; RT Systems TM2/TM3 units show as RT Systems environment sensors with their model |
