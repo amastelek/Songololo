@@ -79,3 +79,16 @@ func TestUDMPro(t *testing.T) {
 		t.Fatalf("switch model %q", m)
 	}
 }
+
+// An RT Systems TM2: its maker, model and an environment sensor.
+func TestRTSystems(t *testing.T) {
+	n := snmp.Node{SysDescr: "RT Systems TM2 Unit, MB SW Ver Ver 3.09, Webserver Ver 4.3", SysObjectID: "1.3.6.1.4.1.32278.1", SysName: "TM2", IfTotal: 1}
+	n.Vendor = vendorName(n.SysObjectID, n.SysDescr, nil)
+	n.Model = guessModel(&n)
+	if n.Vendor != "RT Systems" || n.Model != "TM2" {
+		t.Fatalf("vendor %q model %q", n.Vendor, n.Model)
+	}
+	if got := deviceType(&n, capabilities{services: 72}); got != TypeSensor {
+		t.Fatalf("type %q", got)
+	}
+}

@@ -493,7 +493,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
-| 0.28.4 | Top errors and Top traffic port reports list 40 ports each |
+| 0.28.4 | Top errors and Top traffic port reports list 40 ports each; RT Systems TM2/TM3 units show as RT Systems environment sensors with their model |
 | 0.28.3 | UniFi gateways that describe themselves as "Ubiquiti UniFi UDM-Pro 6.0.19 ..." show their model (UniFi UDM-Pro) |
 | 0.28.2 | SNMP devices of Square D's enterprise (3833, such as EGX gateways) show as APC/Schneider Electric (as do APC's, 318), and a description like "Schneider Electric - EGX100MG" gives the model |
 | 0.28.1 | SNMP table: each device gets a type (router, firewall, switch, access point, PDU, power distribution, UPS, power meter, cooling, environment sensor, gateway, printer, camera, storage, server) with an icon, from its profiles, model and description, then sysServices, IP forwarding and bridge ports; "SNMP runs, but the community didn't work" moved under the SNMP table; LLDP/CDP neighbours on an interface are an icon with the details on hover; AKCP vendor icon |

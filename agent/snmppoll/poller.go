@@ -209,8 +209,9 @@ func remove(s []string, v string) []string {
 // ---------------------------------------------------------------- naming
 
 var enterprises = map[int]string{
-	3833: "APC/Schneider Electric", // Square D: EGX gateways, PowerLogic meters
-	2: "IBM", 9: "Cisco", 11: "HPE", 43: "3Com", 45: "Avaya", 171: "D-Link", 207: "Allied Telesis",
+	3833:  "APC/Schneider Electric", // Square D: EGX gateways, PowerLogic meters
+	32278: "RT Systems",             // TM2/TM3 environment monitors
+	2:     "IBM", 9: "Cisco", 11: "HPE", 43: "3Com", 45: "Avaya", 171: "D-Link", 207: "Allied Telesis",
 	311: "Microsoft", 318: "APC/Schneider Electric", 476: "Liebert/Vertiv", 534: "Eaton", 674: "Dell", 1588: "Brocade",
 	1916: "Extreme", 1991: "Foundry", 2011: "Huawei", 2021: "UCD", 2272: "Nortel", 2636: "Juniper",
 	3375: "F5", 3808: "CyberPower", 4413: "Broadcom", 4526: "Netgear", 5596: "Tandberg", 6027: "Force10",
@@ -277,11 +278,17 @@ var reSchneiderModel = regexp.MustCompile(`(?i)^\s*(?:Schneider Electric|Square 
 // reUniFiModel: UniFi gateways describe themselves as "Ubiquiti UniFi UDM-Pro 6.0.19 Linux ...".
 var reUniFiModel = regexp.MustCompile(`^\s*Ubiquiti\s+UniFi\s+([A-Za-z][\w+-]*)\s+v?\d`)
 
+// reRTSystemsModel: "RT Systems TM2 Unit, MB SW Ver Ver 3.09, ..."
+var reRTSystemsModel = regexp.MustCompile(`^\s*RT Systems\s+(\w+)\s+Unit\b`)
+
 func guessModel(n *snmp.Node) string {
 	if m := reModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return m[2]
 	}
 	if m := reSchneiderModel.FindStringSubmatch(n.SysDescr); m != nil {
+		return m[1]
+	}
+	if m := reRTSystemsModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return m[1]
 	}
 	if m := reUniFiModel.FindStringSubmatch(n.SysDescr); m != nil {

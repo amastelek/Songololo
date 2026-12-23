@@ -62,7 +62,7 @@ var typeRules = []struct {
 }{
 	{regexp.MustCompile(`(?i)fortigate|fortinet|palo ?alto|pan-os|sonicwall|\bASA ?\d|firepower|pfsense|opnsense|watchguard|sophos|check ?point|\bSRX ?\d|barracuda|untangle`), TypeFirewall},
 	{regexp.MustCompile(`(?i)\bEGX ?\d|link ?150|com'?x|modbus gateway|nport|serial (device )?server|ECI ?850|TCSEGW`), TypeGateway},
-	{regexp.MustCompile(`(?i)\bAKCP\b|sensorprobe|securityprobe|netbotz|environmental monitor|\bEMU\b|room ?alert|\bENVIROMUX`), TypeSensor},
+	{regexp.MustCompile(`(?i)\bAKCP\b|sensorprobe|securityprobe|netbotz|environmental monitor|\bEMU\b|room ?alert|\bENVIROMUX|RT Systems`), TypeSensor},
 	{regexp.MustCompile(`(?i)smart-?ups|symmetra|\bUPS\b|galaxy ?\d|powerware|eaton 9|\bMGE\b|liebert (gxt|aps|exl|npower)|\bitON\b`), TypeUPS},
 	{regexp.MustCompile(`(?i)rack ?pdu|\bePDU\b|\bPDU\b|switched pdu|metered pdu|raritan|server technology|sentry`), TypePDU},
 	{regexp.MustCompile(`(?i)transfer switch|\bATS\b|power distribution|\bPDP\b|busway|\bRPP\b|\bISX\b|infrastruxure`), TypePower},

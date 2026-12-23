@@ -46,7 +46,7 @@ export const deviceTypeLabels: Record<string, () => string> = {
 const typeGuesses: [RegExp, string][] = [
 	[/fortigate|fortinet|palo ?alto|pan-os|sonicwall|\bASA ?\d|firepower|pfsense|opnsense|watchguard|sophos|check ?point|\bSRX ?\d/i, "firewall"],
 	[/\bEGX ?\d|link ?150|com'?x|modbus gateway|nport|serial (device )?server/i, "gateway"],
-	[/\bAKCP\b|sensorprobe|securityprobe|netbotz|environmental monitor/i, "sensor"],
+	[/\bAKCP\b|sensorprobe|securityprobe|netbotz|environmental monitor|RT Systems/i, "sensor"],
 	[/smart-?ups|symmetra|\bUPS\b|galaxy ?\d|powerware|eaton 9/i, "ups"],
 	[/rack ?pdu|\bePDU\b|\bPDU\b|raritan|server technology|sentry/i, "pdu"],
 	[/transfer switch|\bATS\b|power distribution|\bPDP\b|busway|\bRPP\b|\bISX\b|infrastruxure/i, "power"],
