@@ -93,6 +93,21 @@ func TestRTSystems(t *testing.T) {
 	}
 }
 
+// An AKCP SPX+ (sensorProbe X+): enterprise 3854 names the maker, the sysDescr the
+// model, and it is an environment sensor even though it answers like a Linux host.
+func TestAKCP(t *testing.T) {
+	n := snmp.Node{SysDescr: "SPX+ H7 1.0.6086 Feb 29 2024 09:34:01", SysObjectID: "1.3.6.1.4.1.3854", SysName: "RV_Janitor_IDC1"}
+	n.Vendor = vendorName(n.SysObjectID, n.SysDescr, nil)
+	n.Model = guessModel(&n)
+	if n.Vendor != "AKCP" || n.Model != "SPX+ H7" {
+		t.Fatalf("vendor %q model %q", n.Vendor, n.Model)
+	}
+	// services 72 = application + data link, how it looked when misdetected as a server
+	if got := deviceType(&n, capabilities{services: 72}); got != TypeSensor {
+		t.Fatalf("type %q", got)
+	}
+}
+
 func TestCiscoModel(t *testing.T) {
 	cases := map[string]string{
 		"Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.0(2a)EX5, RELEASE SOFTWARE (fc3)": "Catalyst 2960X",

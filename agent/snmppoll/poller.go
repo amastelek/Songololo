@@ -215,6 +215,7 @@ func remove(s []string, v string) []string {
 var enterprises = map[int]string{
 	3833:  "APC/Schneider Electric", // Square D: EGX gateways, PowerLogic meters
 	32278: "RT Systems",             // TM2/TM3 environment monitors
+	3854:  "AKCP",                   // sensorProbe/securityProbe/SPX+ environment monitors
 	2:     "IBM", 9: "Cisco", 11: "HPE", 43: "3Com", 45: "Avaya", 171: "D-Link", 207: "Allied Telesis",
 	311: "Microsoft", 318: "APC/Schneider Electric", 476: "Liebert/Vertiv", 534: "Eaton", 674: "Dell", 1588: "Brocade",
 	1916: "Extreme", 1991: "Foundry", 2011: "Huawei", 2021: "UCD", 2272: "Nortel", 2636: "Juniper",
@@ -289,6 +290,10 @@ var rePhoenixModel = regexp.MustCompile(`^\s*(AXC\s+[A-Z]\s+\d{4}|ILC\s+\d{3}\s+
 // reRTSystemsModel: "RT Systems TM2 Unit, MB SW Ver Ver 3.09, ..."
 var reRTSystemsModel = regexp.MustCompile(`^\s*RT Systems\s+(\w+)\s+Unit\b`)
 
+// reAKCPModel: AKCP environment monitors name themselves at the start of sysDescr,
+// e.g. "SPX+ H7 1.0.6086 Feb 29 2024", "securityProbe 5ES ...", "sensorProbe8 ...".
+var reAKCPModel = regexp.MustCompile(`(?i)^\s*(SP[X2]\+?(?:\s+[A-Z]\d+)?|securityProbe\s*[\w+]*|sensorProbe\s*[\w+]*|AKCPro[\w+]*)`)
+
 // withEntityModel adds the ENTITY-MIB model (a part number such as WS-C2960X-48LPS-L)
 // to a model from the description, or stands in for a missing one.
 func withEntityModel(model, ent string) string {
@@ -316,6 +321,9 @@ func guessModel(n *snmp.Node) string {
 	}
 	if m := reRTSystemsModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return m[1]
+	}
+	if m := reAKCPModel.FindStringSubmatch(n.SysDescr); m != nil {
+		return strings.TrimSpace(m[1])
 	}
 	if m := reUniFiModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return "UniFi " + m[1]

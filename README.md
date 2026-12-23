@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.29.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.29.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -570,6 +570,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.29.1 | AKCP environment monitors (SPX+, sensorProbe, securityProbe; enterprise 3854) are identified as AKCP sensors with their model from the description, instead of showing as servers |
 | 0.29.0 | **MQTT** page (antenna icon, off by default): discover MQTT brokers from the Nodes list, trying an anonymous connect then well-known defaults, with a broad overview per broker ($SYS version, uptime, clients, subscriptions, topic sample) and a place to add credentials for brokers that need them; a device name now follows its SNMP hostname (sysName) when it changes, unless you named the device yourself |
 | 0.28.9 | Comments of up to 160 characters on any node and SNMP interface (grey icon to add, green with the comment on hover); On/Off sliders on the SNMP, Neighbours, Nodes, Energy and Cooling tables that stop the work behind them |
 | 0.28.8 | **Neighbours** page (icon in the top bar): every LLDP/CDP neighbour of the polled devices and of the agent hosts; the agent installer installs lldpd (`--no-lldpd` to skip) and the agent reads the host's neighbours with lldpcli |
