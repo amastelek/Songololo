@@ -3,6 +3,7 @@ import {
 	BatteryChargingIcon,
 	BrickWallIcon,
 	CctvIcon,
+	CpuIcon,
 	GaugeIcon,
 	HardDriveIcon,
 	NetworkIcon,
@@ -36,6 +37,7 @@ const icons: Record<string, LucideIcon> = {
 	camera: CctvIcon,
 	storage: HardDriveIcon,
 	server: ServerIcon,
+	plc: CpuIcon,
 }
 
 export function DeviceTypeIcon({ type, className }: { type: string; className?: string }) {

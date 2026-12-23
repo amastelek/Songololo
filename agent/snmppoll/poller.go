@@ -281,6 +281,10 @@ var reSchneiderModel = regexp.MustCompile(`(?i)^\s*(?:Schneider Electric|Square 
 // reUniFiModel: UniFi gateways describe themselves as "Ubiquiti UniFi UDM-Pro 6.0.19 Linux ...".
 var reUniFiModel = regexp.MustCompile(`^\s*Ubiquiti\s+UniFi\s+([A-Za-z][\w+-]*)\s+v?\d`)
 
+// rePhoenixModel: Phoenix Contact PLCs, "AXC F 2152 2404267 1366300598 4 V 22 9 0"
+// (model, order number, serial, ...).
+var rePhoenixModel = regexp.MustCompile(`^\s*(AXC\s+[A-Z]\s+\d{4}|ILC\s+\d{3}\s+[A-Z]+(?:\s+[A-Z0-9/-]+)?)\b`)
+
 // reRTSystemsModel: "RT Systems TM2 Unit, MB SW Ver Ver 3.09, ..."
 var reRTSystemsModel = regexp.MustCompile(`^\s*RT Systems\s+(\w+)\s+Unit\b`)
 
@@ -304,6 +308,9 @@ func guessModel(n *snmp.Node) string {
 		return m[2]
 	}
 	if m := reSchneiderModel.FindStringSubmatch(n.SysDescr); m != nil {
+		return m[1]
+	}
+	if m := rePhoenixModel.FindStringSubmatch(n.SysDescr); m != nil {
 		return m[1]
 	}
 	if m := reRTSystemsModel.FindStringSubmatch(n.SysDescr); m != nil {

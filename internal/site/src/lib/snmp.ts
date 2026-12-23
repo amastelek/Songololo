@@ -41,6 +41,7 @@ export const deviceTypeLabels: Record<string, () => string> = {
 	camera: () => t`Camera`,
 	storage: () => t`Storage`,
 	server: () => t`Server`,
+	plc: () => t`PLC`,
 }
 
 const typeGuesses: [RegExp, string][] = [
@@ -60,6 +61,7 @@ const typeGuesses: [RegExp, string][] = [
 	[/\bC(2950|2960|2970|3[5-9][0-9]0|4500|6500|6800|9[2-6]00|1000)[A-Z0-9]*[ -]|\bCAT[39]K|\bIE[- ]?\d{4}/i, "switch"],
 	[/\bC(8[0-9]0|1[19][0-9]{2}|29[0-5]1|39[0-5]5|4[34][0-9]1)\b|\bISR4/i, "router"],
 	[/\bUSW\b|\bUS-\d|\bWS-C|catalyst|nexus|\bC9[23]00|\bSG\d{3}|\bCBS\d{3}|\bCRS\d|procurve|\bFL SWITCH\b|edgeswitch|\bswitch\b/i, "switch"],
+	[/\bAXC ?[A-Z]? ?\d{4}\b|PLCnext|\bILC ?\d{3}|SIMATIC|\b6ES7|\bS7-\d{3,4}|ControlLogix|CompactLogix|\b17(56|69)-|Modicon|TwinCAT|Beckhoff|WAGO/i, "plc"],
 	[/windows|hardware: (intel|amd)|esxi|vmware|proxmox|idrac|supermicro|poweredge|proliant/i, "server"],
 ]
 

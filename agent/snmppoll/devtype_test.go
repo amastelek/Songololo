@@ -115,3 +115,19 @@ func TestCiscoModel(t *testing.T) {
 		t.Fatalf("entity only: %q", got)
 	}
 }
+
+// A Phoenix Contact PLCnext controller: a PLC, named from its description.
+func TestPhoenixPLC(t *testing.T) {
+	n := snmp.Node{SysDescr: "AXC F 2152 2404267 1366300598 4 V 22 9 0", SysObjectID: "0.0", Vendor: "Phoenix Contact", IfTotal: 3}
+	n.Model = guessModel(&n)
+	if n.Model != "AXC F 2152" {
+		t.Fatalf("model %q", n.Model)
+	}
+	if got := deviceType(&n, capabilities{services: 72}); got != TypePLC {
+		t.Fatalf("type %q", got)
+	}
+	s7 := snmp.Node{SysDescr: "Siemens, SIMATIC S7, CPU-1500, 6ES7 515-2AM02-0AB0"}
+	if got := deviceType(&s7, capabilities{}); got != TypePLC {
+		t.Fatalf("S7 type %q", got)
+	}
+}

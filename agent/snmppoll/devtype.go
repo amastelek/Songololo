@@ -27,6 +27,7 @@ const (
 	TypeCamera   = "camera"
 	TypeStorage  = "storage"
 	TypeServer   = "server"
+	TypePLC      = "plc" // industrial controller
 )
 
 // capabilities a device states over standard MIBs, read with the profiles.
@@ -80,6 +81,7 @@ var typeRules = []struct {
 	{regexp.MustCompile(`(?i)\bC(2950|2960|2970|3[5-9][0-9]0|4500|6500|6800|9[2-6]00|1000)[A-Z0-9]*[ -]|\bCAT[39]K|\bIE[- ]?\d{4}`), TypeSwitch},
 	{regexp.MustCompile(`(?i)\bC(8[0-9]0|1[19][0-9]{2}|29[0-5]1|39[0-5]5|4[34][0-9]1)\b|\bISR4`), TypeRouter},
 	{regexp.MustCompile(`(?i)\bUSW\b|\bUS-\d|unifi switch|\bWS-C|catalyst|nexus|\bC9[23]00|\bSG\d{3}|\bCBS\d{3}|\bCRS\d|\bCSS\d|procurve|aruba ?\d{4}|\bFL SWITCH\b|edgeswitch|\bES-\d|\bEX\d{4}|powerconnect|\bswitch\b`), TypeSwitch},
+	{regexp.MustCompile(`(?i)\bAXC ?[A-Z]? ?\d{4}\b|PLCnext|\bILC ?\d{3}|SIMATIC|\b6ES7|\bS7-\d{3,4}|ControlLogix|CompactLogix|\b17(56|69)-|Modicon|\bBM[EX][A-Z]{2,4}\d|TwinCAT|Beckhoff|WAGO|\b750-8\d{2}`), TypePLC},
 	{regexp.MustCompile(`(?i)windows|hardware: (intel|amd)|esxi|vmware|proxmox|ubuntu|debian|red ?hat|centos|freebsd|idrac|\bilo\b|supermicro|poweredge|proliant`), TypeServer},
 }
 
