@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.30.8** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.30.9** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -593,6 +593,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.30.9 | The per-node 24-hour traffic graph now draws whatever history exists: on a freshly started system it falls back from the 20-minute rollups to the finer 10-/1-minute tiers instead of saying "not enough history yet" |
 | 0.30.8 | **Connectivity SLA fix (part 2):** an outage shorter than a wide rollup slot (e.g. a few hours inside the month's 8-hour slots) now counts. Each slot is judged against the full-complement probing of a healthy slot (fewer probes ran while the agent was off), so partial downtime inside a slot is counted, not read as 100% |
 | 0.30.7 | **Connectivity SLA fix:** downtime while the monitoring agent itself was off is now counted as 100% loss. The SLA is time-weighted over the whole period — a slot with no probe data (and no recent data to bridge a normal cadence gap) counts as downtime, instead of being skipped (which used to leave the SLA near 100% during an outage) |
 | 0.30.6 | Each SNMP node row has a small graph icon in the Traffic column that opens a 24-hour in/out traffic chart for that node (from the 20-minute rollups) |

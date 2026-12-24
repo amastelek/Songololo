@@ -31,21 +31,28 @@ export function NodeTrafficDialog({
 		if (!open) return
 		setPoints(null)
 		const since = new Date(Date.now() - 24 * 3600_000).toISOString().replace("T", " ")
-		pb.collection<SnmpStatsRecord>("snmp_stats")
+		// Pull every tier that can cover the last 24h (1-minute kept 1h, 10-minute 12h,
+		// 20-minute 1 day) and draw whichever has the most points — so a freshly started
+		// system still shows its recent fine-grained history instead of "not enough yet".
+		pb.collection<SnmpStatsRecord & { type: string }>("snmp_stats")
 			.getFullList({
-				filter: pb.filter("system={:s} && type={:type} && created>={:since}", { s: node.system, type: "20m", since }),
-				fields: "stats,created",
+				filter: pb.filter("system={:s} && created>={:since} && (type='1m' || type='10m' || type='20m')", { s: node.system, since }),
+				fields: "stats,created,type",
 				sort: "created",
 				requestKey: `snmp-traffic-${node.id}`,
 			})
 			.then((records) => {
-				const pts: Point[] = []
+				const byTier: Record<string, Point[]> = { "1m": [], "10m": [], "20m": [] }
 				for (const r of records) {
 					const st = r.stats?.find((x) => x.i === node.id)
 					if (!st?.b) continue
-					pts.push({ t: new Date(r.created).getTime(), in: st.b[0], out: st.b[1] })
+					byTier[r.type]?.push({ t: new Date(r.created).getTime(), in: st.b[0], out: st.b[1] })
 				}
-				setPoints(pts)
+				// prefer the coarser tier when it has real coverage, else the richest tier
+				const best = ["20m", "10m", "1m"]
+					.map((k) => byTier[k])
+					.reduce((a, b) => (b.length > a.length ? b : a), [] as Point[])
+				setPoints(best)
 			})
 			.catch((e) => {
 				if (!(e as { isAbort?: boolean })?.isAbort) setPoints([])
@@ -68,7 +75,7 @@ export function NodeTrafficDialog({
 					</p>
 				) : points.length < 2 ? (
 					<p className="text-sm text-muted-foreground py-8 text-center">
-						<Trans>Not enough history yet — traffic is kept at 20-minute resolution for 24 hours.</Trans>
+						<Trans>Not enough history yet — a couple of polls are needed before a graph can be drawn.</Trans>
 					</p>
 				) : (
 					<div className="h-72 w-full mt-1">
