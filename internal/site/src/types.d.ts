@@ -987,6 +987,10 @@ export interface SnmpNodeRecord extends RecordModel {
 	sysDescr: string
 	sysObjectId: string
 	firmware?: string
+	/** chassis serial number (fork addition) */
+	serial?: string
+	/** base / bridge MAC — identity key for de-duplicating a device at several IPs (fork addition) */
+	base_mac?: string
 	sysName: string
 	location: string
 	contact: string
@@ -1005,6 +1009,8 @@ export interface SnmpNodeRecord extends RecordModel {
 	updated: number
 	/** router, switch, ap, pdu, ... from the agent (fork addition) */
 	devType?: string
+	/** UI-only: other IPs of the same physical device, folded in by serial/base MAC de-dup */
+	_altHosts?: string[]
 }
 
 export interface SnmpEnergyRecord extends RecordModel {

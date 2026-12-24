@@ -176,6 +176,12 @@ type Node struct {
 	Type string `json:"type,omitempty" cbor:"32,keyasint,omitempty"`
 	// software / firmware version, from ENTITY-MIB, a vendor MIB or sysDescr (fork addition)
 	Firmware string `json:"firmware,omitempty" cbor:"33,keyasint,omitempty"`
+	// chassis serial number, from ENTITY-MIB entPhysicalSerialNum (fork addition) — used to
+	// recognise the same physical device polled at more than one IP
+	Serial string `json:"serial,omitempty" cbor:"34,keyasint,omitempty"`
+	// base / bridge MAC (BRIDGE-MIB dot1dBaseBridgeAddress, else lowest interface MAC),
+	// a second identity key for de-duplicating a device reachable at several IPs (fork addition)
+	BaseMac string `json:"base_mac,omitempty" cbor:"35,keyasint,omitempty"`
 }
 
 // Stats is the compact per-node chart sample stored in snmp_stats.

@@ -110,7 +110,21 @@ function NameCell({ node }: { node: SnmpNodeRecord }) {
 			</Tooltip>
 			<div className="xl:max-w-52 flex flex-col min-w-0 leading-tight">
 				<span className="truncate">{node.name}</span>
-				<DeviceWebLink host={node.host} className="text-xs text-muted-foreground truncate" />
+				<div className="flex items-center gap-1 min-w-0">
+					<DeviceWebLink host={node.host} className="text-xs text-muted-foreground truncate" />
+					{node._altHosts?.length ? (
+						<Tooltip>
+							<TooltipTrigger asChild>
+								<span className="text-[0.65rem] text-muted-foreground/80 shrink-0 cursor-default">
+									+{node._altHosts.length}
+								</span>
+							</TooltipTrigger>
+							<TooltipContent>
+								<Trans>Also reachable at</Trans>: {node._altHosts.join(", ")}
+							</TooltipContent>
+						</Tooltip>
+					) : null}
+				</div>
 			</div>
 		</div>
 	)

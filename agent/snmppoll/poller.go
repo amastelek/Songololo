@@ -94,6 +94,17 @@ func Poll(t snmp.Target, st *State) *snmp.Node {
 			errs = append(errs, "interfaces: "+err.Error())
 		}
 	}
+	// routers and other non-bridge devices have no dot1dBaseBridgeAddress; fall back to the
+	// lowest usable interface MAC so every device still has a stable identity key
+	if n.BaseMac == "" {
+		low := ""
+		for _, it := range n.Interfaces {
+			if usableMac(it.Mac) && (low == "" || it.Mac < low) {
+				low = it.Mac
+			}
+		}
+		n.BaseMac = low
+	}
 	if now := time.Now(); tablesDue(st, now) {
 		st.tablesAt = now
 		var tb *snmp.Tables

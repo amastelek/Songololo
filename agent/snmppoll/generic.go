@@ -39,7 +39,41 @@ func collectSystem(s *session, n *snmp.Node) error {
 		n.Uptime = uint64(*up)
 	}
 	collectFirmware(s, n)
+	collectIdentity(s, n)
 	return nil
+}
+
+// collectIdentity fills n.Serial (ENTITY-MIB entPhysicalSerialNum, chassis preferred) and
+// n.BaseMac (BRIDGE-MIB dot1dBaseBridgeAddress). These are stable per physical device, so the
+// hub/UI can recognise one switch or router reachable at several IPs as a single device. The
+// base MAC falls back to the lowest interface MAC after interfaces are collected (see poller).
+func collectIdentity(s *session, n *snmp.Node) {
+	// serial: entPhysicalSerialNum, prefer the chassis (entPhysicalClass 3) entry
+	if ser := s.walk("1.3.6.1.2.1.47.1.1.1.1.11"); len(ser) > 0 {
+		class := s.walk("1.3.6.1.2.1.47.1.1.1.1.5")
+		best := ""
+		for _, i := range ser.keys() {
+			v := strings.TrimSpace(ser.str(i))
+			if v == "" {
+				continue
+			}
+			if c := class.num(i, 1); c != nil && *c == 3 { // chassis
+				best = v
+				break
+			}
+			if best == "" {
+				best = v
+			}
+		}
+		n.Serial = trunc(best, 64)
+	}
+	// base MAC: BRIDGE-MIB dot1dBaseBridgeAddress (a 6-byte octet string)
+	const baseBridgeAddr = "1.3.6.1.2.1.17.1.1.0"
+	if v, err := s.get(baseBridgeAddr); err == nil {
+		if m := mac(v[baseBridgeAddr]); usableMac(m) {
+			n.BaseMac = m
+		}
+	}
 }
 
 // firmwareDescrRe pulls a version out of a sysDescr, e.g. Cisco "Version 17.6.4",

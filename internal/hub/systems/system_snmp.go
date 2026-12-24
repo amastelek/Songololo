@@ -169,11 +169,11 @@ const insertSnmpNodeSQL = `
 INSERT INTO snmp_nodes (
 	id, system, device, name, host, status, profiles, model, vendor, sysDescr, sysObjectId, sysName,
 	location, contact, uptime, summary, netIn, netOut, ifUp, ifTotal, metrics, meters, interfaces,
-	pollMs, polled, error, updated, devType, firmware
+	pollMs, polled, error, updated, devType, firmware, serial, base_mac
 ) VALUES (
 	{:id}, {:system}, {:device}, {:name}, {:host}, {:status}, {:profiles}, {:model}, {:vendor}, {:sysDescr}, {:sysObjectId}, {:sysName},
 	{:location}, {:contact}, {:uptime}, {:summary}, {:netIn}, {:netOut}, {:ifUp}, {:ifTotal}, {:metrics}, {:meters}, {:interfaces},
-	{:pollMs}, {:polled}, {:error}, {:updated}, {:devType}, {:firmware}
+	{:pollMs}, {:polled}, {:error}, {:updated}, {:devType}, {:firmware}, {:serial}, {:baseMac}
 ) ON CONFLICT(id) DO NOTHING`
 
 // nodeSummary holds the optional headline values of a node; missing values are left out.
@@ -252,6 +252,8 @@ func replaceSnmpNodeRecords(app core.App, nodes []*snmp.Node, systemId string) e
 			"updated":    updated,
 			"devType":    n.Type,
 			"firmware":   n.Firmware,
+			"serial":     n.Serial,
+			"baseMac":    n.BaseMac,
 		}).Execute()
 		if err != nil {
 			return err

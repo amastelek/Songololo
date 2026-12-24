@@ -6,7 +6,7 @@ import type { SnmpDeviceRecord, SnmpDiscoveryState, SnmpNodeRecord } from "@/typ
 
 /** Fields of snmp_nodes for tables (without the large JSON lists) */
 export const snmpNodeListFields =
-	"id,system,device,name,host,status,profiles,model,vendor,sysDescr,sysName,location,uptime,summary,netIn,netOut,ifUp,ifTotal,pollMs,polled,error,updated,devType"
+	"id,system,device,name,host,status,profiles,model,vendor,sysDescr,sysName,location,uptime,summary,netIn,netOut,ifUp,ifTotal,pollMs,polled,error,updated,devType,serial,base_mac"
 
 export const snmpProfileLabels: Record<string, string> = {
 	"apc-rpdu2": "APC PDU",
