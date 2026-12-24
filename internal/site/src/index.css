@@ -226,3 +226,14 @@
 .dark [data-off] {
 	background: rgba(255, 255, 255, 0.07);
 }
+
+/* Sensor-change ticker marquee (fork addition) */
+.ticker-track {
+	animation: ticker-scroll linear infinite;
+	will-change: transform;
+}
+@keyframes ticker-scroll {
+	from { transform: translateX(0); }
+	to { transform: translateX(-50%); }
+}
+.group:hover .ticker-track { animation-play-state: paused; }
