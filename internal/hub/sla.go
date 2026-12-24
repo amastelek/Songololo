@@ -69,17 +69,23 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 	if probeMs <= 0 {
 		probeMs = defaultProbeMs
 	}
-	// Bridge only a normal probe-cadence gap (jitter/arrival spread), sized to the probe
-	// interval — NOT the slot width. On the finest tier (slots narrower than the probe
-	// interval) this bridges the empty minutes between probes; on coarser tiers every
-	// healthy slot already holds a probe, so nothing is bridged and any missing slot is
-	// downtime. maxGap also seeds the leading edge.
+	// Judge uptime at probe-cycle resolution: a grid slot must be at least one probe
+	// interval wide so every healthy slot holds a full set of probes. On the "hour" view
+	// the 1-minute tier is finer than the probe interval, so a 1-minute grid would put
+	// each monitor's probe in a different slot and normalise badly (false gaps); widening
+	// the slot to the probe interval fixes that.
+	gridW := tierW
+	if probeMs > gridW {
+		gridW = probeMs
+	}
+	// bridge a single slot of cadence jitter (a probe landing just over a slot boundary);
+	// a longer gap is real downtime. maxGap also seeds the leading edge.
 	maxGap := probeMs + probeMs/2 // 1.5× the probe interval
-	gapSlots := maxGap / tierW
-	// Coarser tiers are rolled up on a timer (~10 min), so don't judge the most recent
-	// slot(s) as down before their rollup has had time to be written.
+	gapSlots := maxGap / gridW
+	// Rolled-up tiers (not the 1-minute base) are written on a timer, so don't judge the
+	// most recent slot as down before its rollup has had time to be written.
 	rollupLagMs := int64(0)
-	if tierW >= probeMs {
+	if statType != "1m" {
 		rollupLagMs = 15 * 60 * 1000
 	}
 
@@ -103,7 +109,7 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
 		WHERE lower(g.name) LIKE {:name} AND s.type = {:t} AND s.created >= {:since}
 		GROUP BY s.created/{:w} ORDER BY s.created/{:w}
-	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs, "w": tierW}).All(&slots)
+	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs, "w": gridW}).All(&slots)
 	if len(slots) == 0 {
 		return slaPeriod{} // no data in the period → SLA unknown (nil)
 	}
@@ -147,14 +153,14 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
 		WHERE lower(g.name) LIKE {:name} AND s.type = {:t} AND s.created < {:since} AND s.created >= {:floor}
 		GROUP BY s.created/{:w} ORDER BY s.created/{:w} DESC LIMIT 1
-	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs, "floor": sinceMs - maxGap, "w": tierW}).One(&seed)
+	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs, "floor": sinceMs - maxGap, "w": gridW}).One(&seed)
 	if seedErr == nil && seed.TC > 0 {
 		lastUp = slotUptime(seed.SC)
 		lastDataIdx = seed.Idx
 	}
 
-	startIdx := windowStartMs / tierW
-	lastIdx := (nowMs-rollupLagMs)/tierW - 1 // exclude the in-progress slot (and rollup lag)
+	startIdx := windowStartMs / gridW
+	lastIdx := (nowMs-rollupLagMs)/gridW - 1 // exclude the in-progress slot (and rollup lag)
 	if lastIdx < startIdx {
 		return slaPeriod{}
 	}
@@ -183,6 +189,18 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 
 	sla := sumUp / float64(count)
 	loss := 100 - sla
+	// upsample a short series (e.g. the hour's few probe-cycle slots) so the equaliser
+	// stays visually dense and consistent with the day/month rows
+	if n := len(series); n > 0 && n < bars/2 {
+		rep := bars / n
+		up := make([]float64, 0, n*rep)
+		for _, v := range series {
+			for i := 0; i < rep; i++ {
+				up = append(up, v)
+			}
+		}
+		series = up
+	}
 	if len(series) > bars {
 		series = series[len(series)-bars:]
 	}

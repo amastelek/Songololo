@@ -43,6 +43,7 @@ NMAP=1
 FASTFETCH=1
 LLDPD=1
 SPEEDTEST=1
+TUPTIME=1
 DATA_DIR=/var/lib/songololo-agent
 AGENT_USER=songololo-agent
 
@@ -64,6 +65,7 @@ while [ $# -gt 0 ]; do
 	--no-fastfetch) FASTFETCH=0; shift ;;
 	--no-lldpd) LLDPD=0; shift ;;
 	--no-speedtest) SPEEDTEST=0; shift ;;
+	--no-tuptime) TUPTIME=0; shift ;;
 	-h | --help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
 	esac
@@ -261,6 +263,13 @@ if [ "$SPEEDTEST" -eq 1 ] && ! command -v speedtest >/dev/null 2>&1; then
 	else
 		say "Couldn't install the Ookla speedtest CLI; install it from https://www.speedtest.net/apps/cli to use speed tests."
 	fi
+fi
+
+# tuptime (detailed system uptime/downtime history, shown in System information)
+if [ "$TUPTIME" -eq 1 ] && ! command -v tuptime >/dev/null 2>&1; then
+	say "Installing tuptime..."
+	curl -Ls https://git.io/tuptime-install.sh | bash >/dev/null 2>&1 || true
+	command -v tuptime >/dev/null 2>&1 || say "Couldn't install tuptime; see https://github.com/rfrail3/tuptime"
 fi
 
 cat >"$UNIT" <<EOF

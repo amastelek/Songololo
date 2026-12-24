@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro"
+import { Trans } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import type { ColumnDef } from "@tanstack/react-table"
 import {
@@ -22,6 +23,7 @@ import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { NodeTrafficDialog } from "@/components/snmp-table/node-traffic-dialog"
 import { DeviceWebLink } from "@/components/device-web-link"
 import { sortableHeader } from "@/components/ui/data-table-settings"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { deviceTypeLabels, formatBps, formatKwh, formatWatts, snmpDeviceType, snmpKind } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
 import { cn, decimalString, hourWithSeconds, secondsToUptimeString } from "@/lib/utils"
@@ -60,6 +62,30 @@ export function SnmpStatusBadge({ status, error }: { status: string; error?: str
 
 const notAvailable = <span className="ms-1.5 text-muted-foreground">-</span>
 
+/** Name cell: an agent icon (hover shows the polling agent's name) and the node name/link. */
+function NameCell({ node }: { node: SnmpNodeRecord }) {
+	const allSystems = useStore($allSystemsById)
+	const agentName = allSystems[node.system]?.name ?? ""
+	return (
+		<div className="ms-1 flex items-center gap-2 min-w-0">
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<span className="text-muted-foreground shrink-0 cursor-default" aria-label={agentName}>
+						<ServerIcon className="size-4" />
+					</span>
+				</TooltipTrigger>
+				<TooltipContent>
+					<Trans>Polled by {agentName}</Trans>
+				</TooltipContent>
+			</Tooltip>
+			<div className="xl:max-w-56 flex flex-col min-w-0 leading-tight">
+				<span className="truncate">{node.name}</span>
+				<DeviceWebLink host={node.host} className="text-xs text-muted-foreground truncate" />
+			</div>
+		</div>
+	)
+}
+
 /** Traffic cell: in/out rates plus a graph icon that opens the node's 24h traffic chart. */
 function TrafficCell({ node }: { node: SnmpNodeRecord }) {
 	const [open, setOpen] = useState(false)
@@ -94,32 +120,13 @@ function pct(v?: number) {
 
 export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 	{
-		id: "system",
-		accessorFn: (record) => record.system,
-		sortingFn: (a, b) => {
-			const all = $allSystemsById.get()
-			return (all[a.original.system]?.name ?? "").localeCompare(all[b.original.system]?.name ?? "")
-		},
-		meta: { label: () => t`Agent`, Icon: ServerIcon },
-		header: sortableHeader,
-		cell: ({ getValue }) => {
-			const allSystems = useStore($allSystemsById)
-			return <div className="ms-1.5 max-w-40 truncate">{allSystems[getValue() as string]?.name ?? ""}</div>
-		},
-	},
-	{
 		id: "name",
 		enableHiding: false,
 		sortingFn: (a, b) => a.original.name.localeCompare(b.original.name),
 		accessorFn: (record) => record.name,
 		meta: { label: () => t`Name`, Icon: RouterIcon },
 		header: sortableHeader,
-		cell: ({ row }) => (
-			<div className="ms-1.5 xl:max-w-56 flex flex-col min-w-0 leading-tight">
-				<span className="truncate">{row.original.name}</span>
-				<DeviceWebLink host={row.original.host} className="text-xs text-muted-foreground truncate" />
-			</div>
-		),
+		cell: ({ row }) => <NameCell node={row.original} />,
 	},
 	{
 		id: "status",

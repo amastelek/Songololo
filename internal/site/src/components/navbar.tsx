@@ -41,6 +41,7 @@ import { isAdmin, isReadOnlyUser, logOut, pb } from "@/lib/api"
 import { $hasProxmox } from "@/lib/stores"
 import { cn, runOnce } from "@/lib/utils"
 import { AddSystemDialog } from "./add-system"
+import { HubUptime } from "./hub-uptime"
 import { Logo } from "./logo"
 import { ModeToggle } from "./mode-toggle"
 import { $router, basePath, Link, navigate, prependBasePath } from "./router"
@@ -79,6 +80,8 @@ export default function Navbar() {
 					v{globalThis.BESZEL.HUB_VERSION}
 				</span>
 			</Link>
+			<HubUptime />
+			<div className="me-3" />
 			<Button
 				variant="outline"
 				className="hidden md:block text-sm text-muted-foreground px-4"

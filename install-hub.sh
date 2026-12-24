@@ -44,6 +44,7 @@ REPLACE_BESZEL=0
 BACKUP=1
 FIREWALL=1
 UNINSTALL=0
+TUPTIME=1
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -53,6 +54,7 @@ while [ $# -gt 0 ]; do
 	--replace-beszel) REPLACE_BESZEL=1; shift ;;
 	--no-backup) BACKUP=0; shift ;;
 	--no-firewall) FIREWALL=0; shift ;;
+	--no-tuptime) TUPTIME=0; shift ;;
 	--uninstall) UNINSTALL=1; shift ;;
 	-h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
@@ -213,6 +215,14 @@ for a in amd64 arm64; do
 		install -m 755 "$FROM/bin/linux-$a/songololo-agent" "$AGENT_DIR/linux-$a/songololo-agent"
 	fi
 done
+
+# ---------------------------------------------------------------- tuptime
+# detailed system uptime/downtime history, shown next to the logo and in System information
+if [ "$TUPTIME" -eq 1 ] && ! command -v tuptime >/dev/null 2>&1; then
+	say "Installing tuptime..."
+	curl -Ls https://git.io/tuptime-install.sh | bash >/dev/null 2>&1 || true
+	command -v tuptime >/dev/null 2>&1 || say "Couldn't install tuptime; see https://github.com/rfrail3/tuptime"
+fi
 
 # ---------------------------------------------------------------- service
 umask 022
