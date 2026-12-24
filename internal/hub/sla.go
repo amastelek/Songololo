@@ -44,6 +44,7 @@ const defaultProbeMs = 600_000 // default monitor interval (10 min) if none is s
 
 type slaSlot struct {
 	Idx int64 `db:"idx"`
+	Cnt int64 `db:"cnt"`
 	SC  int64 `db:"sc"`
 	TC  int64 `db:"tc"`
 }
@@ -100,10 +101,10 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		windowStartMs = groupStartMs
 	}
 
-	// aggregated success/total per slot across the group's monitors, within the period
+	// records-per-slot plus success/total, across the group's monitors, within the period
 	var slots []slaSlot
 	_ = h.DB().NewQuery(`
-		SELECT s.created/{:w} AS idx, SUM(s.success_count) AS sc, SUM(s.total_count) AS tc
+		SELECT s.created/{:w} AS idx, COUNT(*) AS cnt, SUM(s.success_count) AS sc, SUM(s.total_count) AS tc
 		FROM network_monitor_stats s
 		JOIN network_monitors m ON m.id = s.monitor
 		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
@@ -114,31 +115,50 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		return slaPeriod{} // no data in the period → SLA unknown (nil)
 	}
 
-	// A slot that holds *some* data isn't necessarily fully up: while the agent was off,
-	// fewer probes ran, so the slot's total_count is lower. Judge each slot against the
-	// full-complement probing of a healthy slot of this width (the largest total_count
-	// seen), so partial downtime *inside* a wide slot counts — otherwise an outage shorter
-	// than the slot (e.g. a few hours inside an 8-hour month slot) would read as 100%.
-	// uptime = successful probes / expected probes, which counts both loss and downtime.
-	data := make(map[int64]int64, len(slots)) // idx → success_count
-	var totSC, totTC, expectedTC int64
+	// how many monitors actually reported in the period (so a slot's "expected" record
+	// count tracks the probes that really run, not the raw group size)
+	var reporting int64
+	_ = h.DB().NewQuery(`
+		SELECT COUNT(DISTINCT s.monitor)
+		FROM network_monitor_stats s
+		JOIN network_monitors m ON m.id = s.monitor
+		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
+		WHERE lower(g.name) LIKE {:name} AND s.type = {:t} AND s.created >= {:since}
+	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs}).Row(&reporting)
+	if reporting < 1 {
+		reporting = 1
+	}
+	// A slot is judged by how much of it was actually probed, deterministically: a healthy
+	// slot holds (slot width / probe interval) probe cycles for each reporting monitor, so
+	// expectedRecords = cycles × monitors. coverage = records present / expected (≤1), and
+	// uptime = coverage × success rate — counting both loss (ran, failed) and downtime
+	// (didn't run). This avoids the instability of judging against the busiest slot, which
+	// made staggered probes read as a false gap.
+	cyclesPerSlot := gridW / probeMs
+	if cyclesPerSlot < 1 {
+		cyclesPerSlot = 1
+	}
+	expectedRecords := float64(cyclesPerSlot * reporting)
+	if expectedRecords < 1 {
+		expectedRecords = 1
+	}
+	data := make(map[int64]slaSlot, len(slots))
+	var totSC, totTC int64
 	for _, s := range slots {
-		data[s.Idx] = s.SC
+		data[s.Idx] = s
 		totSC += s.SC
 		totTC += s.TC
-		if s.TC > expectedTC {
-			expectedTC = s.TC
-		}
 	}
-	if expectedTC == 0 {
-		return slaPeriod{}
-	}
-	slotUptime := func(sc int64) float64 {
-		up := float64(sc) / float64(expectedTC) * 100
-		if up > 100 {
-			up = 100
+	slotUptime := func(s slaSlot) float64 {
+		cov := float64(s.Cnt) / expectedRecords
+		if cov > 1 {
+			cov = 1
 		}
-		return up
+		loss := 1.0
+		if s.TC > 0 {
+			loss = float64(s.SC) / float64(s.TC)
+		}
+		return cov * loss * 100
 	}
 
 	// seed the bridge with the last slot just before the period, so the leading edge isn't
@@ -147,7 +167,7 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 	lastDataIdx := int64(-1) << 61
 	var seed slaSlot
 	seedErr := h.DB().NewQuery(`
-		SELECT s.created/{:w} AS idx, SUM(s.success_count) AS sc, SUM(s.total_count) AS tc
+		SELECT s.created/{:w} AS idx, COUNT(*) AS cnt, SUM(s.success_count) AS sc, SUM(s.total_count) AS tc
 		FROM network_monitor_stats s
 		JOIN network_monitors m ON m.id = s.monitor
 		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
@@ -155,7 +175,7 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		GROUP BY s.created/{:w} ORDER BY s.created/{:w} DESC LIMIT 1
 	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs, "floor": sinceMs - maxGap, "w": gridW}).One(&seed)
 	if seedErr == nil && seed.TC > 0 {
-		lastUp = slotUptime(seed.SC)
+		lastUp = slotUptime(seed)
 		lastDataIdx = seed.Idx
 	}
 
@@ -170,8 +190,8 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 	series := make([]float64, 0, lastIdx-startIdx+1)
 	for idx := startIdx; idx <= lastIdx; idx++ {
 		var up float64
-		if sc, ok := data[idx]; ok {
-			up = slotUptime(sc)
+		if s, ok := data[idx]; ok {
+			up = slotUptime(s)
 			lastUp = up
 			lastDataIdx = idx
 		} else if lastUp >= 0 && idx-lastDataIdx <= gapSlots {

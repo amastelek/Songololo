@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.33.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.33.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -593,7 +593,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
-| 0.33.0 | The agent now collects **duplex** (dot3StatsDuplexStatus) and **firmware/software version** (ENTITY-MIB, MikroTik/Ubiquiti vendor MIBs, or sysDescr) for every device. Duplex shows in the interfaces view and the documentation PDF's port diagram and port table; firmware is a dedicated field in the node documentation. Needs agents on 0.33.0+ |
+| 0.33.1 | SLA fixes: the day/month are judged by deterministic probe coverage (records present ÷ expected), so staggered probes no longer read as a false gap. The documentation PDF now finds the per-port nodes/IPs/MACs and uplinks (it keyed on the wrong id before), with stronger green for active ports. The sensor ticker now always shows current readings with a circle, flipping to an arrow when a value changes. | 0.33.0 | The agent now collects **duplex** (dot3StatsDuplexStatus) and **firmware/software version** (ENTITY-MIB, MikroTik/Ubiquiti vendor MIBs, or sysDescr) for every device. Duplex shows in the interfaces view and the documentation PDF's port diagram and port table; firmware is a dedicated field in the node documentation. Needs agents on 0.33.0+ |
 | 0.32.0 | New **documentation PDF** per SNMP node (file icon by the name): identity, a guessed physical-port diagram (active ports green with link speed, uplinks blue), a per-port table of the nodes/IPs/MACs with vendor icons, uplinks summarised, neighbours, and type-specific detail (wireless for APs, supplies for printers, readings otherwise) |
 | 0.31.2 | System information now shows the host's **tuptime** uptime/downtime history in a tidy label/value panel (when tuptime is installed) |
 | 0.31.1 | A continuously-scrolling **sensor-change ticker** below the landing widgets reports power/cooling/environmental readings that changed between polls, with up/down arrows |

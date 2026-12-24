@@ -12,12 +12,12 @@ const C = {
 	ink: [23, 23, 23] as [number, number, number],
 	muted: [120, 120, 120] as [number, number, number],
 	line: [210, 210, 210] as [number, number, number],
-	up: [34, 160, 84] as [number, number, number],
-	upFill: [224, 245, 231] as [number, number, number],
+	up: [21, 115, 60] as [number, number, number],
+	upFill: [134, 216, 160] as [number, number, number],
 	down: [150, 150, 150] as [number, number, number],
-	downFill: [238, 238, 238] as [number, number, number],
-	uplink: [37, 99, 235] as [number, number, number],
-	uplinkFill: [219, 234, 254] as [number, number, number],
+	downFill: [235, 235, 235] as [number, number, number],
+	uplink: [30, 64, 175] as [number, number, number],
+	uplinkFill: [147, 185, 250] as [number, number, number],
 	red: [220, 38, 38] as [number, number, number],
 }
 
@@ -35,13 +35,6 @@ function speedLabel(bps?: number) {
 	if (mbps >= 1000) return `${mbps / 1000}G`
 	if (mbps >= 1) return `${Math.round(mbps)}M`
 	return `${Math.round(bps / 1e3)}K`
-}
-function speedColor(bps?: number): [number, number, number] {
-	const m = (bps ?? 0) / 1e6
-	if (m >= 10000) return [147, 51, 234]
-	if (m >= 1000) return [34, 160, 84]
-	if (m >= 100) return [202, 138, 4]
-	return [150, 150, 150]
 }
 function duplexLabel(d?: number) {
 	return d === 3 ? "FD" : d === 2 ? "HD" : ""
@@ -104,7 +97,8 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 	const [connected, scans, iconMap] = await Promise.all([
 		pb
 			.collection<NetworkNodeRecord>("network_nodes")
-			.getFullList({ filter: pb.filter("device={:d}", { d: node.id }), requestKey: `doc-nn-${node.id}` })
+			// network_nodes.device is the device id (snmp_nodes.device), not the record id
+			.getFullList({ filter: pb.filter("device={:d}", { d: node.device || node.id }), requestKey: `doc-nn-${node.id}` })
 			.catch(() => [] as NetworkNodeRecord[]),
 		pb
 			.collection<NodeScan>("node_scans")
@@ -216,7 +210,7 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 			doc.text(String(portNum(p)), px + pw / 2, py + 9, { align: "center" })
 			if (up && p.s) {
 				const dx = duplexLabel(p.d)
-				doc.setFontSize(5).setFont("helvetica", "normal").setTextColor(...speedColor(p.s))
+				doc.setFontSize(5).setFont("helvetica", "bold").setTextColor(12, 60, 32) // dark green, readable on the fill
 				doc.text(dx ? `${speedLabel(p.s)} ${dx === "FD" ? "F" : "H"}` : speedLabel(p.s), px + pw / 2, py + 17, { align: "center" })
 			}
 		})

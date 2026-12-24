@@ -3,104 +3,111 @@ import { pb } from "@/lib/api"
 import type { SnmpNodeRecord } from "@/types"
 
 interface Tick {
-	id: string
-	node: string
-	label: string
+	key: string
 	text: string
-	dir: 1 | -1
+	v: number
+	dir: 0 | 1 | -1 // 0 = unchanged (circle), 1 = up, -1 = down
 	at: number
 }
 
 // categories the ticker watches: power, cooling and environmental/health sensors
 const WATCH = new Set(["power", "cooling", "health"])
-const MAX_TICKS = 40
-const TICK_TTL = 30 * 60_000 // drop a change from the ticker after 30 minutes
+const ARROW_TTL = 10 * 60_000 // revert an arrow back to a circle after 10 minutes
 
-/** numeric readings of a node, keyed by category+label, for diffing between polls */
-function readings(n: SnmpNodeRecord): Map<string, { v: number; u: string; label: string }> {
-	const m = new Map<string, { v: number; u: string; label: string }>()
+/** numeric readings of a node, keyed by category+label */
+function readings(n: SnmpNodeRecord): { key: string; label: string; v: number; u: string }[] {
+	const out: { key: string; label: string; v: number; u: string }[] = []
 	for (const mt of n.metrics ?? []) {
-		if (WATCH.has(mt.c) && typeof mt.v === "number") {
-			m.set(`${mt.c}:${mt.l}`, { v: mt.v, u: mt.u ?? "", label: mt.l })
-		}
+		if (WATCH.has(mt.c) && typeof mt.v === "number") out.push({ key: `${n.id}:${mt.c}:${mt.l}`, label: mt.l, v: mt.v, u: mt.u ?? "" })
 	}
 	for (const mr of n.meters ?? []) {
-		if (typeof mr.w === "number") m.set(`power:${mr.n}`, { v: mr.w, u: "W", label: mr.n })
+		if (typeof mr.w === "number") out.push({ key: `${n.id}:power:${mr.n}`, label: mr.n, v: mr.w, u: "W" })
 	}
-	return m
+	// also surface headline temp/power for cooling/power/env nodes that don't emit a metrics array
+	const dt = n.devType
+	if (dt === "cooling" || dt === "sensor" || dt === "pdu" || dt === "power" || dt === "ups" || dt === "meter") {
+		if (typeof n.summary?.temp === "number" && !out.some((r) => /temp/i.test(r.label))) out.push({ key: `${n.id}:sum:temp`, label: "Temp", v: n.summary.temp, u: "°C" })
+		if (typeof n.summary?.power === "number" && !out.some((r) => r.u === "W")) out.push({ key: `${n.id}:sum:power`, label: "Power", v: n.summary.power, u: "W" })
+	}
+	return out
 }
 
 /**
- * Scrolling ticker of power/cooling/environmental sensor readings that changed between polls,
- * with an up/down arrow (fork addition). Changes are detected from realtime node updates.
+ * Scrolling ticker of power/cooling/environmental sensor readings (fork addition). Every
+ * reading shows with a circle; when a reading changes between polls it flips to an up/down
+ * arrow for a few minutes, then settles back to a circle.
  */
 export function SensorTicker() {
 	const [ticks, setTicks] = useState<Tick[]>([])
-	const last = useRef<Map<string, Map<string, { v: number; u: string; label: string }>>>(new Map())
+	const map = useRef<Map<string, Tick>>(new Map())
 
 	useEffect(() => {
 		let unsub: (() => void) | undefined
+		const nameOf = new Map<string, string>()
 
-		const ingest = (n: SnmpNodeRecord, emit: boolean) => {
-			const cur = readings(n)
-			const prev = last.current.get(n.id)
-			if (emit && prev) {
-				const fresh: Tick[] = []
-				for (const [key, r] of cur) {
-					const p = prev.get(key)
-					if (p && p.v !== r.v) {
-						fresh.push({
-							id: `${n.id}:${key}:${n.polled}`,
-							node: n.name,
-							label: r.label,
-							text: `${n.name} · ${r.label} ${r.v}${r.u ? ` ${r.u}` : ""}`,
-							dir: r.v > p.v ? 1 : -1,
-							at: Date.now(),
-						})
-					}
+		const apply = (n: SnmpNodeRecord) => {
+			nameOf.set(n.id, n.name)
+			for (const r of readings(n)) {
+				const prev = map.current.get(r.key)
+				let dir: 0 | 1 | -1 = prev?.dir ?? 0
+				let at = prev?.at ?? Date.now()
+				if (prev && prev.v !== r.v) {
+					dir = r.v > prev.v ? 1 : -1
+					at = Date.now()
 				}
-				if (fresh.length) {
-					setTicks((t) => {
-						const cutoff = Date.now() - TICK_TTL
-						return [...fresh, ...t].filter((x) => x.at >= cutoff).slice(0, MAX_TICKS)
-					})
-				}
+				map.current.set(r.key, { key: r.key, text: `${n.name} · ${r.label} ${r.v}${r.u ? ` ${r.u}` : ""}`, v: r.v, dir, at })
 			}
-			last.current.set(n.id, cur)
 		}
 
-		// seed baseline (no emit), then listen for changes
+		const refresh = () => {
+			const now = Date.now()
+			const arr = [...map.current.values()].map((t) => (t.dir !== 0 && now - t.at > ARROW_TTL ? { ...t, dir: 0 as const } : t))
+			for (const t of arr) map.current.set(t.key, t)
+			// changed readings first, then alphabetical
+			arr.sort((a, b) => (b.dir !== 0 ? 1 : 0) - (a.dir !== 0 ? 1 : 0) || a.text.localeCompare(b.text))
+			setTicks(arr)
+		}
+
 		pb.collection<SnmpNodeRecord>("snmp_nodes")
-			.getFullList({ fields: "id,name,polled,metrics,meters", requestKey: "ticker-seed" })
+			.getFullList({ fields: "id,name,metrics,meters,summary,devType", requestKey: "ticker-seed" })
 			.then((nodes) => {
-				for (const n of nodes) ingest(n, false)
+				for (const n of nodes) apply(n)
+				refresh()
 			})
 			.catch(() => {})
 		pb.collection<SnmpNodeRecord>("snmp_nodes")
-			.subscribe("*", (e) => ingest(e.record, true))
+			.subscribe("*", (e) => {
+				apply(e.record)
+				refresh()
+			})
 			.then((u) => {
 				unsub = u
 			})
-		return () => unsub?.()
+		const i = setInterval(refresh, 60_000)
+		return () => {
+			unsub?.()
+			clearInterval(i)
+		}
 	}, [])
 
 	if (ticks.length === 0) return null
 
-	// duplicate the list so the marquee loops seamlessly; speed scales with item count
-	const items = [...ticks, ...ticks]
-	const seconds = Math.max(20, ticks.length * 4)
+	const items = [...ticks, ...ticks] // duplicate for a seamless loop
+	const seconds = Math.max(25, ticks.length * 4)
 
 	return (
 		<div className="mb-4 rounded-lg border bg-card overflow-hidden">
 			<div className="flex items-stretch">
 				<div className="flex items-center gap-1.5 px-3 py-2 bg-muted/50 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground shrink-0 border-e">
-					Sensor changes
+					Sensors
 				</div>
 				<div className="relative flex-1 overflow-hidden group">
 					<div className="flex gap-8 whitespace-nowrap py-2 ps-4 ticker-track" style={{ animationDuration: `${seconds}s` }}>
 						{items.map((tk, i) => (
-							<span key={`${tk.id}-${i}`} className="inline-flex items-center gap-1.5 text-sm tabular-nums">
-								<span className={tk.dir === 1 ? "text-red-500" : "text-green-500"}>{tk.dir === 1 ? "▲" : "▼"}</span>
+							<span key={`${tk.key}-${i}`} className="inline-flex items-center gap-1.5 text-sm tabular-nums">
+								<span className={tk.dir === 1 ? "text-red-500" : tk.dir === -1 ? "text-green-500" : "text-muted-foreground/60"}>
+									{tk.dir === 1 ? "▲" : tk.dir === -1 ? "▼" : "○"}
+								</span>
 								<span className="text-foreground">{tk.text}</span>
 							</span>
 						))}
