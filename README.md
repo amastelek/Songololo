@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.31.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.32.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -593,6 +593,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.32.0 | New **documentation PDF** per SNMP node (file icon by the name): identity, a guessed physical-port diagram (active ports green with link speed, uplinks blue), a per-port table of the nodes/IPs/MACs with vendor icons, uplinks summarised, neighbours, and type-specific detail (wireless for APs, supplies for printers, readings otherwise) |
 | 0.31.2 | System information now shows the host's **tuptime** uptime/downtime history in a tidy label/value panel (when tuptime is installed) |
 | 0.31.1 | A continuously-scrolling **sensor-change ticker** below the landing widgets reports power/cooling/environmental readings that changed between polls, with up/down arrows |
 | 0.31.0 | Host uptime and hub running time shown next to the logo; the SNMP table drops the Agent column for an agent icon (hover shows the agent); the hub and agent installers install **tuptime**; and the hour SLA no longer shows a false gap (it now computes at probe-cycle resolution) |

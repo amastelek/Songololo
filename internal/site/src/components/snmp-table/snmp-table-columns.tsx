@@ -8,6 +8,8 @@ import {
 	ChartLineIcon,
 	ClockIcon,
 	CpuIcon,
+	FileTextIcon,
+	LoaderCircleIcon,
 	MemoryStickIcon,
 	NetworkIcon,
 	PlugZapIcon,
@@ -62,12 +64,24 @@ export function SnmpStatusBadge({ status, error }: { status: string; error?: str
 
 const notAvailable = <span className="ms-1.5 text-muted-foreground">-</span>
 
-/** Name cell: an agent icon (hover shows the polling agent's name) and the node name/link. */
+/** Name cell: agent icon (hover → agent), documentation (PDF) icon, and the node name/link. */
 function NameCell({ node }: { node: SnmpNodeRecord }) {
 	const allSystems = useStore($allSystemsById)
 	const agentName = allSystems[node.system]?.name ?? ""
+	const [busy, setBusy] = useState(false)
+	const makeDoc = async (e: React.MouseEvent) => {
+		e.stopPropagation()
+		if (busy) return
+		setBusy(true)
+		try {
+			const { generateNodeDoc } = await import("@/lib/node-doc")
+			await generateNodeDoc(node, agentName)
+		} finally {
+			setBusy(false)
+		}
+	}
 	return (
-		<div className="ms-1 flex items-center gap-2 min-w-0">
+		<div className="ms-1 flex items-center gap-1.5 min-w-0">
 			<Tooltip>
 				<TooltipTrigger asChild>
 					<span className="text-muted-foreground shrink-0 cursor-default" aria-label={agentName}>
@@ -78,7 +92,23 @@ function NameCell({ node }: { node: SnmpNodeRecord }) {
 					<Trans>Polled by {agentName}</Trans>
 				</TooltipContent>
 			</Tooltip>
-			<div className="xl:max-w-56 flex flex-col min-w-0 leading-tight">
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<button
+						type="button"
+						onClick={makeDoc}
+						className="text-muted-foreground hover:text-foreground transition-colors shrink-0 p-0.5 -m-0.5 rounded disabled:opacity-50"
+						disabled={busy}
+						aria-label={t`Download documentation PDF`}
+					>
+						{busy ? <LoaderCircleIcon className="size-4 animate-spin" /> : <FileTextIcon className="size-4" />}
+					</button>
+				</TooltipTrigger>
+				<TooltipContent>
+					<Trans>Documentation PDF</Trans>
+				</TooltipContent>
+			</Tooltip>
+			<div className="xl:max-w-52 flex flex-col min-w-0 leading-tight">
 				<span className="truncate">{node.name}</span>
 				<DeviceWebLink host={node.host} className="text-xs text-muted-foreground truncate" />
 			</div>
