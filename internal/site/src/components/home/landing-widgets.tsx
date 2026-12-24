@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
 import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, NetworkIcon, RouterIcon, ShieldAlertIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
@@ -79,7 +80,6 @@ function slaClass(sla: number | null) {
 	return "text-red-600 dark:text-red-500"
 }
 
-// map uptime to lit fraction: full at 100%, empty at/under 90% so dips show as short columns
 // show the uptime level directly: 100% fills the column, lower values are proportionally
 // shorter (a gentle floor keeps a healthy-but-slightly-degraded slot from reading as empty)
 const slaFrac = (v: number) => (v >= 99.5 ? 1 : v / 100)
@@ -115,7 +115,7 @@ function SlaWidget() {
 					<Trans>uptime · {sla.monitors} probes</Trans>
 				</span>
 			</div>
-			<div className="flex flex-col gap-1.5">
+			<div className="flex flex-col gap-1.5" title={t`Last hour, 24 hours and 30 days, up to the latest completed probe`}>
 				<SlaRow label={<Trans>Hour</Trans>} p={sla.hour} />
 				<SlaRow label={<Trans>Day</Trans>} p={sla.day} />
 				<SlaRow label={<Trans>Month</Trans>} p={sla.month} />

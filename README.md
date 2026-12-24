@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.34.5** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.34.6** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -165,10 +165,11 @@ such as `{"energy": false}`.
 Two widgets sit above the systems list on the landing page.
 
 **Connectivity SLA** turns the packet loss of the network monitors in the **Internet Probe**
-group into an uptime figure (0% loss is 100% uptime) for the current hour, day and month.
-Each period reads the monitor rollup whose retention matches it (one minute for the hour,
-twenty minutes for the day, eight hours for the month), and sums successful against total
-probes across the group. Put the internet links you want measured in a monitor group named
+group into an uptime figure (0% loss is 100% uptime) for the last hour, 24 hours and 30
+days. It runs one probe interval (10 minutes by default) behind, so it only shows time that
+has been measured. A probe's result holds until the next one; when no probe arrives for more
+than two intervals, the time counts as down, also when it was the agent or hub that was off.
+Put the internet links you want measured in a monitor group named
 "Internet Probe" (or "Internet Probes").
 
 **Speed test** (off by default; the antenna-dial icon in the top bar) has each agent run an
@@ -593,6 +594,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.34.6 | **Connectivity SLA reworked.** Hour, day and month are now the last hour, 24 hours and 30 days, ending one probe interval (10 minutes) ago, so an unfinished period no longer reads as down. Uptime follows when each probe ran instead of counting probes per time slot, so staggered or late probes and agent restarts no longer cost uptime. The bars now cover the same period as the percentage. Raw probe results are kept for 26 hours. |
 | 0.34.5 | Sensor ticker: device names are coloured by reading (green environmental, blue cooling, orange power), arrows now update (it reloads every minute; before, changes never arrived), and uptime/CPU/memory are left out. Node names follow the hostname on each poll, including discovered names such as "Uninitialized-10.10.248.126" and after a failed poll; names you typed are kept. Speed test and node traffic charts and the speed test sparkline have their colours back. Duplicate switches: the row shown no longer alternates between IPs, the filter finds the other IPs and serials, filler serials are ignored, and MikroTik serials are read. |
 | 0.34.4 | The SNMP Nodes table no longer shows the same physical switch or router twice when it is polled at more than one IP: rows are folded together by chassis serial number (ENTITY-MIB) or base/bridge MAC (BRIDGE-MIB), keeping the freshest and listing the other IPs on hover. The serial and base MAC are also shown in the node documentation PDF. |
 | 0.34.3 | Node documentation PDF: fixed the uplink arrow showing as stray characters, un-squished the speed/duplex labels in the port diagram (own lines), added Traffic and Errors columns to the active-port table, and nodes with no IP are now always listed (even behind an uplink or AP port). Nodes app: a "without an IP" count you can click to show just those MACs. The landing speed-test widget now draws a download/upload line sparkline instead of the LED bars. |

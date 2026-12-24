@@ -88,6 +88,9 @@ func deleteOldSystemStats(app core.App) error {
 	for _, collection := range collections {
 		query := db.Delete(collection, dbx.NewExp("type={:type} AND created<{:created}"))
 		for _, rd := range recordData {
+			if collection == "network_monitor_stats" && rd.recordType == "1m" {
+				rd.retention = 26 * time.Hour // the Connectivity SLA works from the raw probes (fork addition)
+			}
 			if _, err := query.Bind(dbx.Params{
 				"type":    rd.recordType,
 				"created": getCreatedTimeField(collection, now.Add(-rd.retention)),
