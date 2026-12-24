@@ -257,6 +257,9 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 	}
 	const portRows: (string | { content: string })[][] = []
 	const iconCells: { row: number; file: string }[] = []
+	// nodes with no IP address go in their own table at the bottom
+	const noIpRows: string[][] = []
+	const noIpIcons: { row: number; file: string }[] = []
 	const sortedPorts = [...byPort.keys()].sort((a, b) => (parseInt(a.replace(/\D/g, "")) || 0) - (parseInt(b.replace(/\D/g, "")) || 0))
 	for (const port of sortedPorts) {
 		const entries = byPort.get(port) ?? []
@@ -266,13 +269,20 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 			const macs = entries.reduce((a, e) => a + Math.max(1, e.port_macs || 0), 0)
 			const via = entries.find((e) => e.via)?.via || entries.find((e) => e.infra)?.device_name || ""
 			portRows.push([port, "uplink", `${macs} MACs${via ? ` · via ${via}` : ""}`, "", ""])
-		} else {
-			entries.forEach((e, i) => {
-				const r = portRows.length
-				portRows.push([i === 0 ? port : "", e.vendor || "", e.mac, e.ip || "", e.device_name || ""])
-				const f = vendorFile(e)
-				if (f && rasterCache.has(f)) iconCells.push({ row: r, file: f })
-			})
+			continue
+		}
+		const withIp = entries.filter((e) => e.ip)
+		withIp.forEach((e, i) => {
+			const r = portRows.length
+			portRows.push([i === 0 ? port : "", e.vendor || "", e.mac, e.ip, e.device_name || ""])
+			const f = vendorFile(e)
+			if (f && rasterCache.has(f)) iconCells.push({ row: r, file: f })
+		})
+		for (const e of entries.filter((e) => !e.ip)) {
+			const r = noIpRows.length
+			noIpRows.push([port, e.vendor || "", e.mac, e.device_name || ""])
+			const f = vendorFile(e)
+			if (f && rasterCache.has(f)) noIpIcons.push({ row: r, file: f })
 		}
 	}
 	if (portRows.length > 0) {
@@ -338,6 +348,35 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 			styles: { fontSize: 9, cellPadding: 3, textColor: C.ink },
 			columnStyles: { 0: { textColor: C.muted, cellWidth: 200 } },
 			margin: { left: M, right: M },
+		})
+	}
+
+	// ---- nodes with no IP address (their own table at the bottom)
+	if (noIpRows.length > 0) {
+		y = ensureSpace(doc, y, 80, M)
+		doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(...C.ink)
+		doc.text(`Nodes without an IP address (${noIpRows.length})`, M, y)
+		y += 6
+		autoTable(doc, {
+			startY: y,
+			head: [["Port", "Vendor", "MAC", "Seen as"]],
+			body: noIpRows,
+			styles: { fontSize: 8, cellPadding: 3, textColor: C.ink },
+			headStyles: { fillColor: [245, 245, 245], textColor: C.ink, fontStyle: "bold" },
+			columnStyles: { 0: { cellWidth: 44 }, 1: { cellWidth: 110 }, 2: { cellWidth: 110 } },
+			margin: { left: M, right: M },
+			didParseCell: (data) => {
+				if (data.section === "body" && data.column.index === 1) data.cell.styles.cellPadding = { top: 3, bottom: 3, left: 16, right: 3 }
+			},
+			didDrawCell: (data) => {
+				if (data.section !== "body" || data.column.index !== 1) return
+				const ic = noIpIcons.find((x) => x.row === data.row.index)
+				if (ic) {
+					try {
+						doc.addImage(rasterCache.get(ic.file) as string, "PNG", data.cell.x + 2, data.cell.y + (data.cell.height - 10) / 2, 10, 10)
+					} catch {}
+				}
+			},
 		})
 	}
 
