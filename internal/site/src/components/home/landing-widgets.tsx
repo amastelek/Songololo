@@ -80,7 +80,9 @@ function slaClass(sla: number | null) {
 }
 
 // map uptime to lit fraction: full at 100%, empty at/under 90% so dips show as short columns
-const slaFrac = (v: number) => (v - 90) / 10
+// show the uptime level directly: 100% fills the column, lower values are proportionally
+// shorter (a gentle floor keeps a healthy-but-slightly-degraded slot from reading as empty)
+const slaFrac = (v: number) => (v >= 99.5 ? 1 : v / 100)
 
 function SlaRow({ label, p }: { label: React.ReactNode; p: SlaPeriod }) {
 	return (

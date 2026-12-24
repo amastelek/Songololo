@@ -102,7 +102,7 @@ export function SensorTicker() {
 					Sensors
 				</div>
 				<div className="relative flex-1 overflow-hidden group">
-					<div className="flex gap-8 whitespace-nowrap py-2 ps-4 ticker-track" style={{ animationDuration: `${seconds}s` }}>
+					<div className="flex w-max gap-8 whitespace-nowrap py-2 ps-4 ticker-track" style={{ animationDuration: `${seconds}s` }}>
 						{items.map((tk, i) => (
 							<span key={`${tk.key}-${i}`} className="inline-flex items-center gap-1.5 text-sm tabular-nums">
 								<span className={tk.dir === 1 ? "text-red-500" : tk.dir === -1 ? "text-green-500" : "text-muted-foreground/60"}>

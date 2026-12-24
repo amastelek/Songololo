@@ -229,7 +229,7 @@
 
 /* Sensor-change ticker marquee (fork addition) */
 .ticker-track {
-	animation: ticker-scroll linear infinite;
+	animation: ticker-scroll 40s linear infinite;
 	will-change: transform;
 }
 @keyframes ticker-scroll {
