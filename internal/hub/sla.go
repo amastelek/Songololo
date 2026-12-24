@@ -62,7 +62,7 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 	var intervalSec int64
 	_ = h.DB().NewQuery(`
 		SELECT COALESCE(MAX(m.interval), 0) FROM network_monitors m
-		JOIN network_monitor_groups g ON g.id = m.`+"`group`"+`
+		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
 		WHERE lower(g.name) LIKE {:name}
 	`).Bind(dbx.Params{"name": slaGroupMatch}).Row(&intervalSec)
 	probeMs := intervalSec * 1000
@@ -100,7 +100,7 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		SELECT s.created/{:w} AS idx, SUM(s.success_count) AS sc, SUM(s.total_count) AS tc
 		FROM network_monitor_stats s
 		JOIN network_monitors m ON m.id = s.monitor
-		JOIN network_monitor_groups g ON g.id = m.`+"`group`"+`
+		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
 		WHERE lower(g.name) LIKE {:name} AND s.type = {:t} AND s.created >= {:since}
 		GROUP BY s.created/{:w} ORDER BY s.created/{:w}
 	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs, "w": tierW}).All(&slots)
@@ -108,16 +108,31 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		return slaPeriod{} // no data in the period → SLA unknown (nil)
 	}
 
-	data := make(map[int64]float64, len(slots))
-	var totSC, totTC int64
+	// A slot that holds *some* data isn't necessarily fully up: while the agent was off,
+	// fewer probes ran, so the slot's total_count is lower. Judge each slot against the
+	// full-complement probing of a healthy slot of this width (the largest total_count
+	// seen), so partial downtime *inside* a wide slot counts — otherwise an outage shorter
+	// than the slot (e.g. a few hours inside an 8-hour month slot) would read as 100%.
+	// uptime = successful probes / expected probes, which counts both loss and downtime.
+	data := make(map[int64]int64, len(slots)) // idx → success_count
+	var totSC, totTC, expectedTC int64
 	for _, s := range slots {
-		up := 100.0
-		if s.TC > 0 {
-			up = float64(s.SC) / float64(s.TC) * 100
-		}
-		data[s.Idx] = up
+		data[s.Idx] = s.SC
 		totSC += s.SC
 		totTC += s.TC
+		if s.TC > expectedTC {
+			expectedTC = s.TC
+		}
+	}
+	if expectedTC == 0 {
+		return slaPeriod{}
+	}
+	slotUptime := func(sc int64) float64 {
+		up := float64(sc) / float64(expectedTC) * 100
+		if up > 100 {
+			up = 100
+		}
+		return up
 	}
 
 	// seed the bridge with the last slot just before the period, so the leading edge isn't
@@ -129,12 +144,12 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		SELECT s.created/{:w} AS idx, SUM(s.success_count) AS sc, SUM(s.total_count) AS tc
 		FROM network_monitor_stats s
 		JOIN network_monitors m ON m.id = s.monitor
-		JOIN network_monitor_groups g ON g.id = m.`+"`group`"+`
+		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
 		WHERE lower(g.name) LIKE {:name} AND s.type = {:t} AND s.created < {:since} AND s.created >= {:floor}
 		GROUP BY s.created/{:w} ORDER BY s.created/{:w} DESC LIMIT 1
 	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs, "floor": sinceMs - maxGap, "w": tierW}).One(&seed)
 	if seedErr == nil && seed.TC > 0 {
-		lastUp = float64(seed.SC) / float64(seed.TC) * 100
+		lastUp = slotUptime(seed.SC)
 		lastDataIdx = seed.Idx
 	}
 
@@ -149,9 +164,9 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 	series := make([]float64, 0, lastIdx-startIdx+1)
 	for idx := startIdx; idx <= lastIdx; idx++ {
 		var up float64
-		if v, ok := data[idx]; ok {
-			up = v
-			lastUp = v
+		if sc, ok := data[idx]; ok {
+			up = slotUptime(sc)
+			lastUp = up
 			lastDataIdx = idx
 		} else if lastUp >= 0 && idx-lastDataIdx <= gapSlots {
 			up = lastUp // bridge a normal-cadence gap
@@ -185,7 +200,7 @@ func (h *Hub) slaRoute(e *core.RequestEvent) error {
 	var monitors int
 	_ = h.DB().NewQuery(`
 		SELECT COUNT(*) FROM network_monitors m
-		JOIN network_monitor_groups g ON g.id = m.`+"`group`"+`
+		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
 		WHERE lower(g.name) LIKE {:name}
 	`).Bind(dbx.Params{"name": slaGroupMatch}).Row(&monitors)
 
