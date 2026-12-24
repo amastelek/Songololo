@@ -175,7 +175,7 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 		// biome-ignore lint/suspicious/noExplicitAny: autotable attaches lastAutoTable
 		const ly = (doc as any).lastAutoTable.finalY
 		doc.setTextColor(...C.red).setFontSize(9).setFont("helvetica", "bold")
-		doc.text(`⚠ ${vuln} known vulnerabilities`, W / 2 + 10, y + 10)
+		doc.text(`${vuln} known vulnerabilities`, W / 2 + 10, y + 10)
 		doc.setFont("helvetica", "normal")
 		y = Math.max(ly, y)
 	}
@@ -192,7 +192,7 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 		const perRow = Math.ceil(ports.length / rows)
 		const gap = 4
 		const pw = Math.min(28, (W - 2 * M - (perRow - 1) * gap) / perRow)
-		const ph = 22
+		const ph = 27
 		// interleave odd/even into top/bottom rows (as real switches are laid out)
 		const ordered = rows === 2 ? [...ports.filter((_, i) => i % 2 === 0), ...ports.filter((_, i) => i % 2 === 1)] : ports
 		ordered.forEach((p, idx) => {
@@ -209,9 +209,11 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 			doc.setFontSize(7).setTextColor(...C.ink).setFont("helvetica", "bold")
 			doc.text(String(portNum(p)), px + pw / 2, py + 9, { align: "center" })
 			if (up && p.s) {
-				const dx = duplexLabel(p.d)
+				// speed and duplex on their own lines so the narrow cell doesn't squish them
 				doc.setFontSize(5).setFont("helvetica", "bold").setTextColor(12, 60, 32) // dark green, readable on the fill
-				doc.text(dx ? `${speedLabel(p.s)} ${dx === "FD" ? "F" : "H"}` : speedLabel(p.s), px + pw / 2, py + 17, { align: "center" })
+				doc.text(speedLabel(p.s), px + pw / 2, py + 17, { align: "center" })
+				const dx = duplexLabel(p.d)
+				if (dx) doc.text(dx, px + pw / 2, py + 23, { align: "center" })
 			}
 		})
 		y += rows * (ph + gap) + 10
@@ -228,19 +230,49 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 			doc.setTextColor(...C.muted).text(lbl, lx + 11, y)
 			lx += doc.getTextWidth(lbl) + 26
 		}
-		doc.setTextColor(...C.muted).text("F full duplex · H half duplex", lx, y)
+		doc.setTextColor(...C.muted).text("FD full duplex · HD half duplex", lx, y)
 		y += 18
 
-		// active-port detail: speed and duplex per port
+		// active-port detail: speed, duplex, live traffic and error counters per port
 		const active = ports.filter((p) => p.o === 1)
 		if (active.length > 0) {
+			// bytes/sec → human bits/sec (network convention)
+			const rate = (bps?: number) => {
+				if (!bps) return "0"
+				const b = bps * 8
+				if (b >= 1e9) return (b / 1e9).toFixed(1) + "G"
+				if (b >= 1e6) return (b / 1e6).toFixed(1) + "M"
+				if (b >= 1e3) return (b / 1e3).toFixed(0) + "K"
+				return String(Math.round(b))
+			}
 			autoTable(doc, {
 				startY: y,
-				head: [["Port", "Interface", "Speed", "Duplex", "MAC"]],
-				body: active.map((p) => [String(portNum(p)), p.n ?? "", p.s ? speedLabel(p.s) + "bps" : "—", duplexLabel(p.d) || "—", p.m ?? ""]),
+				head: [["Port", "Interface", "Speed", "Duplex", "Traffic in/out", "Errors in/out", "MAC"]],
+				body: active.map((p) => [
+					String(portNum(p)),
+					p.n ?? "",
+					p.s ? speedLabel(p.s) + "bps" : "—",
+					duplexLabel(p.d) || "—",
+					`${rate(p.ib)} / ${rate(p.ob)}`,
+					`${p.ie || 0} / ${p.oe || 0}`,
+					p.m ?? "",
+				]),
 				styles: { fontSize: 8, cellPadding: 2.5, textColor: C.ink },
 				headStyles: { fillColor: [245, 245, 245], textColor: C.ink, fontStyle: "bold" },
-				columnStyles: { 0: { cellWidth: 40 }, 2: { cellWidth: 60 }, 3: { cellWidth: 60 } },
+				columnStyles: {
+					0: { cellWidth: 30 },
+					2: { cellWidth: 52 },
+					3: { cellWidth: 44 },
+					4: { cellWidth: 74 },
+					5: { cellWidth: 60 },
+				},
+				didParseCell: (d) => {
+					// flag ports with errors since the last poll in red
+					if (d.section === "body" && d.column.index === 5 && d.cell.raw !== "0 / 0") {
+						d.cell.styles.textColor = C.red
+						d.cell.styles.fontStyle = "bold"
+					}
+				},
 				margin: { left: M, right: M },
 			})
 			// biome-ignore lint/suspicious/noExplicitAny: lastAutoTable
@@ -263,35 +295,36 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 	const sortedPorts = [...byPort.keys()].sort((a, b) => (parseInt(a.replace(/\D/g, "")) || 0) - (parseInt(b.replace(/\D/g, "")) || 0))
 	for (const port of sortedPorts) {
 		const entries = byPort.get(port) ?? []
-		// a port is an uplink if it has the uplink flag, faces a recognised neighbour
-		// (an LLDP/CDP / polled device → infra), or sees a lot of MACs
-		const uplink = entries.some((e) => e.uplink || e.infra) || entries.length > 8
-		if (uplink) {
-			// don't list every MAC on an uplink — summarise, and name the neighbour it faces
-			const macs = entries.reduce((a, e) => a + Math.max(1, e.port_macs || 0), 0)
-			const nb = entries.find((e) => e.infra) || entries.find((e) => e.uplink)
-			const via = entries.find((e) => e.via)?.via || ""
-			const detail = via
-				? `${macs} MAC${macs === 1 ? "" : "s"} · via ${via}`
-				: nb
-					? `→ ${nb.vendor || "device"} ${nb.mac}${nb.ip ? ` (${nb.ip})` : ""}`
-					: `${macs} MAC${macs === 1 ? "" : "s"}`
-			portRows.push([port, "uplink", detail, "", ""])
-			continue
-		}
-		const withIp = entries.filter((e) => e.ip)
-		withIp.forEach((e, i) => {
-			const r = portRows.length
-			portRows.push([i === 0 ? port : "", e.vendor || "", e.mac, e.ip, e.device_name || ""])
-			const f = vendorFile(e)
-			if (f && rasterCache.has(f)) iconCells.push({ row: r, file: f })
-		})
+		// nodes with no IP always go to the bottom table, whatever kind of port they're on
 		for (const e of entries.filter((e) => !e.ip)) {
 			const r = noIpRows.length
 			noIpRows.push([port, e.vendor || "", e.mac, e.device_name || ""])
 			const f = vendorFile(e)
 			if (f && rasterCache.has(f)) noIpIcons.push({ row: r, file: f })
 		}
+		const withIp = entries.filter((e) => e.ip)
+		// a port is an uplink if it has the uplink flag, faces a recognised neighbour
+		// (an LLDP/CDP / polled device → infra), or sees a lot of MACs
+		const uplink = entries.some((e) => e.uplink || e.infra) || entries.length > 8
+		if (uplink) {
+			// don't list every addressed MAC on an uplink — summarise, and name the neighbour
+			const macs = entries.reduce((a, e) => a + Math.max(1, e.port_macs || 0), 0)
+			const nb = entries.find((e) => e.infra) || entries.find((e) => e.uplink)
+			const via = entries.find((e) => e.via)?.via || ""
+			const detail = via
+				? `${macs} MAC${macs === 1 ? "" : "s"} · via ${via}`
+				: nb
+					? `to ${nb.vendor || "device"} ${nb.mac}${nb.ip ? ` (${nb.ip})` : ""}`
+					: `${macs} MAC${macs === 1 ? "" : "s"}`
+			portRows.push([port, "uplink", detail, "", ""])
+			continue
+		}
+		withIp.forEach((e, i) => {
+			const r = portRows.length
+			portRows.push([i === 0 ? port : "", e.vendor || "", e.mac, e.ip, e.device_name || ""])
+			const f = vendorFile(e)
+			if (f && rasterCache.has(f)) iconCells.push({ row: r, file: f })
+		})
 	}
 	if (portRows.length > 0) {
 		doc.setFont("helvetica", "bold").setFontSize(11).setTextColor(...C.ink)

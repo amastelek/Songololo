@@ -149,15 +149,13 @@ function SpeedtestWidget() {
 	}, [])
 
 	const latest = useMemo(() => (rows ?? []).find((r) => !r.error), [rows])
-	// last 30 days of download speeds for this system, oldest→newest, for the LED bars
-	const dl = useMemo(() => {
-		if (!latest) return []
-		return [...(rows ?? [])]
-			.filter((r) => r.system === latest.system && !r.error)
-			.reverse()
-			.map((r) => r.download)
+	// this system's results oldest→newest, for the sparkline
+	const series = useMemo(() => {
+		if (!latest) return [] as SpeedtestRecord[]
+		return [...(rows ?? [])].filter((r) => r.system === latest.system && !r.error).reverse()
 	}, [rows, latest])
-	const dlMax = useMemo(() => Math.max(1, ...dl), [dl])
+	const dl = useMemo(() => series.map((r) => r.download), [series])
+	const ul = useMemo(() => series.map((r) => r.upload), [series])
 
 	if (!rows || !latest) return null
 
@@ -202,16 +200,49 @@ function SpeedtestWidget() {
 						</span>
 					</div>
 				</div>
-				{dl.length > 1 && (
-					<LedBars
-						series={dl}
-						frac={(v) => v / dlMax}
-						max={30}
-						className="w-40 h-10 flex-none"
-					/>
-				)}
+				{dl.length > 1 && <SpeedSparkline dl={dl} ul={ul} />}
 			</div>
 		</Card>
+	)
+}
+
+/** a small two-line sparkline (download + upload) over the last 30 days */
+function SpeedSparkline({ dl, ul, w = 168, h = 40 }: { dl: number[]; ul: number[]; w?: number; h?: number }) {
+	const pad = 3
+	const max = Math.max(1, ...dl, ...ul)
+	const pts = (s: number[]) =>
+		s
+			.map((v, i) => {
+				const x = s.length === 1 ? w / 2 : (i / (s.length - 1)) * (w - pad * 2) + pad
+				const y = h - pad - (v / max) * (h - pad * 2)
+				return `${x.toFixed(1)},${y.toFixed(1)}`
+			})
+			.join(" ")
+	const lastX = dl.length === 1 ? w / 2 : (w - pad * 2) + pad
+	const lastY = h - pad - (dl[dl.length - 1] / max) * (h - pad * 2)
+	return (
+		<svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="flex-none overflow-visible" aria-hidden>
+			{ul.length > 1 && (
+				<polyline
+					points={pts(ul)}
+					fill="none"
+					stroke="hsl(var(--chart-1))"
+					strokeWidth={1.5}
+					strokeOpacity={0.55}
+					strokeLinejoin="round"
+					strokeLinecap="round"
+				/>
+			)}
+			<polyline
+				points={pts(dl)}
+				fill="none"
+				stroke="hsl(var(--chart-2))"
+				strokeWidth={1.75}
+				strokeLinejoin="round"
+				strokeLinecap="round"
+			/>
+			<circle cx={lastX} cy={lastY} r={2.2} fill="hsl(var(--chart-2))" />
+		</svg>
 	)
 }
 

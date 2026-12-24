@@ -97,6 +97,7 @@ const Page = memo(() => {
 	const [range, setRange] = useState<Range>("7d")
 	const [filter, setFilter] = useState("")
 	const [vendor, setVendor] = useState("")
+	const [noIpOnly, setNoIpOnly] = useState(false)
 	const [open, setOpen] = useState<Record<string, boolean>>({})
 	const [showAll, setShowAll] = useState<Record<string, boolean>>({})
 	const [selected, setSelected] = useState<NetworkNodeRecord | null>(null)
@@ -183,7 +184,9 @@ const Page = memo(() => {
 	}, [load])
 
 	const q = filter.trim().toLowerCase()
-	const filtered = useMemo(() => (nodes ?? []).filter((n) => matches(n, q)), [nodes, q])
+	// base = search applied; filtered also applies the "no IP only" toggle
+	const base = useMemo(() => (nodes ?? []).filter((n) => matches(n, q)), [nodes, q])
+	const filtered = useMemo(() => (noIpOnly ? base.filter((n) => !n.ip) : base), [base, noIpOnly])
 
 	// vendors by number of MACs, with the search applied but not the vendor pick
 	const vendors = useMemo(() => {
@@ -212,6 +215,8 @@ const Page = memo(() => {
 
 	const total = filtered.length
 	const withIp = useMemo(() => filtered.filter((n) => n.ip).length, [filtered])
+	// full no-IP count (independent of the toggle), for the clickable filter
+	const noIpCount = useMemo(() => base.filter((n) => !n.ip).length, [base])
 	const vulnerableCount = useMemo(() => filtered.filter((n) => scans[n.mac]?.vulns).length, [filtered, scans])
 	const scanning = useMemo(() => new Set(batch?.running ? batch.current : []), [batch])
 	// small lists open every group; big ones only when searching or one vendor is picked
@@ -318,6 +323,21 @@ const Page = memo(() => {
 						<div className="text-sm text-muted-foreground px-1 mb-3">
 							{formatNumber(total)} <Trans>MAC addresses</Trans> · {formatNumber(vendors.length)} <Trans>vendors</Trans>{" "}
 							· {formatNumber(withIp)} <Trans>with an IP address</Trans>
+							{noIpCount > 0 && (
+								<>
+									{" · "}
+									<button
+										type="button"
+										onClick={() => setNoIpOnly((v) => !v)}
+										className={cn(
+											"underline-offset-2 hover:underline",
+											noIpOnly && "text-primary font-medium"
+										)}
+									>
+										<Trans>{formatNumber(noIpCount)} without</Trans>
+									</button>
+								</>
+							)}
 							{vulnerableCount > 0 && (
 								<>
 									{" · "}
