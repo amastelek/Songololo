@@ -16,8 +16,6 @@ func TestNameFollowsSysName(t *testing.T) {
 		{"unchanged", "sw01", "sw01", "sw01", "sw01", false},
 		// operator typed a custom name: leave it alone
 		{"custom name", "Core-SW-1", "sw01", "sw99", "Core-SW-1", false},
-		// a device named after its IP/host, not the hostname: leave it alone
-		{"host named", "10.0.0.5", "sw01", "sw99", "10.0.0.5", false},
 		// empty stored name adopts the hostname
 		{"empty name", "", "", "sw99", "sw99", true},
 		// no sysName reported: keep the stored name
@@ -25,7 +23,7 @@ func TestNameFollowsSysName(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, changed := nameFollowsSysName(c.dev, c.oldSys, c.newSys)
+			got, changed := nameFollowsSysName(c.dev, "10.9.9.9", c.oldSys, c.newSys, func(string) bool { return false })
 			if got != c.want || changed != c.changed {
 				t.Fatalf("nameFollowsSysName(%q,%q,%q) = (%q,%v), want (%q,%v)",
 					c.dev, c.oldSys, c.newSys, got, changed, c.want, c.changed)

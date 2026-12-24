@@ -67,6 +67,12 @@ func collectIdentity(s *session, n *snmp.Node) {
 		}
 		n.Serial = trunc(best, 64)
 	}
+	if n.Serial == "" && enterpriseOf(n.SysObjectID) == 14988 { // MikroTik mtxrSerialNumber
+		const mtSerial = "1.3.6.1.4.1.14988.1.1.7.3.0"
+		if v, err := s.get(mtSerial); err == nil {
+			n.Serial = trunc(strings.TrimSpace(scalarStr(v, mtSerial)), 64)
+		}
+	}
 	// base MAC: BRIDGE-MIB dot1dBaseBridgeAddress (a 6-byte octet string)
 	const baseBridgeAddr = "1.3.6.1.2.1.17.1.1.0"
 	if v, err := s.get(baseBridgeAddr); err == nil {

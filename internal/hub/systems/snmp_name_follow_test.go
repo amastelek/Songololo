@@ -91,4 +91,12 @@ func TestSnmpNameFollowsHostnameChange(t *testing.T) {
 	// the custom-named device was left alone
 	require.Equal(t, "Core-SW-1", snmpDeviceName(t, hub, custom), "custom name must be kept")
 	require.Equal(t, "Core-SW-1", snmpNodeName(t, hub, systemId, custom), "custom name must be kept")
+
+	// a failed poll (no sysName) in between must not stop the name from following
+	for _, sn := range []string{"", "sw100.corp"} {
+		data.Snmp = []*snmp.Node{{ID: auto, Name: "sw99", Host: "10.0.0.1", Status: snmp.StatusUp, SysName: sn}}
+		_, err = sys.CreateRecords(data)
+		require.NoError(t, err)
+	}
+	require.Equal(t, "sw100", snmpDeviceName(t, hub, auto), "name should follow after a failed poll")
 }

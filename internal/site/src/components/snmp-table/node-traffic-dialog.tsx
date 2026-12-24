@@ -81,11 +81,11 @@ export function NodeTrafficDialog({
 					<div className="h-72 w-full mt-1">
 						<div className="flex items-center gap-4 text-xs text-muted-foreground mb-1">
 							<span className="flex items-center gap-1.5">
-								<span className="inline-block size-2.5 rounded-sm" style={{ background: "hsl(var(--chart-2))" }} />
+								<span className="inline-block size-2.5 rounded-sm" style={{ background: "var(--chart-2)" }} />
 								<Trans>Download</Trans>
 							</span>
 							<span className="flex items-center gap-1.5">
-								<span className="inline-block size-2.5 rounded-sm" style={{ background: "hsl(var(--chart-1))" }} />
+								<span className="inline-block size-2.5 rounded-sm" style={{ background: "var(--chart-1)" }} />
 								<Trans>Upload</Trans>
 							</span>
 						</div>
@@ -93,12 +93,12 @@ export function NodeTrafficDialog({
 							<AreaChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
 								<defs>
 									<linearGradient id="trIn" x1="0" y1="0" x2="0" y2="1">
-										<stop offset="5%" stopColor="hsl(var(--chart-2))" stopOpacity={0.4} />
-										<stop offset="95%" stopColor="hsl(var(--chart-2))" stopOpacity={0.05} />
+										<stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.4} />
+										<stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.05} />
 									</linearGradient>
 									<linearGradient id="trOut" x1="0" y1="0" x2="0" y2="1">
-										<stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.4} />
-										<stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.05} />
+										<stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.4} />
+										<stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.05} />
 									</linearGradient>
 								</defs>
 								<CartesianGrid vertical={false} strokeOpacity={0.3} />
@@ -110,8 +110,8 @@ export function NodeTrafficDialog({
 									formatter={(v: number, name) => [formatBps(v), name]}
 									contentStyle={{ fontSize: 12 }}
 								/>
-								<Area type="monotone" dataKey="in" name="Download" stroke="hsl(var(--chart-2))" fill="url(#trIn)" strokeWidth={1.5} isAnimationActive={false} />
-								<Area type="monotone" dataKey="out" name="Upload" stroke="hsl(var(--chart-1))" fill="url(#trOut)" strokeWidth={1.5} isAnimationActive={false} />
+								<Area type="monotone" dataKey="in" name="Download" stroke="var(--chart-2)" fill="url(#trIn)" strokeWidth={1.5} isAnimationActive={false} />
+								<Area type="monotone" dataKey="out" name="Upload" stroke="var(--chart-1)" fill="url(#trOut)" strokeWidth={1.5} isAnimationActive={false} />
 							</AreaChart>
 						</ResponsiveContainer>
 					</div>

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/henrygd/beszel/internal/hub/features"
+	"net"
+	"regexp"
 	"strings"
 	"time"
 
@@ -47,29 +49,58 @@ func snmpEnergyId(systemId, deviceId, meter string, ymonth int) string {
 var TablesHook func(systemId string, nodes []*snmp.Node)
 
 // firstLabel returns the first dot-separated label of a hostname (sw1.corp -> sw1),
-// matching how discovery names a device from its sysName.
+// matching how discovery names a device from its sysName. A sysName that is an IP
+// address is kept whole (10.10.1.4, not 10).
 func firstLabel(s string) string {
 	s = strings.TrimSpace(s)
+	if net.ParseIP(s) != nil {
+		return s
+	}
 	if i := strings.IndexByte(s, '.'); i >= 0 {
 		return s[:i]
 	}
 	return s
 }
 
-// nameFollowsSysName decides whether a device whose stored name is devName should adopt
-// the hostname from a newly polled sysName, given the sysName seen on the previous poll
-// (fork addition). It follows only while the stored name still matches the last-seen
-// hostname label, so a name the operator typed is never overwritten. It returns the name
-// to use and whether it changed.
-func nameFollowsSysName(devName, oldSysName, newSysName string) (string, bool) {
+// hostSuffixRe matches the counter discovery adds when "name-host" is taken too.
+var hostSuffixRe = regexp.MustCompile(`-\d+$`)
+
+// autoNamed tells whether a stored device name was made up by discovery rather than typed
+// by the operator: the host itself, the last-seen hostname, a factory placeholder, or a
+// hostname with the "-<host>" suffix discovery adds to duplicates.
+func autoNamed(devName, host, oldSysName string) bool {
+	if devName == "" || devName == host {
+		return true
+	}
+	if host != "" && (strings.HasSuffix(devName, "-"+host) || strings.HasSuffix(hostSuffixRe.ReplaceAllString(devName, ""), "-"+host)) {
+		return true
+	}
+	if strings.EqualFold(devName, "uninitialized") {
+		return true
+	}
+	old := strings.TrimSpace(oldSysName)
+	if old == "" {
+		return false
+	}
+	// earlier versions cut an IP sysName at its first dot
+	cut, _, _ := strings.Cut(old, ".")
+	return devName == firstLabel(old) || devName == cut
+}
+
+// nameFollowsSysName returns the name a device should have after a poll reporting sysName,
+// and whether that differs from devName (fork addition). A name the operator typed is never
+// overwritten. taken reports whether another device of the agent already has a name; then
+// the host is added, as discovery does.
+func nameFollowsSysName(devName, host, oldSysName, newSysName string, taken func(string) bool) (string, bool) {
 	desired := firstLabel(newSysName)
-	if desired == "" || desired == devName {
+	if desired == "" || desired == devName || !autoNamed(devName, host, oldSysName) {
 		return devName, false
 	}
-	base := firstLabel(oldSysName)
-	tracking := devName == "" || (base != "" && devName == base)
-	if !tracking {
-		return devName, false
+	if taken(desired) {
+		desired += "-" + host
+		if desired == devName || taken(desired) {
+			return devName, false
+		}
 	}
 	return desired, true
 }
@@ -83,15 +114,18 @@ func applyDeviceNames(app core.App, nodes []*snmp.Node, systemId string) {
 	type drow struct {
 		Id   string `db:"id"`
 		Name string `db:"name"`
+		Host string `db:"host"`
 	}
 	var devs []drow
-	if err := app.DB().Select("id", "COALESCE(name, '') AS name").From("snmp_devices").
+	if err := app.DB().Select("id", "COALESCE(name, '') AS name", "COALESCE(host, '') AS host").From("snmp_devices").
 		Where(dbx.HashExp{"system": systemId}).All(&devs); err != nil {
 		return
 	}
 	name := make(map[string]string, len(devs))
+	host := make(map[string]string, len(devs))
+	owner := make(map[string]string, len(devs)) // name -> device id; names are unique per agent
 	for _, d := range devs {
-		name[d.Id] = d.Name
+		name[d.Id], host[d.Id], owner[d.Name] = d.Name, d.Host, d.Id
 	}
 	type nrow struct {
 		Device  string `db:"device"`
@@ -112,9 +146,17 @@ func applyDeviceNames(app core.App, nodes []*snmp.Node, systemId string) {
 		if !ok {
 			continue
 		}
-		if newName, changed := nameFollowsSysName(cur, oldSys[n.ID], n.SysName); changed {
+		if strings.TrimSpace(n.SysName) == "" {
+			// a failed or pending poll has no sysName; keep the last one, or the name
+			// would stop following the hostname after a single timeout
+			n.SysName = oldSys[n.ID]
+		}
+		taken := func(s string) bool { id, ok := owner[s]; return ok && id != n.ID }
+		if newName, changed := nameFollowsSysName(cur, host[n.ID], oldSys[n.ID], n.SysName, taken); changed {
 			if _, err := app.DB().NewQuery("UPDATE snmp_devices SET name = {:n} WHERE id = {:id}").
 				Bind(dbx.Params{"n": newName, "id": n.ID}).Execute(); err == nil {
+				delete(owner, cur)
+				owner[newName] = n.ID
 				cur = newName
 			}
 		}

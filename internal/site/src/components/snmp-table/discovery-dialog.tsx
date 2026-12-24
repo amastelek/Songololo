@@ -175,7 +175,8 @@ export function SnmpDiscoveryDialog({
 			const cred = creds[d.cred] || creds[0]
 			// name from the device's short sysName; for an IP-only host use the whole address
 			// (splitting the host on "." would turn 10.10.240.1 into just "10" and collide)
-			const base = (d.sysName ? d.sysName.split(".")[0] : "") || d.host
+			const isIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(d.sysName?.trim() ?? "")
+			const base = (d.sysName ? (isIp ? d.sysName.trim() : d.sysName.split(".")[0]) : "") || d.host
 			let name = base
 			if (usedNames.has(name)) {
 				name = `${base}-${d.host}`

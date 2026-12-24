@@ -167,7 +167,7 @@ function SpeedtestWidget() {
 				</span>
 				<span className="text-[0.65rem] text-muted-foreground">{new Date(latest.timestamp).toLocaleDateString()}</span>
 			</div>
-			<div className="flex items-end justify-between gap-3">
+			<div className="flex flex-wrap items-end justify-between gap-3">
 				<div className="flex gap-4">
 					<div className="flex flex-col">
 						<span className="text-[0.7rem] text-muted-foreground flex items-center gap-0.5">
@@ -226,7 +226,7 @@ function SpeedSparkline({ dl, ul, w = 168, h = 40 }: { dl: number[]; ul: number[
 				<polyline
 					points={pts(ul)}
 					fill="none"
-					stroke="hsl(var(--chart-1))"
+					stroke="var(--chart-1)"
 					strokeWidth={1.5}
 					strokeOpacity={0.55}
 					strokeLinejoin="round"
@@ -236,12 +236,12 @@ function SpeedSparkline({ dl, ul, w = 168, h = 40 }: { dl: number[]; ul: number[
 			<polyline
 				points={pts(dl)}
 				fill="none"
-				stroke="hsl(var(--chart-2))"
+				stroke="var(--chart-2)"
 				strokeWidth={1.75}
 				strokeLinejoin="round"
 				strokeLinecap="round"
 			/>
-			<circle cx={lastX} cy={lastY} r={2.2} fill="hsl(var(--chart-2))" />
+			<circle cx={lastX} cy={lastY} r={2.2} fill="var(--chart-2)" />
 		</svg>
 	)
 }

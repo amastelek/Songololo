@@ -120,12 +120,12 @@ function SystemSpeedtests({ system, rows, readOnly }: { system: SystemRecord; ro
 					<AreaChart data={chartData} margin={{ top: 5, right: 5, bottom: 0, left: -10 }}>
 						<defs>
 							<linearGradient id={`dl-${system.id}`} x1="0" y1="0" x2="0" y2="1">
-								<stop offset="5%" stopColor="hsl(var(--chart-2))" stopOpacity={0.5} />
-								<stop offset="95%" stopColor="hsl(var(--chart-2))" stopOpacity={0.05} />
+								<stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.5} />
+								<stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.05} />
 							</linearGradient>
 							<linearGradient id={`ul-${system.id}`} x1="0" y1="0" x2="0" y2="1">
-								<stop offset="5%" stopColor="hsl(var(--chart-1))" stopOpacity={0.4} />
-								<stop offset="95%" stopColor="hsl(var(--chart-1))" stopOpacity={0.05} />
+								<stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.4} />
+								<stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.05} />
 							</linearGradient>
 						</defs>
 						<CartesianGrid strokeDasharray="3 3" opacity={0.15} />
@@ -142,10 +142,10 @@ function SystemSpeedtests({ system, rows, readOnly }: { system: SystemRecord; ro
 						<Tooltip
 							labelFormatter={(v) => new Date(v).toLocaleString()}
 							formatter={(v: number, n: string) => [`${mbps(v)} Mbps`, n === "download" ? t`Download` : t`Upload`]}
-							contentStyle={{ fontSize: 12, borderRadius: 8, background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }}
+							contentStyle={{ fontSize: 12, borderRadius: 8, background: "var(--background)", border: "1px solid var(--border)" }}
 						/>
-						<Area type="monotone" dataKey="download" stroke="hsl(var(--chart-2))" fill={`url(#dl-${system.id})`} strokeWidth={1.5} />
-						<Area type="monotone" dataKey="upload" stroke="hsl(var(--chart-1))" fill={`url(#ul-${system.id})`} strokeWidth={1.5} />
+						<Area type="monotone" dataKey="download" stroke="var(--chart-2)" fill={`url(#dl-${system.id})`} strokeWidth={1.5} />
+						<Area type="monotone" dataKey="upload" stroke="var(--chart-1)" fill={`url(#ul-${system.id})`} strokeWidth={1.5} />
 					</AreaChart>
 				</ResponsiveContainer>
 			)}

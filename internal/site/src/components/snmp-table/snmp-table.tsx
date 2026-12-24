@@ -22,6 +22,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { isReadOnlyUser, pb } from "@/lib/api"
 import { snmpKind, snmpNodeListFields } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
+import { foldSnmpDuplicates } from "@/lib/snmp-dedup"
 import { matchesTableFilter } from "@/lib/utils"
 import type { SnmpNodeRecord } from "@/types"
 import { SnmpDeviceDialog } from "./device-dialog"
@@ -89,31 +90,7 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 
 	const columns = useMemo(() => snmpNodeCols.filter((col) => !(systemId && col.id === "system")), [systemId])
 
-	// One physical switch or router can be polled at several IPs and show up as several rows.
-	// Fold those together by chassis serial (preferred) or base/bridge MAC, keeping the most
-	// recently polled row and listing the other IPs on it.
-	const dedupedData = useMemo(() => {
-		if (!data) return undefined
-		const groups = new Map<string, SnmpNodeRecord[]>()
-		const order: string[] = []
-		for (const n of data) {
-			// only fold within the same agent, and only on a real identity key
-			const key = n.serial ? `s:${n.system}:${n.serial}` : n.base_mac ? `m:${n.system}:${n.base_mac}` : `id:${n.id}`
-			if (!groups.has(key)) {
-				groups.set(key, [])
-				order.push(key)
-			}
-			groups.get(key)?.push(n)
-		}
-		return order.map((key) => {
-			const members = groups.get(key) ?? []
-			if (members.length === 1) return members[0]
-			// prefer the freshest poll as the representative; list the rest's hosts
-			const [rep, ...rest] = [...members].sort((a, b) => (b.polled ?? 0) - (a.polled ?? 0))
-			const alts = [...new Set(rest.map((m) => m.host).filter((h) => h && h !== rep.host))].sort()
-			return alts.length ? { ...rep, _altHosts: alts } : rep
-		})
-	}, [data])
+	const dedupedData = useMemo(() => data && foldSnmpDuplicates(data), [data])
 
 	const table = useReactTable({
 		data: dedupedData ?? [],
@@ -144,6 +121,9 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 				$allSystemsById.get()[n.system]?.name,
 				n.name,
 				n.host,
+				n._altHosts?.join(" "),
+				n.serial,
+				n.base_mac,
 				n.sysName,
 				n.model,
 				n.vendor,
