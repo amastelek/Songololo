@@ -151,7 +151,7 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 		["Contact", node.contact || "—"],
 		["Vendor", node.vendor || "—"],
 		["Model", node.model || "—"],
-		["Firmware", node.firmware || "—"],
+		["Firmware", node.firmware || "Unknown"],
 		["sysDescr", node.sysDescr || "—"],
 		["sysName", node.sysName || "—"],
 		["sysObjectID", node.sysObjectId || "—"],
@@ -200,7 +200,7 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 			const c = idx % perRow
 			const px = M + c * (pw + gap)
 			const py = y + r * (ph + gap)
-			const isUpl = connected.some((n) => n.uplink && portMatch(n, p))
+			const isUpl = connected.some((n) => (n.uplink || n.infra) && portMatch(n, p))
 			const up = p.o === 1
 			const fill = isUpl ? C.uplinkFill : up ? C.upFill : C.downFill
 			const stroke = isUpl ? C.uplink : up ? C.up : C.down
@@ -263,12 +263,20 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 	const sortedPorts = [...byPort.keys()].sort((a, b) => (parseInt(a.replace(/\D/g, "")) || 0) - (parseInt(b.replace(/\D/g, "")) || 0))
 	for (const port of sortedPorts) {
 		const entries = byPort.get(port) ?? []
-		const uplink = entries.some((e) => e.uplink) || entries.length > 8
+		// a port is an uplink if it has the uplink flag, faces a recognised neighbour
+		// (an LLDP/CDP / polled device → infra), or sees a lot of MACs
+		const uplink = entries.some((e) => e.uplink || e.infra) || entries.length > 8
 		if (uplink) {
-			// don't list every MAC on an uplink — summarise
+			// don't list every MAC on an uplink — summarise, and name the neighbour it faces
 			const macs = entries.reduce((a, e) => a + Math.max(1, e.port_macs || 0), 0)
-			const via = entries.find((e) => e.via)?.via || entries.find((e) => e.infra)?.device_name || ""
-			portRows.push([port, "uplink", `${macs} MACs${via ? ` · via ${via}` : ""}`, "", ""])
+			const nb = entries.find((e) => e.infra) || entries.find((e) => e.uplink)
+			const via = entries.find((e) => e.via)?.via || ""
+			const detail = via
+				? `${macs} MAC${macs === 1 ? "" : "s"} · via ${via}`
+				: nb
+					? `→ ${nb.vendor || "device"} ${nb.mac}${nb.ip ? ` (${nb.ip})` : ""}`
+					: `${macs} MAC${macs === 1 ? "" : "s"}`
+			portRows.push([port, "uplink", detail, "", ""])
 			continue
 		}
 		const withIp = entries.filter((e) => e.ip)
