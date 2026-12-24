@@ -2,6 +2,7 @@ package hub
 
 import (
 	"net/http"
+	"sort"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -115,50 +116,36 @@ func (h *Hub) slaCompute(statType string, periodStart, now time.Time, bars int) 
 		return slaPeriod{} // no data in the period → SLA unknown (nil)
 	}
 
-	// how many monitors actually reported in the period (so a slot's "expected" record
-	// count tracks the probes that really run, not the raw group size)
-	var reporting int64
-	_ = h.DB().NewQuery(`
-		SELECT COUNT(DISTINCT s.monitor)
-		FROM network_monitor_stats s
-		JOIN network_monitors m ON m.id = s.monitor
-		JOIN network_monitor_groups g ON g.id = m.` + "`group`" + `
-		WHERE lower(g.name) LIKE {:name} AND s.type = {:t} AND s.created >= {:since}
-	`).Bind(dbx.Params{"name": slaGroupMatch, "t": statType, "since": sinceMs}).Row(&reporting)
-	if reporting < 1 {
-		reporting = 1
-	}
-	// A slot is judged by how much of it was actually probed, deterministically: a healthy
-	// slot holds (slot width / probe interval) probe cycles for each reporting monitor, so
-	// expectedRecords = cycles × monitors. coverage = records present / expected (≤1), and
-	// uptime = coverage × success rate — counting both loss (ran, failed) and downtime
-	// (didn't run). This avoids the instability of judging against the busiest slot, which
-	// made staggered probes read as a false gap.
-	cyclesPerSlot := gridW / probeMs
-	if cyclesPerSlot < 1 {
-		cyclesPerSlot = 1
-	}
-	expectedRecords := float64(cyclesPerSlot * reporting)
-	if expectedRecords < 1 {
-		expectedRecords = 1
-	}
+	// Each slot's probes are summed into total_count (the rollup preserves it), so judge a
+	// slot against the full-complement probing of a healthy slot: uptime = successful probes
+	// / expected probes, counting both loss and partial downtime. "Expected" is a robust high
+	// percentile of the slots' total_count — NOT the max (one lucky slot would drag the rest
+	// down) and NOT the record count (a rollup holds one record per monitor, not per probe).
+	tcs := make([]int64, 0, len(slots))
 	data := make(map[int64]slaSlot, len(slots))
 	var totSC, totTC int64
 	for _, s := range slots {
 		data[s.Idx] = s
 		totSC += s.SC
 		totTC += s.TC
+		if s.TC > 0 {
+			tcs = append(tcs, s.TC)
+		}
+	}
+	if len(tcs) == 0 {
+		return slaPeriod{}
+	}
+	sort.Slice(tcs, func(a, b int) bool { return tcs[a] < tcs[b] })
+	expectedTC := float64(tcs[(len(tcs)*9)/10]) // 90th percentile = a typical full slot
+	if expectedTC < 1 {
+		expectedTC = 1
 	}
 	slotUptime := func(s slaSlot) float64 {
-		cov := float64(s.Cnt) / expectedRecords
-		if cov > 1 {
-			cov = 1
+		up := float64(s.SC) / expectedTC * 100
+		if up > 100 {
+			up = 100
 		}
-		loss := 1.0
-		if s.TC > 0 {
-			loss = float64(s.SC) / float64(s.TC)
-		}
-		return cov * loss * 100
+		return up
 	}
 
 	// seed the bridge with the last slot just before the period, so the leading edge isn't
