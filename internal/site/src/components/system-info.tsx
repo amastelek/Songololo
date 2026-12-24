@@ -18,6 +18,40 @@ interface SysInfo {
 	version?: string
 	facts: { k: string; v: string }[] | null
 	error?: string
+	tuptime?: string
+}
+
+/** Render `tuptime` output as a pretty label/value grid (falls back to monospace). */
+function TuptimePanel({ text }: { text: string }) {
+	const rows = text
+		.split("\n")
+		.map((line) => {
+			const i = line.indexOf(":")
+			if (i < 0) return null
+			const k = line.slice(0, i).trim()
+			const v = line.slice(i + 1).replace(/\s{2,}/g, "  ").trim()
+			return k && v ? { k, v } : null
+		})
+		.filter((x): x is { k: string; v: string } => x !== null)
+	return (
+		<div className="mt-6">
+			<h3 className="font-medium mb-2">
+				<Trans>Uptime history</Trans> <span className="text-xs font-normal text-muted-foreground">tuptime</span>
+			</h3>
+			{rows.length > 0 ? (
+				<dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
+					{rows.map((r) => (
+						<div key={r.k} className="contents">
+							<dt className="text-muted-foreground whitespace-nowrap">{r.k}</dt>
+							<dd className="break-words tabular-nums">{r.v}</dd>
+						</div>
+					))}
+				</dl>
+			) : (
+				<pre className="text-xs font-mono whitespace-pre-wrap text-muted-foreground">{text}</pre>
+			)}
+		</div>
+	)
 }
 
 function cssOf(s: AnsiStyle): CSSProperties {
@@ -169,6 +203,8 @@ export function SystemInfoSheet({
 						</dl>
 					</>
 				)}
+
+				{info?.tuptime && <TuptimePanel text={info.tuptime} />}
 			</SheetContent>
 		</Sheet>
 	)

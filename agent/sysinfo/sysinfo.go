@@ -34,8 +34,37 @@ func Collect(ctx context.Context, agentVersion string) sysinfo.Response {
 			r.Fastfetch, r.Output, r.Version = true, out, ver
 		}
 	}
+	r.Tuptime = runTuptime(ctx)
 	r.Facts = facts(agentVersion)
 	return r
+}
+
+// runTuptime returns the output of `tuptime` (system uptime/downtime history), or "" if
+// it isn't installed.
+func runTuptime(ctx context.Context) string {
+	bin, err := exec.LookPath("tuptime")
+	if err != nil {
+		for _, p := range []string{"/usr/bin/tuptime", "/usr/local/bin/tuptime"} {
+			if fi, e := os.Stat(p); e == nil && !fi.IsDir() {
+				bin = p
+				break
+			}
+		}
+		if bin == "" {
+			return ""
+		}
+	}
+	c, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(c, bin).Output()
+	if err != nil {
+		return ""
+	}
+	s := strings.TrimSpace(string(out))
+	if len(s) > 8<<10 {
+		s = s[:8<<10]
+	}
+	return s
 }
 
 func findFastfetch() string {

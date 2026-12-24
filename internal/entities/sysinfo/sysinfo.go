@@ -13,4 +13,5 @@ type Response struct {
 	Version   string `cbor:"2,keyasint,omitempty" json:"version,omitempty"`
 	Facts     []Fact `cbor:"3,keyasint,omitempty" json:"facts"` // the agent's summary, always
 	Error     string `cbor:"4,keyasint,omitempty" json:"error,omitempty"`
+	Tuptime   string `cbor:"5,keyasint,omitempty" json:"tuptime,omitempty"` // `tuptime` output, if installed (fork addition)
 }
