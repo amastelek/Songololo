@@ -958,6 +958,8 @@ export interface SnmpInterface {
 	od?: number
 	m?: string
 	t?: number
+	/** dot3StatsDuplexStatus: 2 half, 3 full */
+	d?: number
 }
 
 export interface SnmpNodeSummary {
@@ -984,6 +986,7 @@ export interface SnmpNodeRecord extends RecordModel {
 	vendor: string
 	sysDescr: string
 	sysObjectId: string
+	firmware?: string
 	sysName: string
 	location: string
 	contact: string

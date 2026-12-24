@@ -43,6 +43,9 @@ function speedColor(bps?: number): [number, number, number] {
 	if (m >= 100) return [202, 138, 4]
 	return [150, 150, 150]
 }
+function duplexLabel(d?: number) {
+	return d === 3 ? "FD" : d === 2 ? "HD" : ""
+}
 function dur(sec: number) {
 	if (!sec) return "—"
 	const d = Math.floor(sec / 86400)
@@ -154,7 +157,8 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 		["Contact", node.contact || "—"],
 		["Vendor", node.vendor || "—"],
 		["Model", node.model || "—"],
-		["Firmware / sysDescr", node.sysDescr || "—"],
+		["Firmware", node.firmware || "—"],
+		["sysDescr", node.sysDescr || "—"],
 		["sysName", node.sysName || "—"],
 		["sysObjectID", node.sysObjectId || "—"],
 		["Uptime", dur(node.uptime)],
@@ -211,8 +215,9 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 			doc.setFontSize(7).setTextColor(...C.ink).setFont("helvetica", "bold")
 			doc.text(String(portNum(p)), px + pw / 2, py + 9, { align: "center" })
 			if (up && p.s) {
+				const dx = duplexLabel(p.d)
 				doc.setFontSize(5).setFont("helvetica", "normal").setTextColor(...speedColor(p.s))
-				doc.text(speedLabel(p.s), px + pw / 2, py + 17, { align: "center" })
+				doc.text(dx ? `${speedLabel(p.s)} ${dx === "FD" ? "F" : "H"}` : speedLabel(p.s), px + pw / 2, py + 17, { align: "center" })
 			}
 		})
 		y += rows * (ph + gap) + 10
@@ -229,7 +234,24 @@ export async function generateNodeDoc(node: SnmpNodeRecord, agentName: string) {
 			doc.setTextColor(...C.muted).text(lbl, lx + 11, y)
 			lx += doc.getTextWidth(lbl) + 26
 		}
+		doc.setTextColor(...C.muted).text("F full duplex · H half duplex", lx, y)
 		y += 18
+
+		// active-port detail: speed and duplex per port
+		const active = ports.filter((p) => p.o === 1)
+		if (active.length > 0) {
+			autoTable(doc, {
+				startY: y,
+				head: [["Port", "Interface", "Speed", "Duplex", "MAC"]],
+				body: active.map((p) => [String(portNum(p)), p.n ?? "", p.s ? speedLabel(p.s) + "bps" : "—", duplexLabel(p.d) || "—", p.m ?? ""]),
+				styles: { fontSize: 8, cellPadding: 2.5, textColor: C.ink },
+				headStyles: { fillColor: [245, 245, 245], textColor: C.ink, fontStyle: "bold" },
+				columnStyles: { 0: { cellWidth: 40 }, 2: { cellWidth: 60 }, 3: { cellWidth: 60 } },
+				margin: { left: M, right: M },
+			})
+			// biome-ignore lint/suspicious/noExplicitAny: lastAutoTable
+			y = (doc as any).lastAutoTable.finalY + 18
+		}
 	}
 
 	// ---- per-port node/ip/mac table

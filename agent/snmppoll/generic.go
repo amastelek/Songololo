@@ -2,8 +2,10 @@ package snmppoll
 
 import (
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/henrygd/beszel/internal/entities/snmp"
@@ -36,7 +38,66 @@ func collectSystem(s *session, n *snmp.Node) error {
 	if up := scalar(v, sysUpTime, 0.01); up != nil {
 		n.Uptime = uint64(*up)
 	}
+	collectFirmware(s, n)
 	return nil
+}
+
+// firmwareDescrRe pulls a version out of a sysDescr, e.g. Cisco "Version 17.6.4",
+// Juniper "JUNOS 21.4R3", Ubiquiti/airOS "v8.7.11", MikroTik "RouterOS 7.12".
+var firmwareDescrRe = regexp.MustCompile(`(?i)(?:firmware|version|ver\.?|release|junos|routeros|airos)\s*:?\s*v?([0-9][\w.()\-]*[0-9A-Za-z)])`)
+
+// collectFirmware fills n.Firmware from, in order, ENTITY-MIB entPhysicalSoftwareRev
+// (Cisco, Juniper, Arista, HP/Aruba, Extreme, Dell…), a vendor MIB (MikroTik, Ubiquiti),
+// then the sysDescr. Covers the top networking vendors even when one source is empty.
+func collectFirmware(s *session, n *snmp.Node) {
+	// 1. ENTITY-MIB entPhysicalSoftwareRev — prefer the chassis (class 3) entry
+	rev := s.walk("1.3.6.1.2.1.47.1.1.1.1.10")
+	if len(rev) > 0 {
+		class := s.walk("1.3.6.1.2.1.47.1.1.1.1.5")
+		best := ""
+		for _, i := range rev.keys() {
+			v := strings.TrimSpace(rev.str(i))
+			if v == "" {
+				continue
+			}
+			if c := class.num(i, 1); c != nil && *c == 3 { // chassis
+				n.Firmware = trunc(v, 64)
+				return
+			}
+			if best == "" {
+				best = v
+			}
+		}
+		if best != "" {
+			n.Firmware = trunc(best, 64)
+			return
+		}
+	}
+	ent := enterpriseOf(n.SysObjectID)
+	// 2. MikroTik RouterOS (enterprise 14988): current then installed firmware
+	if ent == 14988 {
+		for _, oid := range []string{"1.3.6.1.4.1.14988.1.1.7.4.0", "1.3.6.1.4.1.14988.1.1.4.4.0"} {
+			if v, err := s.get(oid); err == nil {
+				if fw := strings.TrimSpace(scalarStr(v, oid)); fw != "" {
+					n.Firmware = trunc(fw, 64)
+					return
+				}
+			}
+		}
+	}
+	// 3. Ubiquiti airFiber/airOS (enterprise 41112) often exposes it under a vendor subtree
+	if ent == 41112 {
+		if v, err := s.get("1.3.6.1.4.1.41112.1.3.1.1.1.0"); err == nil {
+			if fw := strings.TrimSpace(scalarStr(v, "1.3.6.1.4.1.41112.1.3.1.1.1.0")); fw != "" {
+				n.Firmware = trunc(fw, 64)
+				return
+			}
+		}
+	}
+	// 4. fall back to the version embedded in sysDescr
+	if m := firmwareDescrRe.FindStringSubmatch(n.SysDescr); m != nil {
+		n.Firmware = trunc(m[1], 64)
+	}
 }
 
 // collectHost reads CPU, memory, temperatures and PoE from standard MIBs, with
@@ -215,6 +276,8 @@ func collectInterfaces(s *session, r *result, st *State, now time.Time) {
 	admin, oper := s.walk(ift+".7"), s.walk(ift+".8")
 	inDis, inErr, outDis, outErr := s.walk(ift+".13"), s.walk(ift+".14"), s.walk(ift+".19"), s.walk(ift+".20")
 	name, hcIn, hcOut, high, alias := s.walk(ifx+".1"), s.walk(ifx+".6"), s.walk(ifx+".10"), s.walk(ifx+".15"), s.walk(ifx+".18")
+	// dot3StatsDuplexStatus (EtherLike-MIB), indexed by ifIndex: 1 unknown, 2 half, 3 full
+	duplex := s.walk("1.3.6.1.2.1.10.7.2.1.19")
 	var in32, out32 table
 	if len(hcIn) == 0 {
 		in32, out32 = s.walk(ift+".10"), s.walk(ift+".16")
@@ -248,6 +311,9 @@ func collectInterfaces(s *session, r *result, st *State, now time.Time) {
 			it.Speed = uint64(*v) * 1_000_000
 		} else if v := speed.num(i, 1); v != nil {
 			it.Speed = uint64(*v)
+		}
+		if v := duplex.num(i, 1); v != nil && (*v == 2 || *v == 3) {
+			it.Duplex = uint8(*v)
 		}
 		c := ifCounters{hc: len(hcIn) > 0}
 		if c.hc {

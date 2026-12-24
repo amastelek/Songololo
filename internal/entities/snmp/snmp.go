@@ -132,6 +132,7 @@ type Interface struct {
 	OutDisc uint64 `json:"od,omitzero" cbor:"11,keyasint,omitzero"`
 	Mac     string `json:"m,omitempty" cbor:"12,keyasint,omitempty"`
 	Type    uint16 `json:"t,omitzero" cbor:"13,keyasint,omitzero"`
+	Duplex  uint8  `json:"d,omitzero" cbor:"14,keyasint,omitzero"` // dot3StatsDuplexStatus: 2 half, 3 full (fork addition)
 }
 
 // Node is the result of polling one target.
@@ -173,6 +174,8 @@ type Node struct {
 	// Type: router, firewall, switch, ap, pdu, power, ups, meter, cooling, sensor,
 	// gateway, printer, camera, storage, server or plc; "" when unknown (fork addition)
 	Type string `json:"type,omitempty" cbor:"32,keyasint,omitempty"`
+	// software / firmware version, from ENTITY-MIB, a vendor MIB or sysDescr (fork addition)
+	Firmware string `json:"firmware,omitempty" cbor:"33,keyasint,omitempty"`
 }
 
 // Stats is the compact per-node chart sample stored in snmp_stats.

@@ -284,7 +284,10 @@ function InterfaceRow({
 				<td className={i.o === 1 ? "text-green-600 dark:text-green-500" : i.ad === 2 ? "text-muted-foreground" : ""}>
 					{i.ad === 2 ? "admin down" : (operStatus[i.o] ?? (i.o || ""))}
 				</td>
-				<td>{formatSpeed(i.s)}</td>
+				<td>
+					{formatSpeed(i.s)}
+					{(i.d === 2 || i.d === 3) && <span className="text-muted-foreground ms-1 text-xs">{i.d === 3 ? "FD" : "HD"}</span>}
+				</td>
 				<td>{formatBps(i.ib)}</td>
 				<td>{formatBps(i.ob)}</td>
 				<td>{(i.ie || 0) + (i.oe || 0) > 0 ? `${i.ie || 0} / ${i.oe || 0}` : ""}</td>
