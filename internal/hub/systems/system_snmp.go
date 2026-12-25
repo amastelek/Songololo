@@ -18,6 +18,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/entities/hostif"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
+	"github.com/henrygd/beszel/internal/entities/netperf"
 	"github.com/henrygd/beszel/internal/entities/netping"
 	"github.com/henrygd/beszel/internal/entities/nettrace"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
@@ -714,6 +715,24 @@ func (sys *System) Ping(req netping.Request) (netping.Response, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
 	err := sys.request(ctx, common.NetPing, req, &out)
+	return out, err
+}
+
+// SupportsPerf says whether the agent has the performance test (fork addition).
+func (sys *System) SupportsPerf() bool {
+	return !sys.getAgentVersion().LT(beszel.MinVersionPerf)
+}
+
+// Perf starts or stops an iperf3 server on the agent, or has it connect to the hub (fork addition).
+func (sys *System) Perf(req netperf.Request) (netperf.Response, error) {
+	var out netperf.Response
+	timeout := 15 * time.Second
+	if req.Op == netperf.Start {
+		timeout = 100 * time.Second // the first time it gets iperf3 from the hub
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	err := sys.request(ctx, common.NetPerf, req, &out)
 	return out, err
 }
 

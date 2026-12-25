@@ -251,7 +251,7 @@ export default memo(function CommandPalette({ open, setOpen }: { open: boolean; 
 							</CommandShortcut>
 						</CommandItem>
 						<CommandItem
-							keywords={["traceroute", "trippy", "trace", "mtr", "ping"]}
+							keywords={["traceroute", "trippy", "trace", "mtr", "ping", "iperf3", "performance"]}
 							onSelect={() => {
 								navigate(getPagePath($router, "tools"))
 								setOpen(false)

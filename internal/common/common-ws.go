@@ -136,3 +136,6 @@ const NetTrace WebSocketAction = 212
 
 // NetPing runs a continuous ping (fork addition).
 const NetPing WebSocketAction = 213
+
+// NetPerf runs an iperf3 server for a test from a browser (fork addition).
+const NetPerf WebSocketAction = 214

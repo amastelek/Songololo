@@ -32,6 +32,7 @@ type Wire struct {
 // sends: a PDU or a sensor is found by its own MAC address on a switch.
 type Known struct {
 	Device, Name, Host string
+	Type               string // switch, router, pdu, …; empty when not known
 	Mac                string // from its poll
 	ArpMac             string // of its address, from the ARP tables
 }
@@ -85,6 +86,10 @@ func connections(devs []*devTables, device string) (out []Wire) {
 // withMacs adds the MAC addresses known otherwise, and the devices without tables.
 func withMacs(devs map[string]*devTables, known []Known) []*devTables {
 	owner := map[string]string{}
+	kind := map[string]string{}
+	for _, k := range known {
+		kind[k.Device] = k.Type
+	}
 	add := func(k Known, mac string) {
 		d := devs[k.Device]
 		t := &snmp.Tables{}
@@ -124,7 +129,9 @@ func withMacs(devs map[string]*devTables, known []Known) []*devTables {
 	}
 	out := make([]*devTables, 0, len(devs))
 	for _, d := range devs {
-		out = append(out, d)
+		c := *d // the original is shared
+		c.kind = kind[c.device]
+		out = append(out, &c)
 	}
 	return out
 }
@@ -152,6 +159,49 @@ func (b *box) port(i uint32) string {
 	}
 	return "port " + strconv.Itoa(int(i))
 }
+
+// joins reports whether the box connects others to each other: they can be behind it.
+func (b *box) joins() bool {
+	known := false
+	for _, d := range b.devs {
+		switch d.kind {
+		case "switch", "router", "firewall", "gateway":
+			return true
+		case "":
+		default:
+			known = true
+		}
+	}
+	return !known && len(b.ports) > 0
+}
+
+// apart reports whether a, on its port p, and b, on its port q, both have the same gear there.
+// With a cable from the one port to the other, a has behind p what b has on its other ports. So
+// something is in between, such as a switch that doesn't tell what it has learned.
+func apart(all []*box, a *box, p uint32, b *box, q uint32) bool {
+	for _, o := range all {
+		if o == a || o == b {
+			continue
+		}
+		ap, ok := a.onlyOn(o)
+		bq, ok2 := b.onlyOn(o)
+		if ok && ok2 && ap == p && bq == q {
+			return true
+		}
+	}
+	same := 0
+	for mac := range a.ports[p] {
+		if b.ports[q][mac] {
+			same++
+		}
+	}
+	// a few can be left from before something moved
+	return same > 2 && same*10 > min(len(a.ports[p]), len(b.ports[q]))
+}
+
+// maxBehind is how many other polled devices a port can have for something small and unknown to be
+// in between, like a desktop switch. With more it is an uplink, which has learned them all.
+const maxBehind = 4
 
 // onlyOn returns the port o is seen on, when there is just one.
 func (b *box) onlyOn(o *box) (uint32, bool) {
@@ -334,7 +384,7 @@ func wires(devs []*devTables) []Wire {
 				continue
 			}
 			q, ok := x.onlyOn(s)
-			if !ok || joined(s, x) || leadsElsewhere(s, p, x) || leadsElsewhere(x, q, s) || between(all, s, p, x) || between(all, x, q, s) {
+			if !ok || joined(s, x) || leadsElsewhere(s, p, x) || leadsElsewhere(x, q, s) || between(all, s, p, x) || between(all, x, q, s) || apart(all, s, p, x, q) {
 				continue
 			}
 			edges = append(edges, &edge{a: s, b: x, aIf: p, bIf: q, aPort: s.port(p), bPort: x.port(q), how: "mac"})
@@ -361,6 +411,7 @@ func wires(devs []*devTables) []Wire {
 		macs  int
 		gear  int  // other polled devices on that port
 		after bool // the port names another neighbour
+		far   bool // the port is an uplink: x is somewhere behind it, and not likely near
 	}
 	spots := func(x *box, mac string) []spot {
 		var out []spot
@@ -383,8 +434,10 @@ func wires(devs []*devTables) []Wire {
 				for o, on := range s.sees {
 					if o != x && on[p] {
 						c.gear++
+						c.far = c.far || o.joins()
 					}
 				}
+				c.far = c.far || (c.gear > maxBehind && !x.joins())
 				out = append(out, c)
 			}
 		}
@@ -421,6 +474,11 @@ func wires(devs []*devTables) []Wire {
 			if len(c) == 0 {
 				continue
 			}
+			// an uplink sees everything, and says nothing about where it is
+			c = slices.DeleteFunc(c, func(s spot) bool { return s.far })
+			if len(c) == 0 {
+				continue
+			}
 			best := c[0]
 			e := &edge{a: best.s, b: x, aIf: best.p, aPort: best.s.port(best.p), how: "mac"}
 			if best.after || best.gear > 0 {
@@ -441,6 +499,29 @@ func wires(devs []*devTables) []Wire {
 			edges = append(edges, maybe)
 			group[root(maybe.a)] = root(maybe.b)
 		}
+	}
+
+	// ---- uplinks that lead nowhere yet: to a switch that doesn't tell what it has learned, when
+	// there is just one it can be. The others would have been found above.
+	for _, s := range all {
+		if !s.joins() {
+			continue
+		}
+		var mute *box
+		var port uint32
+		n := 0
+		for _, x := range all {
+			if p, ok := s.onlyOn(x); ok && x != s && x.joins() && len(x.ports) == 0 {
+				mute, port = x, p
+				n++
+			}
+		}
+		if n != 1 || joined(s, mute) || root(s) == root(mute) || leadsElsewhere(s, port, mute) ||
+			slices.ContainsFunc(edges, func(e *edge) bool { return (e.a == s && e.aIf == port) || (e.b == s && e.bIf == port) }) {
+			continue
+		}
+		edges = append(edges, &edge{a: s, b: mute, aIf: port, aPort: s.port(port), how: "mac", near: true})
+		group[root(s)] = root(mute)
 	}
 
 	out := make([]Wire, 0, len(edges))

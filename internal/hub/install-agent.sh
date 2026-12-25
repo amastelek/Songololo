@@ -147,14 +147,17 @@ if ! id "$AGENT_USER" >/dev/null 2>&1; then
 fi
 mkdir -p "$BIN_DIR"
 install -m 755 "$TMP/songololo-agent" "$BIN"
-# trippy traces routes for Network tools; few distributions package it, so the hub has it
-if fetch "$URL/trip" "$TMP/trip" 2>/dev/null && fetch "$URL/trip.sha256" "$TMP/trip.sha256" 2>/dev/null &&
-	[ "$(cut -d' ' -f1 "$TMP/trip.sha256")" = "$(sha256sum "$TMP/trip" | cut -d' ' -f1)" ]; then
-	say "Installing trippy..."
-	install -m 755 "$TMP/trip" "$BIN_DIR/trip"
-else
-	say "Couldn't get trippy from the hub; Network tools can't trace from this agent."
-fi
+# trippy and iperf3, for Network tools, come from the hub: few distributions have trippy, and
+# the names of the iperf3 package differ
+for tool in trip iperf3; do
+	if fetch "$URL/$tool" "$TMP/$tool" 2>/dev/null && fetch "$URL/$tool.sha256" "$TMP/$tool.sha256" 2>/dev/null &&
+		[ "$(cut -d' ' -f1 "$TMP/$tool.sha256")" = "$(sha256sum "$TMP/$tool" | cut -d' ' -f1)" ]; then
+		say "Installing $tool..."
+		install -m 755 "$TMP/$tool" "$BIN_DIR/$tool"
+	else
+		say "Couldn't get $tool from the hub; a part of Network tools won't work from this agent."
+	fi
+done
 chown -R "$AGENT_USER" "$BIN_DIR"
 chmod 755 "$BIN_DIR"
 rm -f "$LINK" # an older install kept the binary itself there

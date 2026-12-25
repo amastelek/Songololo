@@ -12,6 +12,7 @@ import (
 	cameraent "github.com/henrygd/beszel/internal/entities/camera"
 	fieldent "github.com/henrygd/beszel/internal/entities/field"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
+	"github.com/henrygd/beszel/internal/entities/netperf"
 	"github.com/henrygd/beszel/internal/entities/netping"
 	traceent "github.com/henrygd/beszel/internal/entities/nettrace"
 	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
@@ -93,6 +94,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.Speedtest, &SpeedtestHandler{})
 	registry.Register(common.NetTrace, &NetTraceHandler{})
 	registry.Register(common.NetPing, &NetPingHandler{})
+	registry.Register(common.NetPerf, &NetPerfHandler{})
 
 	return registry
 }
@@ -546,6 +548,21 @@ func (h *NetPingHandler) Handle(hctx *HandlerContext) error {
 		return err
 	}
 	res, err := hctx.Agent.netPinger.Handle(req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(res, hctx.RequestID)
+}
+
+// NetPerfHandler runs an iperf3 server for a test from a browser (fork addition).
+type NetPerfHandler struct{}
+
+func (h *NetPerfHandler) Handle(hctx *HandlerContext) error {
+	var req netperf.Request
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	res, err := hctx.Agent.netPerf.Handle(req)
 	if err != nil {
 		return err
 	}

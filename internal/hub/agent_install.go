@@ -60,14 +60,14 @@ func (h *Hub) findAgentBinary(goos, arch string) (string, bool) {
 // agentTools are the programs an installer can fetch along with the agent: for systems
 // without a package manager, and what the package managers of others don't have.
 var agentTools = map[string][]string{
-	"windows/amd64": {"fastfetch", "speedtest", "trip"},
-	"linux/amd64":   {"trip"},
-	"linux/arm64":   {"trip"},
+	"windows/amd64": {"fastfetch", "speedtest", "trip", "iperf3", "cygwin1.dll"},
+	"linux/amd64":   {"trip", "iperf3"},
+	"linux/arm64":   {"trip", "iperf3"},
 }
 
 func (h *Hub) findAgentFile(goos, arch, name string) (string, bool) {
 	ext := ""
-	if goos == "windows" {
+	if goos == "windows" && filepath.Ext(name) == "" {
 		ext = ".exe"
 	}
 	for _, dir := range h.agentBinDirs() {

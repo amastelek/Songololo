@@ -249,7 +249,7 @@ func installService(p servicePaths, args []string) error {
 		return err
 	}
 	// the tools that the install script put next to this program
-	for _, tool := range []string{"fastfetch.exe", "speedtest.exe", "trip.exe"} {
+	for _, tool := range []string{"fastfetch.exe", "speedtest.exe", "trip.exe", "cygwin1.dll", "iperf3.exe"} {
 		from := filepath.Join(filepath.Dir(self), tool)
 		if !fileExists(from) {
 			continue

@@ -131,7 +131,10 @@ func FetchTool(ctx context.Context, baseURL, name, sum string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	to := filepath.Join(dir, name+exeSuffix)
+	if filepath.Ext(name) == "" { // not a library
+		name += exeSuffix
+	}
+	to := filepath.Join(dir, name)
 	return to, os.Rename(tmp.Name(), to)
 }
 

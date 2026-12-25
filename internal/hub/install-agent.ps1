@@ -84,12 +84,14 @@ try {
         throw "download failed: $download`n  $($_.Exception.Message)`n  (404: the hub has no Windows agent; run install-hub.sh on the hub, see INSTALL.md)"
     }
     # what the agent can do without: fastfetch for System information, speedtest for speed tests,
-    # trip (trippy) for traceroutes
-    $tools = @('trip')
+    # trip (trippy) for traceroutes, iperf3 (with the library it needs) for performance tests
+    $tools = @('trip', 'iperf3', 'cygwin1.dll')
     if (-not $NoFastfetch) { $tools += 'fastfetch' }
     if (-not $NoSpeedtest) { $tools += 'speedtest' }
     foreach ($name in $tools) {
-        $tool = Join-Path $temp "$name.exe"
+        $file = $name
+        if ($name -notlike '*.dll') { $file = "$name.exe" }
+        $tool = Join-Path $temp $file
         try {
             Get-FromHub "$download/$name" $tool
             Write-Host "Downloaded $name from the hub"

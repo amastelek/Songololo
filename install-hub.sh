@@ -217,8 +217,10 @@ for a in amd64 arm64; do
 	if [ -f "$FROM/bin/linux-$a/songololo-agent" ]; then
 		mkdir -p "$AGENT_DIR/linux-$a"
 		install -m 755 "$FROM/bin/linux-$a/songololo-agent" "$AGENT_DIR/linux-$a/songololo-agent"
-		# trippy goes along to the agents, for Network tools
-		[ ! -f "$FROM/bin/linux-$a/trip" ] || install -m 755 "$FROM/bin/linux-$a/trip" "$AGENT_DIR/linux-$a/trip"
+		# trippy and iperf3 go along to the agents, for Network tools
+		for t in trip iperf3; do
+			[ ! -f "$FROM/bin/linux-$a/$t" ] || install -m 755 "$FROM/bin/linux-$a/$t" "$AGENT_DIR/linux-$a/$t"
+		done
 	fi
 done
 
@@ -228,8 +230,9 @@ if [ -f "$FROM/bin/windows-amd64/songololo-agent.exe" ]; then
 	# goes along to the Windows agents, for System information
 	[ ! -f "$FROM/bin/windows-amd64/fastfetch.exe" ] ||
 		install -m 644 "$FROM/bin/windows-amd64/fastfetch.exe" "$AGENT_DIR/windows-amd64/fastfetch.exe"
-	[ ! -f "$FROM/bin/windows-amd64/trip.exe" ] ||
-		install -m 644 "$FROM/bin/windows-amd64/trip.exe" "$AGENT_DIR/windows-amd64/trip.exe"
+	for t in trip.exe iperf3.exe cygwin1.dll; do
+		[ ! -f "$FROM/bin/windows-amd64/$t" ] || install -m 644 "$FROM/bin/windows-amd64/$t" "$AGENT_DIR/windows-amd64/$t"
+	done
 	# Ookla's speedtest isn't ours to pass on in the release: the hub gets it from Ookla, once.
 	# Without internet, put speedtest.exe in that folder by hand.
 	if [ "$SPEEDTEST" -eq 1 ] && [ ! -f "$AGENT_DIR/windows-amd64/speedtest.exe" ]; then

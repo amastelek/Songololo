@@ -382,6 +382,7 @@ var slowActions = map[common.WebSocketAction]bool{
 	common.Speedtest:      true,
 	common.NetTrace:       true,
 	common.NetPing:        true,
+	common.NetPerf:        true,
 }
 
 // slowRequests caps how many run at once.

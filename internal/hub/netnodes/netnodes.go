@@ -69,6 +69,7 @@ type Manager struct {
 }
 
 type devTables struct {
+	kind                       string // of the device, as polled; only set for the wires
 	system, device, name, host string
 	t                          *snmp.Tables
 	got                        time.Time

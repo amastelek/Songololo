@@ -113,7 +113,7 @@ func (h *Hub) knownDevices() ([]knownDevice, []netnodes.Known, error) {
 	arp := h.macsByIP()
 	known := make([]netnodes.Known, 0, len(rows))
 	for _, r := range rows {
-		known = append(known, netnodes.Known{Device: r.Id, Name: r.Name, Host: r.Host, Mac: strings.ToLower(r.Mac), ArpMac: arp[strings.TrimSpace(r.Host)]})
+		known = append(known, netnodes.Known{Device: r.Id, Name: r.Name, Host: r.Host, Type: r.Type, Mac: strings.ToLower(r.Mac), ArpMac: arp[strings.TrimSpace(r.Host)]})
 	}
 	return rows, known, nil
 }
@@ -156,11 +156,22 @@ func (h *Hub) addTraffic(wires []trafficWire) {
 		}
 		ports[r.Device] = m
 	}
+	// several devices behind one port share its traffic, so it isn't that of any of them
+	type end struct {
+		device string
+		port   uint32
+	}
+	uses := map[end]int{}
+	for _, w := range wires {
+		uses[end{w.A, w.AIf}]++
+		uses[end{w.B, w.BIf}]++
+	}
+	alone := func(device string, port uint32) bool { return port != 0 && uses[end{device, port}] == 1 }
 	for i := range wires {
 		w := &wires[i]
-		if p, ok := ports[w.A][w.AIf]; ok && w.AIf != 0 {
+		if p, ok := ports[w.A][w.AIf]; ok && alone(w.A, w.AIf) {
 			w.AtoB, w.BtoA, w.Speed = &p.OutBps, &p.InBps, p.Speed
-		} else if p, ok := ports[w.B][w.BIf]; ok && w.BIf != 0 {
+		} else if p, ok := ports[w.B][w.BIf]; ok && alone(w.B, w.BIf) {
 			w.AtoB, w.BtoA, w.Speed = &p.InBps, &p.OutBps, p.Speed
 		}
 	}
@@ -249,7 +260,7 @@ func (h *Hub) getDeviceUpstream(e *core.RequestEvent) error {
 			Port   string `db:"port"`
 		}
 		if h.DB().Select("device", "COALESCE(device_name, '') AS device_name", "COALESCE(port, '') AS port").From("network_nodes").
-			Where(dbx.And(dbx.In("mac", macs...), dbx.NewExp("COALESCE(device, '') != '' AND device != {:id} AND COALESCE(gone, 0) = 0", dbx.Params{"id": id}))).
+			Where(dbx.And(dbx.In("mac", macs...), dbx.NewExp("COALESCE(device, '') != '' AND device != {:id} AND COALESCE(gone, 0) = 0 AND COALESCE(uplink, 0) = 0", dbx.Params{"id": id}))).
 			OrderBy("uplink", "port_macs", "last_seen DESC").Limit(1).One(&n) == nil {
 			if d, ok := byId[n.Device]; ok && isNetworkGear(d.Type) {
 				out = append(out, upstream{Name: d.Name, Host: d.Host, Type: d.Type, Port: n.Port, How: "mac", Near: true})

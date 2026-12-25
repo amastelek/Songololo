@@ -2,6 +2,7 @@ package netnodes
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/henrygd/beszel/internal/entities/snmp"
@@ -118,4 +119,40 @@ func TestConnections(t *testing.T) {
 	require.Equal(t, want, connections(devs(), "pdu2"))
 	require.Len(t, connections(devs(), "access"), 2)
 	require.Empty(t, connections(devs(), "other"))
+}
+
+func TestWiresNotToEverythingOnAnUplink(t *testing.T) {
+	// a mute core switch with three access switches: each has learned all the gear on its uplink
+	everything := []string{"core", "s1", "s2", "s3", "p1", "p2", "p3", "p4", "p5", "p6", "ap", "loose"}
+	but := func(own ...string) (out []string) {
+		for _, d := range everything {
+			if !slices.Contains(own, d) {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+	core := gear("core", nil)
+	core.kind = "switch"
+	devs := []*devTables{core,
+		gear("s1", map[uint32][]string{26: but("s1", "p1", "p2"), 1: {"p1"}, 2: {"p2"}}),
+		gear("s2", map[uint32][]string{26: but("s2", "p3", "ap"), 3: {"p3"}, 4: {"ap"}}),
+		gear("s3", map[uint32][]string{26: but("s3")}),
+	}
+	for _, d := range []string{"p1", "p2", "p3", "p4", "p5", "p6", "ap", "loose"} {
+		devs = append(devs, gear(d, nil))
+	}
+	require.Equal(t, []string{"s1:p26-core: mac near", "s1:p1-p1: mac", "s1:p2-p2: mac", "s2:p4-ap: mac",
+		"s2:p26-core: mac near", "s2:p3-p3: mac", "s3:p26-core: mac near"}, drawn(devs...))
+	// without the core being polled there is nothing to tell about the uplinks
+	require.Equal(t, []string{"s1:p1-p1: mac", "s1:p2-p2: mac", "s2:p4-ap: mac", "s2:p3-p3: mac"}, drawn(slices.DeleteFunc(devs, func(d *devTables) bool { return d == core })...))
+}
+
+func TestWiresManyDevicesOnAPort(t *testing.T) {
+	ports := map[uint32][]string{4: {"a", "b", "c", "d", "e", "f"}, 5: {"g"}}
+	devs := []*devTables{gear("sw", ports)}
+	for _, d := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		devs = append(devs, gear(d, nil))
+	}
+	require.Equal(t, []string{"sw:p5-g: mac"}, drawn(devs...))
 }

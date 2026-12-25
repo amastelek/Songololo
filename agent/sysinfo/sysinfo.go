@@ -81,6 +81,7 @@ func tools(ctx context.Context) []sysinfo.Tool {
 		{Name: "speedtest", Path: utils.FindTool("speedtest")},
 		{Name: "nmap", Path: nodescan.FindNmap()},
 		{Name: "trippy", Path: nettrace.Find()},
+		{Name: "iperf3", Path: utils.FindTool("iperf3", "/usr/bin/iperf3", "/usr/local/bin/iperf3")},
 	}
 	var wg sync.WaitGroup
 	for i := range list {

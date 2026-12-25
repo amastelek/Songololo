@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.47.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.48.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -196,8 +196,8 @@ further dots belong to the placement. A device that is down keeps its last locat
 racks, with a device per unit showing its status colour, category and maker. Hover for the details,
 click to open the device. The wires
 of that device light up, with the traffic at the last poll on them: down is to the device, up is
-from it. It is what the switch counts on that port, so it includes other gear behind the port. It is
-Unknown when neither end says which interface it is. With many wires close together, a label moves
+from it. It is what the interface counts, so it includes gear behind the port that isn't polled. It is
+Unknown when neither end says which interface it is, and when several devices share a port. With many wires close together, a label moves
 along its wire, or is left out when there is no room. Devices without a usable location are at the bottom, under Not defined.
 **Arrange** lets you add, rename and remove places and move devices: drag one, or click several
 (or find them and choose Select) and then "Put here" on the placement. A place with devices in it
@@ -207,7 +207,9 @@ a table of all devices.
 **Wires.** The Buildings page draws how the devices are connected; the Wires button hides them. Hover
 a device to bring its wires to the front and to see each port. Blue is what a device reports over
 LLDP or CDP. Amber is worked out from the MAC tables: a device is connected to the switch port that
-has learned its MAC address, unless another polled switch is in between. Green and thicker is from
+has learned its MAC address, unless another polled switch is in between. An uplink has learned the
+addresses of everything behind it, so it gets no wires to those devices: a device that is only seen on
+uplinks has no wire. Green and thicker is from
 switch to switch, and violet goes to a device under Not defined, whichever way they are known.
 Dotted goes to an access point. Dashed means the port has
 more devices behind it, so something that isn't polled can be in between. A device stays without a
@@ -388,11 +390,29 @@ none of the first five is answered, the next five set the average. *Max* is the 
 95 of 100 answers were that fast or faster. The time is measured on the agent. On a LAN, where an
 answer takes a fraction of a millisecond, 5% is very little and many dots are red.
 
-The agent installer puts trippy next to the agent. An agent that was updated with **Update agent**
+**Performance** measures the throughput between your browser and an agent, down and then up. For the
+time of the test the agent runs an [iperf3](https://github.com/esnet/iperf) 3.22.2 server, which only
+listens on the host itself. A browser can't open plain TCP connections, so the page has an iperf3
+client of its own, and the agent joins each of its WebSockets to a TCP connection to the server.
+
+* The browser first tries to connect straight to the agent, on TCP port 45877 (`PERF_PORT` in the
+  agent's settings; 0 turns this off). The port is only open during a test, and needs the random
+  token of that test. When a firewall is in the way, or the hub is on HTTPS, the test goes by way of
+  the hub, over the port the page came from. Then it measures both parts of the way, and the line
+  above the result says so.
+* To let a browser through a firewall, open TCP 45877 on the agent's host. On Windows:
+  `New-NetFirewallRule -DisplayName "Songololo performance test" -Direction Inbound -Protocol TCP -LocalPort 45877 -Action Allow`.
+  The installers don't do this.
+* One test at a time per agent. It uses all the bandwidth it can get for its duration.
+* The browser is part of what is measured: beyond a few Gbps it is the limit, more so on a slow
+  computer. For such links use iperf3 itself at both ends.
+
+The agent installer puts trippy and iperf3 next to the agent. An agent that was updated with **Update agent**
 gets it from the hub on its first trace. On Linux it needs `CAP_NET_RAW`, which the installer gives
 the agent. On Windows it needs the *Songololo traceroute* rules in the firewall, which are added
 with it: they let in the ICMP replies of routers. trippy is the work of its authors, under the
-Apache License 2.0.
+Apache License 2.0. iperf3 is by ESnet, under a BSD license; the Linux programs are built from its
+source, the Windows one is by [userdocs](https://github.com/userdocs/iperf3-static).
 
 ### Several agents
 
@@ -830,6 +850,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.48.0 | **Performance** in Network tools: the throughput between your browser and an agent, both ways, with [iperf3](https://github.com/esnet/iperf). The hub hands iperf3 to Linux and Windows agents. **Buildings**: just after a restart, devices are no longer drawn to the uplink of the first switch that answers. Update the agents too. |
 | 0.47.0 | **Ping** in Network tools: a continuous ping from any agent, a coloured dot per answer and a bomb per loss, with count, minimum, average and 95th percentile. Traceroute shows the **AS number** of a hop on hover, and its jitter is right when probes are lost. **Buildings**: the wires of the device under the mouse show their traffic. Update the agents too. |
 | 0.46.2 | Traceroute: a hop that never answers is a ghost, "Ghosting". When the hub can't be reached it says so and goes on once it is back, in place of "Something went wrong". The Network tools icon is now beside the theme switch. |
 | 0.46.1 | A device's details name the **upstream switch** and port; those of a switch or router name the ones it is connected to. The default targets of the traceroute are now a setting on the hub (**Settings > Network tools**). |

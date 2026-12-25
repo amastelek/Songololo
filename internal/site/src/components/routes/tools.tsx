@@ -9,6 +9,7 @@ import { $router, Link } from "@/components/router"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
+import { PerfTool } from "@/components/tools/perf-tool"
 import { PingTool } from "@/components/tools/ping-tool"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -35,7 +36,7 @@ import {
 import { $allSystemsById } from "@/lib/stores"
 import { cn } from "@/lib/utils"
 
-/** Network tools (fork addition), run by an agent: a traceroute with trippy, and a ping. */
+/** Network tools (fork addition), run by an agent: a traceroute with trippy, a ping, and iperf3. */
 export default memo(function Tools() {
 	const { t } = useLingui()
 	useEffect(() => {
@@ -52,12 +53,18 @@ export default memo(function Tools() {
 					<TabsTrigger value="ping">
 						<Trans>Ping</Trans>
 					</TabsTrigger>
+					<TabsTrigger value="perf">
+						<Trans>Performance</Trans>
+					</TabsTrigger>
 				</TabsList>
 				<TabsContent value="trace" forceMount className="mt-0 data-[state=inactive]:hidden">
 					<TraceTool />
 				</TabsContent>
 				<TabsContent value="ping" forceMount className="mt-0 data-[state=inactive]:hidden">
 					<PingTool />
+				</TabsContent>
+				<TabsContent value="perf" forceMount className="mt-0 data-[state=inactive]:hidden">
+					<PerfTool />
 				</TabsContent>
 			</Tabs>
 			<FooterRepoLink />

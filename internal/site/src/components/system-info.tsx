@@ -37,6 +37,7 @@ function ToolsPanel({ tools }: { tools: SysTool[] }) {
 		speedtest: t`speed tests`,
 		nmap: t`node scans`,
 		trippy: t`traceroutes`,
+		iperf3: t`performance tests`,
 	}
 	return (
 		<div className="mb-6">

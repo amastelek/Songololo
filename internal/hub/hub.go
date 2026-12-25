@@ -50,8 +50,9 @@ type Hub struct {
 	fieldState      *fieldScans
 	mqttOnce        sync.Once // MQTT discovery (fork addition)
 	mqttState       *mqttScans
-	iotOnce         sync.Once // IOT app (fork addition)
-	asns            *asnCache // of the hops of traceroutes (fork addition)
+	iotOnce         sync.Once  // IOT app (fork addition)
+	perf            *perfState // performance tests (fork addition)
+	asns            *asnCache  // of the hops of traceroutes (fork addition)
 	iotStates       *iotState
 	speedtestOnce   sync.Once // internet speed tests (fork addition)
 	speedtestSched  *speedtestSched
@@ -117,6 +118,7 @@ func (h *Hub) StartHub() error {
 		h.loadFeatures() // feature switches (fork addition)
 		h.netNodes = netnodes.New(e.App)
 		h.asns = newAsnCache()
+		h.perf = newPerfState()
 		systems.TablesHook = h.netNodes.Add
 		// Nodes ticker (fork addition)
 		watcher := nodeevents.NewWatcher()
