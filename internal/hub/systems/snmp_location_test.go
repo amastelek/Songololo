@@ -24,4 +24,14 @@ func TestLocationIsKeptWhileDown(t *testing.T) {
 	up := &snmp.Node{ID: "d1", Status: snmp.StatusUp} // taken off the device
 	applyDeviceNames(app, []*snmp.Node{up}, "s1")
 	require.Empty(t, up.Location)
+
+	// put somewhere by hand: that goes before what the device says
+	_, err = app.DB().Insert("snmp_devices", dbx.Params{"id": "d1", "system": "s1", "name": "SW", "host": "10.0.0.1", "location": "Teraco.MMR.A1"}).Execute()
+	require.NoError(t, err)
+	up = &snmp.Node{ID: "d1", Status: snmp.StatusUp, Location: "Default"}
+	applyDeviceNames(app, []*snmp.Node{up}, "s1")
+	require.Equal(t, "Teraco.MMR.A1", up.Location)
+	var reported string
+	require.NoError(t, app.DB().Select("reported").From("snmp_devices").Where(dbx.HashExp{"id": "d1"}).Row(&reported))
+	require.Equal(t, "Default", reported)
 }

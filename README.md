@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.39.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.40.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -178,6 +178,19 @@ it on hover; it is faint, and all three are "Not defined", when the location isn
 what was found, with counts. Tick more than one to see them all; the areas follow the buildings
 ticked, and the placements the areas. Capitals don't matter, a placement can be left out, and
 further dots belong to the placement. A device that is down keeps its last location.
+
+**Buildings.** The first icon in the menu. It is drawn from the devices' locations: placements are
+racks, with a device per unit showing its status colour, category and maker. Hover for the details,
+click to open the device. Devices without a usable location are at the bottom, under Not defined.
+**Arrange** lets you add, rename and remove places and move devices: drag one, or click several
+(or find them and choose Select) and then "Put here" on the placement. A place with devices in it
+can't be removed.
+
+**Overriding the location.** Moving a device on the Buildings page is the same as switching on
+"Override the location" when editing it: Songololo uses that location everywhere instead of the
+SNMP one. Renaming a place does this for all devices in it. Nothing is written to the device, and
+switching it off brings back what the device reports. The switch works per address: for a device
+polled at several, moving it on the Buildings page sets them all.
 
 **Sensor alarms.** The hub records what devices report as wrong (`sensor_alarms`, kept for 30
 days) and shows it in the Sensors ticker until it is over, and in green for an hour after. Alike
@@ -660,6 +673,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.40.0 | **Buildings** page: the SNMP devices drawn in their buildings, areas and placements, with category, maker and status. Add places and drag devices into them. The location of a device can be **overridden** in its settings. All Containers moved to after Network Monitors. Only the hub changed. |
 | 0.39.3 | The Node inventory widget shows seven vendors, and the rest together as Other (with random and unknown MAC addresses). Only the hub changed. |
 | 0.39.2 | The Node inventory widget shows the logos of the five vendors with the most nodes, with their counts (random and unknown MAC addresses are left out). In the SNMP devices widget the number of devices up turns amber when some are not. The speed test widget has a line for the ping. Only the hub changed. |
 | 0.39.1 | The SNMP devices widget shows the same categories and icons as the red, amber, green status, without names (hover for them). Only the hub changed. |

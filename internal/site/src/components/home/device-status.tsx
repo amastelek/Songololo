@@ -13,13 +13,13 @@ import { cn, secondsToString } from "@/lib/utils"
  * addition). The colour comes from the SNMP poll and the device's ping together.
  */
 
-const DOT: Record<Rag, string> = {
+export const DOT: Record<Rag, string> = {
 	red: "bg-red-500 ring-1 ring-red-500/50 ring-offset-1 ring-offset-card",
 	amber: "bg-amber-500",
 	green: "bg-green-600 dark:bg-green-500",
 	none: "bg-muted-foreground/30",
 }
-const TEXT: Record<Rag, string> = {
+export const TEXT: Record<Rag, string> = {
 	red: "text-red-600 dark:text-red-400",
 	amber: "text-amber-600 dark:text-amber-400",
 	green: "text-green-600 dark:text-green-500",
@@ -33,7 +33,7 @@ function uptime(s: number) {
 	return secondsToString(s, s >= 2 * 86400 ? "day" : s >= 2 * 3600 ? "hour" : "minute")
 }
 
-function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
+export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 	const p = d.ping
 	const answered = p && !p.never && [
 		p.hour !== undefined && `${t`1 h`} ${percent(p.hour)}`,

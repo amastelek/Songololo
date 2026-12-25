@@ -19,7 +19,9 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/use-toast"
 import { pb } from "@/lib/api"
+import { type PlaceRecord, locationOf } from "@/lib/buildings"
 import { formatKwh, formatLabels, formatValue, formatWatts, parseLabels, testSnmpTarget } from "@/lib/snmp"
+import { parseLocation } from "@/lib/snmp-location"
 import { $systems } from "@/lib/stores"
 import type { SnmpDeviceRecord, SnmpVersion } from "@/types"
 
@@ -49,6 +51,7 @@ const empty: FormValues = {
 	skipInterfaces: false,
 	enabled: true,
 	notes: "",
+	location: "",
 	labelsText: "",
 }
 
@@ -77,6 +80,8 @@ export function SnmpDeviceDialog({
 	const { toast } = useToast()
 	const systems = useSnmpSystems()
 	const [v, setV] = useState<FormValues>(empty)
+	const [ownPlace, setOwnPlace] = useState(false)
+	const known = useKnownLocations(open && ownPlace)
 	const [saving, setSaving] = useState(false)
 	const [testing, setTesting] = useState(false)
 	const [testResult, setTestResult] = useState<Record<string, any> | null>(null)
@@ -84,6 +89,7 @@ export function SnmpDeviceDialog({
 	useEffect(() => {
 		if (!open) return
 		setTestResult(null)
+		setOwnPlace(!!device?.location)
 		if (device) {
 			setV({ ...empty, ...device, authPass: "", privPass: "", labelsText: formatLabels(device.labels) })
 		} else {
@@ -106,7 +112,9 @@ export function SnmpDeviceDialog({
 			modbusReg: Number(v.modbusReg) || 0,
 			modbusScale: Number(v.modbusScale) || 0,
 			labels: parseLabels(labelsText),
+			location: ownPlace ? v.location.trim() : "",
 		}
+		delete data.reported // the hub's
 		// passwords are hidden by the API; only send them when typed
 		if (!v.authPass) delete data.authPass
 		if (!v.privPass) delete data.privPass
@@ -154,6 +162,7 @@ export function SnmpDeviceDialog({
 	}
 
 	const isV3 = v.version === "3"
+	const reported = v.reported || t`Not defined`
 	const isModbus = v.version === "modbus"
 
 	return (
@@ -395,6 +404,35 @@ export function SnmpDeviceDialog({
 							/>
 						</div>
 					)}
+					<div className="grid gap-1.5 sm:col-span-2">
+						<div className="flex items-center gap-2">
+							<Switch checked={ownPlace} onCheckedChange={setOwnPlace} id="snmp-place" />
+							<Label htmlFor="snmp-place">
+								<Trans>Override the location</Trans>
+							</Label>
+							<span className="text-xs text-muted-foreground truncate">
+								{device && t`The device reports: ${reported}`}
+							</span>
+						</div>
+						{ownPlace && (
+							<>
+								<Input
+									value={v.location}
+									list="snmp-locations"
+									maxLength={255}
+									placeholder="RandviewDC.CarrierHotel.JanitorRack"
+									aria-label={t`Location`}
+									onChange={(e) => set("location", e.target.value)}
+								/>
+								<datalist id="snmp-locations">
+									{known.map((l) => (
+										<option key={l} value={l} />
+									))}
+								</datalist>
+								<LocationParts location={v.location} />
+							</>
+						)}
+					</div>
 					<div className="flex items-center gap-2">
 						<Switch checked={v.enabled} onCheckedChange={(c) => set("enabled", c)} id="snmp-enabled" />
 						<Label htmlFor="snmp-enabled">
@@ -423,6 +461,42 @@ export function SnmpDeviceDialog({
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
+	)
+}
+
+/** the locations there are, to choose from */
+function useKnownLocations(on: boolean) {
+	const [list, setList] = useState<string[]>([])
+	useEffect(() => {
+		if (!on) return
+		Promise.all([
+			pb.collection("snmp_nodes").getFullList<{ location: string }>({ fields: "location", requestKey: null }),
+			pb.collection("places").getFullList<PlaceRecord>({ requestKey: null }),
+		])
+			.then(([nodes, places]) => {
+				const all = [...nodes.map((n) => n.location), ...places.filter((p) => p.area).map((p) => locationOf(p.building, p.area, p.placement))]
+				const byKey = new Map(all.filter((l) => parseLocation(l)).map((l) => [l.toLowerCase(), l]))
+				setList([...byKey.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })))
+			})
+			.catch(() => {})
+	}, [on])
+	return list
+}
+
+/** how a location is read, or what is wrong with it */
+function LocationParts({ location }: { location: string }) {
+	const { t } = useLingui()
+	const l = parseLocation(location)
+	if (!l)
+		return (
+			<p className={`text-xs ${location.trim() ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+				<Trans>Write it as Building.Area.Placement</Trans>
+			</p>
+		)
+	return (
+		<p className="text-xs text-muted-foreground">
+			{t`Building`}: {l.building} · {t`Area`}: {l.area || t`Not defined`} · {t`Placement`}: {l.placement || t`Not defined`}
+		</p>
 	)
 }
 

@@ -1,6 +1,7 @@
 import { Trans } from "@lingui/react/macro"
 import { getPagePath } from "@nanostores/router"
 import {
+	Building2Icon,
 	ContainerIcon,
 	EthernetPortIcon,
 	DatabaseBackupIcon,
@@ -116,11 +117,11 @@ export default function Navbar() {
 						<DropdownMenuSeparator />
 						<DropdownMenuGroup>
 							<DropdownMenuItem
-								onClick={() => navigate(getPagePath($router, "containers"))}
+								onClick={() => navigate(getPagePath($router, "buildings"))}
 								className="flex items-center"
 							>
-								<ContainerIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
-								<Trans>All Containers</Trans>
+								<Building2Icon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>Buildings</Trans>
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "nodes"))} className="flex items-center">
 								<EthernetPortIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
@@ -171,6 +172,13 @@ export default function Navbar() {
 								<Trans>Network Monitors</Trans>
 							</DropdownMenuItem>
 							<DropdownMenuItem
+								onClick={() => navigate(getPagePath($router, "containers"))}
+								className="flex items-center"
+							>
+								<ContainerIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>All Containers</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem
 								onClick={() => navigate(getPagePath($router, "settings", { name: "general" }))}
 								className="flex items-center"
 							>
@@ -218,15 +226,15 @@ export default function Navbar() {
 				<Tooltip>
 					<TooltipTrigger asChild>
 						<Link
-							href={getPagePath($router, "containers")}
+							href={getPagePath($router, "buildings")}
 							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
-							aria-label="Containers"
+							aria-label="Buildings"
 						>
-							<ContainerIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+							<Building2Icon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
 						</Link>
 					</TooltipTrigger>
 					<TooltipContent>
-						<Trans>All Containers</Trans>
+						<Trans>Buildings</Trans>
 					</TooltipContent>
 				</Tooltip>
 				<Tooltip>
@@ -368,6 +376,20 @@ export default function Navbar() {
 					</TooltipTrigger>
 					<TooltipContent>
 						<Trans>Network Monitors</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "containers")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="Containers"
+						>
+							<ContainerIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>All Containers</Trans>
 					</TooltipContent>
 				</Tooltip>
 				<ModeToggle />

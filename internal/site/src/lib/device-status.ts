@@ -17,6 +17,13 @@ export interface DeviceStatus {
 	serial: string
 	base_mac: string
 	uptime: number
+	/** snmp_devices id */
+	device?: string
+	/** Building.Area.Placement; placed when given by hand */
+	location?: string
+	placed?: boolean
+	/** built-in icon code of the vendor */
+	icon?: string
 	rag: Rag
 	reasons?: string[]
 	ping?: { ok: boolean; never?: boolean; us?: number; hour?: number; day?: number; month?: number }
@@ -28,9 +35,9 @@ export interface StatusCategory {
 	devices: (DeviceStatus & { alts: string[] })[]
 }
 
-const order: Rag[] = ["red", "amber", "green", "none"]
+export const order: Rag[] = ["red", "amber", "green", "none"]
 /** the worst colour; no data only when there is nothing else */
-const worst = (rags: Rag[]) => order.find((r) => rags.includes(r)) ?? "none"
+export const worst = (rags: Rag[]) => order.find((r) => rags.includes(r)) ?? "none"
 
 /** devices per category, worst first; one device with several addresses counts once */
 export function statusCategories(

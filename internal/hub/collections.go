@@ -123,6 +123,18 @@ func setCollectionAuthSettings(app core.App) error {
 	}); err != nil {
 		return err
 	}
+	// buildings, areas and placements (fork addition) belong to no system: every user sees
+	// them, and all but readonly ones may change them
+	placesWriteRule := authenticatedRule + " && @request.auth.role != \"readonly\""
+	if err := applyCollectionRules(app, []string{"places"}, collectionRules{
+		list:   &authenticatedRule,
+		view:   &authenticatedRule,
+		create: &placesWriteRule,
+		update: &placesWriteRule,
+		delete: &placesWriteRule,
+	}); err != nil {
+		return err
+	}
 	// comments on nodes and interfaces (fork addition): any user of the system may write
 	if err := applyCollectionRules(app, []string{"comments"}, collectionRules{
 		list:   &systemScopedReadRule,

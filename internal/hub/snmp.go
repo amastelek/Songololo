@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -51,7 +52,22 @@ func bindSnmpEvents(hub *Hub) {
 		return nil
 	}
 	hub.OnRecordAfterCreateSuccess("snmp_devices").BindFunc(sync)
-	hub.OnRecordAfterUpdateSuccess("snmp_devices").BindFunc(sync)
+	hub.OnRecordAfterUpdateSuccess("snmp_devices").BindFunc(func(e *core.RecordEvent) error {
+		orig := e.Record.Original()
+		if location := e.Record.GetString("location"); orig != nil && location != orig.GetString("location") {
+			// placed by hand, or no longer: show it now rather than after the next poll
+			if location == "" {
+				location = e.Record.GetString("reported")
+			}
+			_, _ = e.App.DB().NewQuery("UPDATE snmp_nodes SET location = {:l} WHERE id = {:id}").
+				Bind(map[string]any{"l": location, "id": systems.SnmpNodeId(e.Record.GetString("system"), e.Record.Id)}).Execute()
+			if orig.GetString("system") == e.Record.GetString("system") && orig.GetBool("enabled") == e.Record.GetBool("enabled") &&
+				reflect.DeepEqual(systems.SnmpTargetFromRecord(orig), systems.SnmpTargetFromRecord(e.Record)) {
+				return e.Next() // nothing for the agent
+			}
+		}
+		return sync(e)
+	})
 	hub.OnRecordAfterDeleteSuccess("snmp_devices").BindFunc(func(e *core.RecordEvent) error {
 		removeDevicePing(e.App, e.Record)
 		if err := e.Next(); err != nil {

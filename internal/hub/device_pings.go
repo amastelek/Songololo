@@ -13,6 +13,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/hub/features"
 	"github.com/henrygd/beszel/internal/hub/utils"
+	"github.com/henrygd/beszel/internal/oui"
 )
 
 // Every SNMP device gets a ping monitor, every minute, in a network monitor group for its
@@ -273,6 +274,10 @@ type deviceStatus struct {
 	Serial   string `json:"serial" db:"serial"`
 	BaseMac  string `json:"base_mac" db:"base_mac"`
 	Uptime   int64  `json:"uptime" db:"uptime"` // seconds, of the last poll
+	Device   string `json:"device" db:"device"`
+	Location string `json:"location" db:"location"`
+	Placed   bool   `json:"placed,omitempty" db:"placed"` // location given by hand
+	Icon     string `json:"icon,omitempty" db:"-"`        // of the vendor
 
 	Rag     string   `json:"rag" db:"-"`
 	Reasons []string `json:"reasons,omitempty" db:"-"`
@@ -351,6 +356,9 @@ func (h *Hub) deviceStatusRoute(e *core.RequestEvent) error {
 			allowed[d.System] = ok
 		}
 		if ok {
+			if d.Vendor != "" {
+				d.Icon = oui.IconFor("", d.Vendor, d.Vendor)
+			}
 			out = append(out, d)
 		}
 	}
@@ -362,6 +370,7 @@ func deviceStatuses(app core.App, now time.Time) ([]*deviceStatus, error) {
 	if err := app.DB().NewQuery(`
 		SELECT n.id, n.system, n.name, n.host, n.status, n.devType, n.profiles, n.vendor, n.model, n.sysDescr,
 			COALESCE(n.serial, '') AS serial, COALESCE(n.base_mac, '') AS base_mac, CAST(n.uptime AS INTEGER) AS uptime,
+			n.device, COALESCE(n.location, '') AS location, COALESCE(d.location, '') != '' AS placed,
 			n.polled, COALESCE(d.interval, 0) AS interval, COALESCE(m.id, '') AS monitor, COALESCE(m.interval, 0) AS every,
 			COALESCE(CAST(strftime('%s', substr(m.created, 1, 19)) AS INTEGER), 0) AS since,
 			COALESCE(a.alarms, 0) AS alarms, COALESCE(a.alarm, '') AS alarm

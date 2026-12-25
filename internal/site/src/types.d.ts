@@ -918,6 +918,10 @@ export interface SnmpDeviceRecord extends RecordModel {
 	labels: Record<string, string> | null
 	enabled: boolean
 	notes: string
+	/** given by hand; goes before the one the device reports, unless empty (fork addition) */
+	location: string
+	/** the SNMP location the device reports, kept by the hub */
+	reported?: string
 }
 
 export interface SnmpMetric {

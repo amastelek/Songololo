@@ -121,6 +121,7 @@ export function SnmpNodeSheet({
 	const system = $allSystemsById.get()[n.system]
 	const s = n.summary ?? {}
 
+	const reported = device?.reported || t`Not defined`
 	return (
 		<Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
 			<SheetContent className="w-full sm:max-w-3xl overflow-y-auto p-4 sm:p-6">
@@ -165,7 +166,7 @@ export function SnmpNodeSheet({
 							["sysName", n.sysName],
 							["sysDescr", n.sysDescr],
 							[t`Vendor`, n.vendor],
-							[t`Location`, n.location],
+							[t`Location`, device?.location && n.location ? `${n.location} (${t`overridden, the device reports: ${reported}`})` : n.location],
 							[t`Contact`, n.contact],
 							[t`Uptime`, n.uptime ? secondsToUptimeString(n.uptime) : ""],
 							["CPU", s.cpu !== undefined ? `${formatValue(s.cpu)} %` : ""],

@@ -5,6 +5,7 @@ import { DialogDescription } from "@radix-ui/react-dialog"
 import {
 	AlertOctagonIcon,
 	BookIcon,
+	Building2Icon,
 	ContainerIcon,
 	DatabaseBackupIcon,
 	FingerprintIcon,
@@ -130,6 +131,20 @@ export default memo(function CommandPalette({ open, setOpen }: { open: boolean; 
 							<ServerIcon className="me-2 size-4" />
 							<span>
 								<Trans>All Systems</Trans>
+							</span>
+							<CommandShortcut>
+								<Trans>Page</Trans>
+							</CommandShortcut>
+						</CommandItem>
+						<CommandItem
+							onSelect={() => {
+								navigate(getPagePath($router, "buildings"))
+								setOpen(false)
+							}}
+						>
+							<Building2Icon className="me-2 size-4" />
+							<span>
+								<Trans>Buildings</Trans>
 							</span>
 							<CommandShortcut>
 								<Trans>Page</Trans>

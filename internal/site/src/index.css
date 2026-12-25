@@ -237,3 +237,14 @@
 	to { transform: translateX(0); }
 }
 .group:hover .ticker-track { animation-play-state: paused; }
+
+/* the rails of a rack on the Buildings page: a column of holes on either side */
+.rack-rails {
+	--hole: radial-gradient(circle, color-mix(in srgb, var(--muted-foreground) 45%, transparent) 1.2px, transparent 1.6px);
+	background-image: var(--hole), var(--hole);
+	background-size: 8px 8px;
+	background-repeat: repeat-y;
+	background-position:
+		4px 0,
+		calc(100% - 4px) 0;
+}

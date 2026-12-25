@@ -116,20 +116,25 @@ func nameFollowsSysName(devName, host, oldSysName, newSysName string, taken func
 // authoritatively rather than trusting the agent's echo.
 func applyDeviceNames(app core.App, nodes []*snmp.Node, systemId string) {
 	type drow struct {
-		Id   string `db:"id"`
-		Name string `db:"name"`
-		Host string `db:"host"`
+		Id       string `db:"id"`
+		Name     string `db:"name"`
+		Host     string `db:"host"`
+		Location string `db:"location"`
+		Reported string `db:"reported"`
 	}
 	var devs []drow
-	if err := app.DB().Select("id", "COALESCE(name, '') AS name", "COALESCE(host, '') AS host").From("snmp_devices").
+	if err := app.DB().Select("id", "COALESCE(name, '') AS name", "COALESCE(host, '') AS host", "COALESCE(location, '') AS location", "COALESCE(reported, '') AS reported").From("snmp_devices").
 		Where(dbx.HashExp{"system": systemId}).All(&devs); err != nil {
 		return
 	}
 	name := make(map[string]string, len(devs))
 	host := make(map[string]string, len(devs))
 	owner := make(map[string]string, len(devs)) // name -> device id; names are unique per agent
+	placed := make(map[string]string, len(devs))
+	reported := make(map[string]string, len(devs))
 	for _, d := range devs {
-		name[d.Id], host[d.Id], owner[d.Name] = d.Name, d.Host, d.Id
+		name[d.Id], host[d.Id], owner[d.Name], placed[d.Id] = d.Name, d.Host, d.Id, d.Location
+		reported[d.Id] = d.Reported
 	}
 	type nrow struct {
 		Device   string `db:"device"`
@@ -150,6 +155,14 @@ func applyDeviceNames(app core.App, nodes []*snmp.Node, systemId string) {
 		}
 		if n.Status != snmp.StatusUp && n.Location == "" {
 			n.Location = oldLoc[n.ID] // a device that is down is still where it was
+		}
+		if n.Status == snmp.StatusUp && n.Location != reported[n.ID] {
+			// remembered, to go back to when it is no longer placed by hand
+			_, _ = app.DB().NewQuery("UPDATE snmp_devices SET reported = {:l} WHERE id = {:id}").
+				Bind(dbx.Params{"l": n.Location, "id": n.ID}).Execute()
+		}
+		if placed[n.ID] != "" {
+			n.Location = placed[n.ID] // by hand, in the device's settings or on the Buildings page
 		}
 		cur, ok := name[n.ID]
 		if !ok {
