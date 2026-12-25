@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -53,14 +54,22 @@ func (h *Hub) agentBinDirs() []string {
 // folder: linux-amd64/songololo-agent (as in the release zip) or
 // songololo-agent-linux-amd64; with .exe for Windows.
 func (h *Hub) findAgentBinary(goos, arch string) (string, bool) {
+	return h.findAgentFile(goos, arch, "songololo-agent")
+}
+
+// agentTools are the programs an installer can fetch along with the agent, for systems
+// without a package manager to get them from.
+var agentTools = map[string][]string{"windows/amd64": {"fastfetch", "speedtest"}}
+
+func (h *Hub) findAgentFile(goos, arch, name string) (string, bool) {
 	ext := ""
 	if goos == "windows" {
 		ext = ".exe"
 	}
 	for _, dir := range h.agentBinDirs() {
 		for _, p := range []string{
-			filepath.Join(dir, goos+"-"+arch, "songololo-agent"+ext),
-			filepath.Join(dir, "songololo-agent-"+goos+"-"+arch+ext),
+			filepath.Join(dir, goos+"-"+arch, name+ext),
+			filepath.Join(dir, name+"-"+goos+"-"+arch+ext),
 		} {
 			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
 				return p, true
@@ -129,12 +138,21 @@ func (h *Hub) serveWindowsInstaller(e *core.RequestEvent) error {
 	return e.String(http.StatusOK, strings.Replace(installAgentPs1, "__HUB_URL__", url, 1))
 }
 
-// GET /api/beszel/agent/download/{os}/{arch} and .../{arch}.sha256
+// GET /api/beszel/agent/download/{os}/{arch} and .../{arch}/{tool}, and with .sha256 behind them
 func (h *Hub) serveAgentBinary(e *core.RequestEvent) error {
 	goos := e.Request.PathValue("os")
 	arch := e.Request.PathValue("arch")
-	wantSum := strings.HasSuffix(arch, ".sha256")
+	tool := e.Request.PathValue("tool")
+	wantSum := strings.HasSuffix(arch+tool, ".sha256")
 	arch = strings.TrimSuffix(arch, ".sha256")
+	tool = strings.TrimSuffix(tool, ".sha256")
+	name := "songololo-agent"
+	if tool != "" {
+		if !slices.Contains(agentTools[goos+"/"+arch], tool) {
+			return e.NotFoundError("", nil)
+		}
+		name = tool
+	}
 	supported := false
 	for _, p := range agentPlatforms {
 		if p == goos+"/"+arch {
@@ -144,16 +162,16 @@ func (h *Hub) serveAgentBinary(e *core.RequestEvent) error {
 	if !supported {
 		return e.NotFoundError("unsupported platform "+goos+"/"+arch, nil)
 	}
-	path, ok := h.findAgentBinary(goos, arch)
+	path, ok := h.findAgentFile(goos, arch, name)
 	if !ok {
-		return e.NotFoundError("no agent binary for "+goos+"/"+arch+" on this hub", nil)
+		return e.NotFoundError("no "+name+" for "+goos+"/"+arch+" on this hub", nil)
 	}
 	if wantSum {
 		sum, err := agentSha256(path)
 		if err != nil {
 			return e.InternalServerError("", err)
 		}
-		return e.String(http.StatusOK, sum+"  songololo-agent\n")
+		return e.String(http.StatusOK, sum+"  "+name+"\n")
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -165,7 +183,7 @@ func (h *Hub) serveAgentBinary(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 	e.Response.Header().Set("Content-Type", "application/octet-stream")
-	name := strings.TrimSuffix(filepath.Base(path), "-"+goos+"-"+arch)
+	name = strings.TrimSuffix(filepath.Base(path), "-"+goos+"-"+arch)
 	e.Response.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	http.ServeContent(e.Response, e.Request, name, st.ModTime(), f)
 	return nil

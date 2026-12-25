@@ -22,6 +22,7 @@ import (
 //   - Raw probe records are kept for a day. Before the oldest of them the rollups are used,
 //     finest first. A rollup covers the span that ends when it was written; it counts at its
 //     success rate, less any probes missing from the number its interval should give.
+//   - Time before a monitor was added is unknown, not downtime, also where a rollup covers it.
 //
 // The SLA is the average over time and over the monitors.
 
@@ -76,7 +77,7 @@ func (s slaStat) rate() float64 {
 
 // slaTimeline turns one monitor's records (oldest first) into non-overlapping segments, and
 // returns the start of the time they can speak for.
-func slaTimeline(stats []slaStat, intervalMs, nowMs int64) (segs []slaSeg, start int64) {
+func slaTimeline(stats []slaStat, intervalMs, created, nowMs int64) (segs []slaSeg, start int64) {
 	if intervalMs <= 0 {
 		intervalMs = defaultProbeMs
 	}
@@ -106,22 +107,24 @@ func slaTimeline(stats []slaStat, intervalMs, nowMs int64) (segs []slaSeg, start
 		if len(recs) == 0 || recs[0].Created-tier.span >= until {
 			continue
 		}
-		expected := math.Max(1, float64(tier.span)/float64(intervalMs))
 		prevTo := int64(math.MinInt64)
 		for _, r := range recs {
-			from, to := max(r.Created-tier.span, prevTo), min(r.Created, until)
+			// the first ones of a new monitor reach back to before it was there
+			begin := max(r.Created-tier.span, created)
+			from, to := max(begin, prevTo), min(r.Created, until)
 			prevTo = r.Created
 			if from >= to {
 				continue
 			}
 			up := r.rate()
+			expected := math.Max(1, float64(r.Created-begin)/float64(intervalMs))
 			// one probe either way is timing, not downtime
 			if tc := float64(r.TC); tc < expected-1 {
 				up *= tc / expected
 			}
 			segs = append(segs, slaSeg{from, to, up})
 		}
-		until = recs[0].Created - tier.span
+		until = max(recs[0].Created-tier.span, created)
 	}
 	return segs, until
 }
@@ -143,6 +146,7 @@ func slaFill(bins []float64, segs []slaSeg, from, to int64) {
 type slaMonitor struct {
 	interval int64 // ms
 	stats    []slaStat
+	created  int64 // when it was added, unix ms
 }
 
 // slaCompute averages the monitors' uptime over [from, to).
@@ -151,7 +155,7 @@ func slaCompute(monitors []slaMonitor, from, to, nowMs int64) slaPeriod {
 	known := make([]float64, slaBars)
 	var out slaPeriod
 	for _, m := range monitors {
-		segs, start := slaTimeline(m.stats, m.interval, nowMs)
+		segs, start := slaTimeline(m.stats, m.interval, m.created, nowMs)
 		if len(segs) == 0 || start >= to {
 			continue // never reported in this period: unknown rather than down
 		}
@@ -190,8 +194,9 @@ func (h *Hub) slaRoute(e *core.RequestEvent) error {
 	var mons []struct {
 		Id       string `db:"id"`
 		Interval int64  `db:"interval"`
+		Created  int64  `db:"created"`
 	}
-	if err := h.DB().NewQuery("SELECT m.id, m.interval FROM network_monitors m " + inGroup).Bind(name).All(&mons); err != nil {
+	if err := h.DB().NewQuery("SELECT m.id, m.interval, COALESCE(CAST(strftime('%s', substr(m.created, 1, 19)) AS INTEGER), 0) * 1000 AS created FROM network_monitors m " + inGroup).Bind(name).All(&mons); err != nil {
 		return e.InternalServerError("", err)
 	}
 	var stats []slaStat
@@ -214,7 +219,7 @@ func (h *Hub) slaRoute(e *core.RequestEvent) error {
 			iv = defaultProbeMs
 		}
 		delay = max(delay, iv)
-		monitors = append(monitors, slaMonitor{iv, byMonitor[m.Id]})
+		monitors = append(monitors, slaMonitor{iv, byMonitor[m.Id], m.Created})
 	}
 	now := time.Now().UnixMilli()
 	// stay one probe interval behind, so the newest stretch has been measured

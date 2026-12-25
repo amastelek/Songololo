@@ -181,7 +181,7 @@ export function SystemInfoSheet({
 						)}
 						<Trans>
 							Install it (<code className="text-xs">fastfetch</code> package) for the full view, or re-run the
-							agent installer, which adds it where the system packages it.
+							agent installer, which adds it where it can.
 						</Trans>
 					</p>
 				)}

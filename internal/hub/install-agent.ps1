@@ -12,6 +12,8 @@
 #   -Url URL       hub URL; the agent connects to it and downloads from it
 #   -Port PORT     port the agent listens on as fallback (default 45876)
 #   -Replace       stop and disable an existing beszel-agent service
+#   -NoFastfetch   don't install fastfetch (System information) from the hub
+#   -NoSpeedtest   don't install the Ookla speedtest CLI from the hub
 #   -Uninstall     remove the Songololo agent
 param(
     [string]$Key = '',
@@ -19,12 +21,23 @@ param(
     [string]$Url = '__HUB_URL__',
     [string]$Port = '45876',
     [switch]$Replace,
+    [switch]$NoFastfetch,
+    [switch]$NoSpeedtest,
     [switch]$Uninstall
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue' # the progress bar makes downloads very slow
 $temp = $null
+
+# downloads a program from the hub and checks it
+function Get-FromHub([string]$From, [string]$To) {
+    Invoke-WebRequest -UseBasicParsing -Uri $From -OutFile $To
+    $sum = [string](Invoke-RestMethod -UseBasicParsing -Uri "$From.sha256")
+    $want = $sum.Trim().Split(' ')[0]
+    $have = (Get-FileHash -LiteralPath $To -Algorithm SHA256).Hash
+    if ($want -ne $have) { throw "checksum mismatch for $From" }
+}
 
 try {
     $me = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -66,16 +79,26 @@ try {
     $download = "$Url/api/beszel/agent/download/windows/amd64"
     Write-Host "Downloading the agent (windows/amd64) from $Url ..."
     try {
-        Invoke-WebRequest -UseBasicParsing -Uri $download -OutFile $exe
-        $sum = [string](Invoke-RestMethod -UseBasicParsing -Uri "$download.sha256")
+        Get-FromHub $download $exe
     } catch {
         throw "download failed: $download`n  $($_.Exception.Message)`n  (404: the hub has no Windows agent; run install-hub.sh on the hub, see INSTALL.md)"
     }
-    $want = $sum.Trim().Split(' ')[0]
-    $have = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-    if ($want -ne $have) { throw 'checksum mismatch for the downloaded agent' }
+    # what the agent can do without: fastfetch for System information, speedtest for speed tests
+    $tools = @()
+    if (-not $NoFastfetch) { $tools += 'fastfetch' }
+    if (-not $NoSpeedtest) { $tools += 'speedtest' }
+    foreach ($name in $tools) {
+        $tool = Join-Path $temp "$name.exe"
+        try {
+            Get-FromHub "$download/$name" $tool
+            Write-Host "Downloaded $name from the hub"
+        } catch {
+            Remove-Item -LiteralPath $tool -Force -ErrorAction SilentlyContinue
+            Write-Host "Without $name, the hub doesn't have it: $($_.Exception.Message)"
+        }
+    }
 
-    # the agent sets itself up: program folder, settings, service
+    # the agent sets itself up: program folder with what was downloaded, settings, service
     $options = @('service', 'install', '--key', $Key, '--url', $Url, '--listen', $Port)
     if ($Token) { $options += @('--token', $Token) }
     if ($Replace) { $options += '--replace' }

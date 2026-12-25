@@ -182,7 +182,19 @@ If that file is gone, download it from `http://<hub>:8090/api/beszel/agent/insta
 - The program isn't signed. If an antivirus or application control stops it, allow the program folder.
 - With a self-signed certificate on the hub, make Windows trust it first; there is no `-i` here.
 - Not in this build: LibreHardwareMonitor (`LHM=true`), so many computers show no temperatures.
-- The installer adds no other tools (nmap, speedtest); use a Linux agent for polling and scanning the network.
+- fastfetch, for **System information**, comes from the hub as well, and goes in the program folder
+  (`-NoFastfetch` leaves it out). An agent installed with 0.44.0 gets it when you run the install command again.
+- Ookla's **speedtest** comes from the hub too (`-NoSpeedtest` leaves it out). `install-hub.sh` downloads it from
+  Ookla (`--no-speedtest` doesn't); Ookla's licence applies. For a hub without internet, take `speedtest.exe` from
+  `https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-win64.zip` and put it in
+  `/usr/local/share/songololo/agents/windows-amd64/`.
+- It polls and discovers SNMP devices like a Linux agent. What only Linux agents do: read their own ARP table and LLDP
+  neighbours for the Nodes and Neighbours pages, and show their network interfaces' SFP data.
+- **nmap** isn't installed: only an agent that polls switches scans nodes. For one that does, run the installer from
+  https://nmap.org/download on it; the agent finds nmap in its usual folder.
+
+By hand, without the installer: put `fastfetch.exe` or `speedtest.exe` in `C:\Program Files\Songololo Agent\`. They are
+used without a restart.
 
 ### Updating an agent
 

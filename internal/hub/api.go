@@ -205,6 +205,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiNoAuth.GET("/agent/install.sh", h.serveAgentInstaller)
 	apiNoAuth.GET("/agent/install.ps1", h.serveWindowsInstaller)
 	apiNoAuth.GET("/agent/download/{os}/{arch}", h.serveAgentBinary)
+	apiNoAuth.GET("/agent/download/{os}/{arch}/{tool}", h.serveAgentBinary)
 	apiAuth.GET("/agent/platforms", h.listAgentPlatforms)
 	// Nodes app vendor icons, from <data dir>/vendor-icons (fork addition)
 	apiAuth.GET("/vendor-icons", h.listVendorIcons)

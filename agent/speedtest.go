@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/entities/speedtest"
 )
 
@@ -44,13 +45,14 @@ type ooklaResult struct {
 // runSpeedtest runs the Ookla CLI and returns the parsed result. The caller sets Reason.
 func runSpeedtest(ctx context.Context) (speedtest.Result, error) {
 	res := speedtest.Result{Timestamp: time.Now().UnixMilli()}
-	if _, err := exec.LookPath(speedtestExec); err != nil {
+	bin := utils.FindTool(speedtestExec)
+	if bin == "" {
 		return res, errors.New("the Ookla speedtest CLI is not installed on this agent")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	// -f json: machine output; accept the licenses non-interactively; -p no: no progress
-	cmd := exec.CommandContext(ctx, speedtestExec, "--format=json", "--accept-license", "--accept-gdpr", "--progress=no")
+	cmd := exec.CommandContext(ctx, bin, "--format=json", "--accept-license", "--accept-gdpr", "--progress=no")
 	out, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {

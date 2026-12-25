@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
 )
 
@@ -318,15 +320,14 @@ func round2(v float64) float64 {
 // ---------------------------------------------------------------- nmap
 
 func findNmap() string {
-	if p, err := exec.LookPath("nmap"); err == nil {
-		return p
-	}
-	for _, p := range []string{"/usr/bin/nmap", "/usr/local/bin/nmap", "/usr/sbin/nmap", "/opt/homebrew/bin/nmap"} {
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p
+	places := []string{"/usr/bin/nmap", "/usr/local/bin/nmap", "/usr/sbin/nmap", "/opt/homebrew/bin/nmap"}
+	// where nmap's own installer puts it; a service may not have it in its PATH
+	for _, v := range []string{"ProgramFiles(x86)", "ProgramFiles"} {
+		if dir := os.Getenv(v); dir != "" {
+			places = append(places, filepath.Join(dir, "Nmap", "nmap.exe"))
 		}
 	}
-	return ""
+	return utils.FindTool("nmap", places...)
 }
 
 func scriptAvailable(ctx context.Context, nmap, script string) bool {

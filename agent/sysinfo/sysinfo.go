@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/entities/sysinfo"
 )
 
@@ -68,15 +69,7 @@ func runTuptime(ctx context.Context) string {
 }
 
 func findFastfetch() string {
-	if p, err := exec.LookPath("fastfetch"); err == nil {
-		return p
-	}
-	for _, p := range []string{"/usr/bin/fastfetch", "/usr/local/bin/fastfetch", "/opt/homebrew/bin/fastfetch", "/snap/bin/fastfetch"} {
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p
-		}
-	}
-	return ""
+	return utils.FindTool("fastfetch", "/usr/bin/fastfetch", "/usr/local/bin/fastfetch", "/opt/homebrew/bin/fastfetch", "/snap/bin/fastfetch")
 }
 
 // runFastfetch runs it with colours on (it turns them off when not writing to a

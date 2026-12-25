@@ -20,6 +20,7 @@
 #   --replace-beszel     stop and disable beszel-hub and use its data folder
 #   --no-backup          skip the data backup before an update
 #   --no-firewall        don't open the port in firewalld/ufw/SuSEfirewall2
+#   --no-speedtest       don't download Ookla's speedtest for the Windows agents
 #   --uninstall          stop and remove the hub, keep data and backups
 set -eu
 
@@ -45,6 +46,8 @@ BACKUP=1
 FIREWALL=1
 UNINSTALL=0
 TUPTIME=1
+SPEEDTEST=1
+SPEEDTEST_URL=https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-win64.zip
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -55,8 +58,9 @@ while [ $# -gt 0 ]; do
 	--no-backup) BACKUP=0; shift ;;
 	--no-firewall) FIREWALL=0; shift ;;
 	--no-tuptime) TUPTIME=0; shift ;;
+	--no-speedtest) SPEEDTEST=0; shift ;;
 	--uninstall) UNINSTALL=1; shift ;;
-	-h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
 	esac
 done
@@ -219,6 +223,21 @@ done
 if [ -f "$FROM/bin/windows-amd64/songololo-agent.exe" ]; then
 	mkdir -p "$AGENT_DIR/windows-amd64"
 	install -m 644 "$FROM/bin/windows-amd64/songololo-agent.exe" "$AGENT_DIR/windows-amd64/songololo-agent.exe"
+	# goes along to the Windows agents, for System information
+	[ ! -f "$FROM/bin/windows-amd64/fastfetch.exe" ] ||
+		install -m 644 "$FROM/bin/windows-amd64/fastfetch.exe" "$AGENT_DIR/windows-amd64/fastfetch.exe"
+	# Ookla's speedtest isn't ours to pass on in the release: the hub gets it from Ookla, once.
+	# Without internet, put speedtest.exe in that folder by hand.
+	if [ "$SPEEDTEST" -eq 1 ] && [ ! -f "$AGENT_DIR/windows-amd64/speedtest.exe" ]; then
+		say "    Ookla speedtest for Windows agents"
+		if command -v unzip >/dev/null 2>&1 &&
+			curl -fsSL --connect-timeout 10 -m 90 "$SPEEDTEST_URL" -o "$TMP/speedtest.zip" 2>/dev/null &&
+			unzip -qo "$TMP/speedtest.zip" speedtest.exe -d "$TMP" 2>/dev/null; then
+			install -m 644 "$TMP/speedtest.exe" "$AGENT_DIR/windows-amd64/speedtest.exe"
+		else
+			say "    Couldn't get it from Ookla; Windows agents go without speed tests (see INSTALL.md)"
+		fi
+	fi
 fi
 
 # ---------------------------------------------------------------- tuptime

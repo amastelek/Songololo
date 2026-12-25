@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.44.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.44.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -667,8 +667,8 @@ uptime, CPU, memory, swap, root disk, local IPs, architecture, agent version). *
 copies it without the colours. fastfetch runs with its defaults (`--config none`), so every
 host shows the same details.
 
-The agent installer installs fastfetch where the system's package manager has it (newer
-releases do, some older ones don't; add `--no-fastfetch` to skip). Without it the view shows
+On Windows the hub supplies fastfetch 2.72.0. On Linux the agent installer installs it where the
+system's package manager has it (newer releases do, some older ones don't; add `--no-fastfetch` to skip). Without it the view shows
 the agent's summary. Needs agent 0.25.0 or later.
 
 ## Host interfaces
@@ -735,6 +735,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.44.1 | Fixed: after adding a system, the Connectivity SLA counted the hours before its probes were there as downtime. The right figures are back after the update. Windows agents get [fastfetch](https://github.com/fastfetch-cli/fastfetch) (System information) and Ookla's speedtest from the hub, and use nmap when it is installed. On a Windows computer that has the agent, run the install command again. |
 | 0.44.0 | **Windows agents.** Add System has **Copy Windows command**: the agent comes from the hub and runs as a Windows service. **Update agent** works for them too. Update the hub with `install-hub.sh`, which now also puts the Windows agent in place. |
 | 0.43.1 | RAG IOT: the hover of a camera has a camera icon: green, and a link to the camera in the IOT app, when that can read it, else grey. Only the hub changed. |
 | 0.43.0 | **IOT** app (camera icon): name, model, serial number, firmware, video, clock, storage and more of every Hikvision (ISAPI) and Dahua (CGI) camera and recorder, read when the agent starts and then once an hour. Camera logins are managed in Settings, Cameras. The Airedale (pCOWeb) labels are gone from the SNMP device dialog. Update the hub and the agents. |

@@ -38,4 +38,13 @@ func TestServeWindowsAgent(t *testing.T) {
 	require.Contains(t, w.Header().Get("Content-Disposition"), "songololo-agent.exe")
 	require.Contains(t, get("download/windows/amd64.sha256", "h").Body.String(), "9b8db510ef42b8ed54a3712636fda55a4f8cfcd5493e20b74ab00cd4f3979f2d")
 	require.Equal(t, 404, get("download/windows/arm64", "h").Code)
+
+	require.Equal(t, 404, get("download/windows/amd64/fastfetch", "h").Code)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "windows-amd64", "fastfetch.exe"), []byte("MZff"), 0o644))
+	w = get("download/windows/amd64/fastfetch", "h")
+	require.Equal(t, "MZff", w.Body.String())
+	require.Contains(t, w.Header().Get("Content-Disposition"), "fastfetch.exe")
+	require.Contains(t, get("download/windows/amd64/fastfetch.sha256", "h").Body.String(), "  fastfetch\n")
+	require.Equal(t, 404, get("download/windows/amd64/songololo-agent", "h").Code)
+	require.Equal(t, 404, get("download/linux/amd64/fastfetch", "h").Code)
 }

@@ -240,8 +240,22 @@ func installService(p servicePaths, args []string) error {
 	if err := os.MkdirAll(p.bin, 0o755); err != nil {
 		return err
 	}
-	if err := copySelf(p.exe); err != nil {
+	self, err := os.Executable()
+	if err != nil {
 		return err
+	}
+	if err := installFile(self, p.exe); err != nil {
+		return err
+	}
+	// the tools that the install script put next to this program
+	for _, tool := range []string{"fastfetch.exe", "speedtest.exe"} {
+		from := filepath.Join(filepath.Dir(self), tool)
+		if !fileExists(from) {
+			continue
+		}
+		if err := installFile(from, filepath.Join(p.bin, tool)); err != nil {
+			fmt.Printf("Warning: %s couldn't be installed: %v\n", tool, err)
+		}
 	}
 	old, _ := os.ReadFile(p.env)
 	settings := writeSettings(string(old), []setting{
@@ -350,18 +364,19 @@ func stop(s *mgr.Service) error {
 	}
 }
 
-// copySelf puts this program at dest. Just after a stop the old one can still be in use.
-func copySelf(dest string) error {
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	if a, err := os.Stat(self); err == nil {
+func fileExists(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.Mode().IsRegular()
+}
+
+// installFile copies a program. Just after a stop the old one can still be in use.
+func installFile(src, dest string) error {
+	if a, err := os.Stat(src); err == nil {
 		if b, err := os.Stat(dest); err == nil && os.SameFile(a, b) {
 			return nil // run from where it is installed
 		}
 	}
-	in, err := os.Open(self)
+	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
