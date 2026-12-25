@@ -1,12 +1,14 @@
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
+import { PowerIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { toast } from "@/components/ui/use-toast"
 import { $features, type FeatureName, loadFeatures, setFeature } from "@/lib/features"
+import { cn } from "@/lib/utils"
 
 function featureLabel(name: FeatureName) {
 	switch (name) {
@@ -40,8 +42,11 @@ export function useFeature(name: FeatureName): boolean | undefined {
 	return st?.features[name]
 }
 
-/** the on/off slider shown at the top of a feature's table */
-export function FeatureSwitch({ name }: { name: FeatureName }) {
+/**
+ * the on/off slider shown at the top of a feature's table. what names the work it stops, for
+ * tables that also have sliders for display.
+ */
+export function FeatureSwitch({ name, what }: { name: FeatureName; what?: ReactNode }) {
 	const st = useStore($features)
 	const [saving, setSaving] = useState(false)
 	useEffect(() => {
@@ -62,7 +67,14 @@ export function FeatureSwitch({ name }: { name: FeatureName }) {
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild>
-				<span className="inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground align-middle">
+				<span
+					className={cn(
+						"inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground align-middle",
+						what && "gap-2 rounded-full border bg-muted/50 py-1 ps-3 pe-3"
+					)}
+				>
+					{what && <PowerIcon className={cn("size-3.5", on ? "text-green-600 dark:text-green-500" : "text-red-500")} />}
+					{what && <span className="font-medium text-foreground">{what}</span>}
 					<Switch
 						checked={on}
 						disabled={!st.canEdit || saving}
@@ -84,7 +96,17 @@ export function FeatureSwitch({ name }: { name: FeatureName }) {
 }
 
 /** shows children while the feature is on, else a collapsed card with the switch */
-export function FeatureGate({ name, title, children }: { name: FeatureName; title: ReactNode; children: ReactNode }) {
+export function FeatureGate({
+	name,
+	title,
+	what,
+	children,
+}: {
+	name: FeatureName
+	title: ReactNode
+	what?: ReactNode
+	children: ReactNode
+}) {
 	const on = useFeature(name)
 	if (on !== false) return <>{children}</>
 	return (
@@ -92,7 +114,7 @@ export function FeatureGate({ name, title, children }: { name: FeatureName; titl
 			<CardHeader className="p-0 px-2 sm:px-1">
 				<CardTitle className="mb-2 flex items-center gap-3">
 					{title}
-					<FeatureSwitch name={name} />
+					<FeatureSwitch name={name} what={what} />
 				</CardTitle>
 				<CardDescription>
 					<Trans>Switched off. Nothing is polled or collected for this table. Switch it on to start again.</Trans>

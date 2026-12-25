@@ -24,8 +24,9 @@ import { isReadOnlyUser, pb } from "@/lib/api"
 import { snmpKind, snmpNodeListFields } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
 import { foldSnmpDuplicates } from "@/lib/snmp-dedup"
-import { matchesTableFilter } from "@/lib/utils"
+import { matchesTableFilter, useBrowserStorage } from "@/lib/utils"
 import type { SnmpNodeRecord } from "@/types"
+import { CategorySliders, categoryOf } from "./category-sliders"
 import { SnmpDeviceDialog } from "./device-dialog"
 import { SnmpDiscoveryDialog } from "./discovery-dialog"
 import { SnmpNodeSheet } from "./node-sheet"
@@ -34,7 +35,7 @@ import { snmpNodeCols, snmpStatusLabel } from "./snmp-table-columns"
 /** SNMP nodes polled by one agent (system page) or by all agents */
 export default function SnmpTable({ systemId }: { systemId?: string }) {
 	return (
-		<FeatureGate name="snmp" title={<Trans>SNMP Nodes</Trans>}>
+		<FeatureGate name="snmp" title={<Trans>SNMP Nodes</Trans>} what={<Trans>Polling</Trans>}>
 			<SnmpTableInner systemId={systemId} />
 		</FeatureGate>
 	)
@@ -95,8 +96,12 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 
 	const dedupedData = useMemo(() => data && foldSnmpDuplicates(data), [data])
 
+	// categories switched off with the display sliders; the devices are still polled
+	const [hidden, setHidden] = useBrowserStorage<string[]>("snmp-hidden-categories", [])
+	const shownData = useMemo(() => dedupedData?.filter((n) => !hidden.includes(categoryOf(n))), [dedupedData, hidden])
+
 	const table = useReactTable({
-		data: dedupedData ?? [],
+		data: shownData ?? [],
 		columns,
 		getCoreRowModel: getCoreRowModel(),
 		getSortedRowModel: getSortedRowModel(),
@@ -179,7 +184,7 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 						<div>
 							<CardTitle className="mb-2 flex items-center gap-3">
 								<Trans>SNMP Nodes</Trans>
-								<FeatureSwitch name="snmp" />
+								<FeatureSwitch name="snmp" what={<Trans>Polling</Trans>} />
 							</CardTitle>
 							<CardDescription>
 								<Trans>No SNMP devices yet. Add a device or run a discovery to have the agent poll it.</Trans>
@@ -200,7 +205,7 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 					<div className="px-2 sm:px-1">
 						<CardTitle className="mb-2 flex items-center gap-3">
 							<Trans>SNMP Nodes</Trans>
-							<FeatureSwitch name="snmp" />
+							<FeatureSwitch name="snmp" what={<Trans>Polling</Trans>} />
 						</CardTitle>
 						<CardDescription className="flex">
 							<Trans>Click on a node to view its readings, interfaces and energy.</Trans>
@@ -213,6 +218,16 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 					</div>
 				</div>
 			</CardHeader>
+			{dedupedData && (
+				<CategorySliders
+					nodes={dedupedData}
+					hidden={hidden}
+					setHidden={(h) => {
+						setHidden(h)
+						resetPageIndex()
+					}}
+				/>
+			)}
 			<div className="rounded-md">
 				<NodesTable
 					table={table}
