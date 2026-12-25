@@ -174,7 +174,7 @@ function SpeedtestWidget() {
 							<ArrowDownIcon className="size-3" />
 							<Trans>Down</Trans>
 						</span>
-						<span className="text-xl font-bold tabular-nums">
+						<span className="text-xl font-bold tabular-nums" style={{ color: "var(--chart-1)" }}>
 							{mbps(latest.download)}
 							<span className="text-xs font-normal text-muted-foreground ms-0.5">Mbps</span>
 						</span>
@@ -184,7 +184,7 @@ function SpeedtestWidget() {
 							<ArrowUpIcon className="size-3" />
 							<Trans>Up</Trans>
 						</span>
-						<span className="text-xl font-bold tabular-nums">
+						<span className="text-xl font-bold tabular-nums" style={{ color: "var(--chart-2)" }}>
 							{mbps(latest.upload)}
 							<span className="text-xs font-normal text-muted-foreground ms-0.5">Mbps</span>
 						</span>
@@ -206,7 +206,7 @@ function SpeedtestWidget() {
 	)
 }
 
-/** a small two-line sparkline (download + upload) over the last 30 days */
+/** a small two-line sparkline (download blue, upload green) over the last 30 days */
 function SpeedSparkline({ dl, ul, w = 168, h = 40 }: { dl: number[]; ul: number[]; w?: number; h?: number }) {
 	const pad = 3
 	const max = Math.max(1, ...dl, ...ul)
@@ -226,9 +226,9 @@ function SpeedSparkline({ dl, ul, w = 168, h = 40 }: { dl: number[]; ul: number[
 				<polyline
 					points={pts(ul)}
 					fill="none"
-					stroke="var(--chart-1)"
+					stroke="var(--chart-2)"
 					strokeWidth={1.5}
-					strokeOpacity={0.55}
+					strokeOpacity={0.8}
 					strokeLinejoin="round"
 					strokeLinecap="round"
 				/>
@@ -236,12 +236,12 @@ function SpeedSparkline({ dl, ul, w = 168, h = 40 }: { dl: number[]; ul: number[
 			<polyline
 				points={pts(dl)}
 				fill="none"
-				stroke="var(--chart-2)"
+				stroke="var(--chart-1)"
 				strokeWidth={1.75}
 				strokeLinejoin="round"
 				strokeLinecap="round"
 			/>
-			<circle cx={lastX} cy={lastY} r={2.2} fill="var(--chart-2)" />
+			<circle cx={lastX} cy={lastY} r={2.2} fill="var(--chart-1)" />
 		</svg>
 	)
 }

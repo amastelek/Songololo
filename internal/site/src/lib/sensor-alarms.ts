@@ -52,3 +52,29 @@ export function groupAlarms(alarms: SensorAlarm[]): AlarmGroup[] {
 			a.name.localeCompare(b.name)
 	)
 }
+
+/** "27–29 °C" for readings in one unit, "" when there is nothing to sum up */
+export function valueRange(alarms: SensorAlarm[]): string {
+	const parsed = alarms.map((a) => /^(-?[\d.]+) (\S+)$/.exec(a.value))
+	const unit = parsed[0]?.[2]
+	if (!unit || parsed.some((m) => m?.[2] !== unit)) return ""
+	const v = parsed.map((m) => Number(m?.[1]))
+	const [low, high] = [Math.min(...v), Math.max(...v)]
+	return `${low === high ? low : `${low}–${high}`} ${unit}`
+}
+
+/** how many readings pass between two alarms */
+const EVERY = 8
+
+/**
+ * The alarms among the readings: all of them first, then one after every few readings in
+ * turn, since a full round of the ticker takes many minutes.
+ */
+export function mixAlarms<A, R>(alarms: A[], readings: R[]): ({ alarm: A } | { reading: R })[] {
+	const out: ({ alarm: A } | { reading: R })[] = alarms.map((alarm) => ({ alarm }))
+	readings.forEach((reading, i) => {
+		out.push({ reading })
+		if (alarms.length && (i + 1) % EVERY === 0 && i + 1 < readings.length) out.push({ alarm: alarms[((i + 1) / EVERY - 1) % alarms.length] })
+	})
+	return out
+}

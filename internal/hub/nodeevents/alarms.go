@@ -333,6 +333,9 @@ func (al *Alarms) device(app core.App, systemId string, d *alarmDevice, n *snmp.
 	polled := make(map[string]snmp.Metric, len(n.Metrics))
 	for _, m := range n.Metrics {
 		polled[m.Key] = m
+		if strings.HasPrefix(m.Key, "ak.s.") && m.Status == "High critical" {
+			m.Status = "Critical" // a contact shares the codes of the sensors, but has no high or low
+		}
 		if severity := alarmSeverity(m.Status); severity != "" {
 			if err := raise(m, m.Key, alarmKind(m), severity, m.Status, alarmValue(m)); err != nil {
 				return open, err

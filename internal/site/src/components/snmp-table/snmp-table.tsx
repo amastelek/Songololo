@@ -21,6 +21,7 @@ import { DataTablePagination, usePagination } from "@/components/ui/data-table-p
 import { TableFilterInput, TableSettingsMenu, useTableSettings } from "@/components/ui/data-table-settings"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { isReadOnlyUser, pb } from "@/lib/api"
+import { type LocationFilter, NO_LOCATION_FILTER, matchesLocation } from "@/lib/snmp-location"
 import { snmpKind, snmpNodeListFields } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
 import { foldSnmpDuplicates } from "@/lib/snmp-dedup"
@@ -29,6 +30,7 @@ import type { SnmpNodeRecord } from "@/types"
 import { CategorySliders, categoryOf } from "./category-sliders"
 import { SnmpDeviceDialog } from "./device-dialog"
 import { SnmpDiscoveryDialog } from "./discovery-dialog"
+import { LocationChips, LocationFilterMenu } from "./node-location"
 import { SnmpNodeSheet } from "./node-sheet"
 import { snmpNodeCols, snmpStatusLabel } from "./snmp-table-columns"
 
@@ -98,7 +100,15 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 
 	// categories switched off with the display sliders; the devices are still polled
 	const [hidden, setHidden] = useBrowserStorage<string[]>("snmp-hidden-categories", [])
-	const shownData = useMemo(() => dedupedData?.filter((n) => !hidden.includes(categoryOf(n))), [dedupedData, hidden])
+	const [locations, setLocations] = useState(NO_LOCATION_FILTER)
+	const shownData = useMemo(
+		() => dedupedData?.filter((n) => !hidden.includes(categoryOf(n)) && matchesLocation(n.location, locations)),
+		[dedupedData, hidden, locations]
+	)
+	const changeLocations = (f: LocationFilter) => {
+		setLocations(f)
+		resetPageIndex()
+	}
 
 	const table = useReactTable({
 		data: shownData ?? [],
@@ -213,7 +223,9 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 					</div>
 					<div className="flex flex-wrap gap-2 ms-auto w-full md:w-auto">
 						{actions}
-						<TableFilterInput value={globalFilter} onChange={table.setGlobalFilter} />
+						<TableFilterInput value={globalFilter} onChange={table.setGlobalFilter}>
+							<LocationFilterMenu nodes={dedupedData ?? []} filter={locations} setFilter={changeLocations} />
+						</TableFilterInput>
 						<TableSettingsMenu table={table} />
 					</div>
 				</div>
@@ -228,6 +240,7 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 					}}
 				/>
 			)}
+			<LocationChips nodes={dedupedData ?? []} filter={locations} setFilter={changeLocations} />
 			<div className="rounded-md">
 				<NodesTable
 					table={table}

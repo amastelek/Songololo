@@ -196,10 +196,13 @@ export function TableFilterInput({
 	value,
 	onChange,
 	className = "md:flex-none md:w-64",
+	children,
 }: {
 	value: string
 	onChange: (value: string) => void
 	className?: string
+	/** a small button at the end of the input, for more ways to filter */
+	children?: ReactNode
 }) {
 	const { t } = useLingui()
 	return (
@@ -208,7 +211,7 @@ export function TableFilterInput({
 				placeholder={t`Filter...`}
 				value={value}
 				onChange={(e) => onChange(e.target.value)}
-				className="ps-4 pe-10 w-full"
+				className={cn("ps-4 w-full", children ? "pe-17" : "pe-10")}
 			/>
 			{value && (
 				<Button
@@ -216,12 +219,13 @@ export function TableFilterInput({
 					variant="ghost"
 					size="icon"
 					aria-label={t`Clear`}
-					className="absolute end-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground"
+					className={cn("absolute top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground", children ? "end-8.5" : "end-1")}
 					onClick={() => onChange("")}
 				>
 					<XIcon className="h-4 w-4" />
 				</Button>
 			)}
+			{children && <div className="absolute end-1 top-1/2 -translate-y-1/2 flex">{children}</div>}
 		</div>
 	)
 }

@@ -132,19 +132,24 @@ func applyDeviceNames(app core.App, nodes []*snmp.Node, systemId string) {
 		name[d.Id], host[d.Id], owner[d.Name] = d.Name, d.Host, d.Id
 	}
 	type nrow struct {
-		Device  string `db:"device"`
-		SysName string `db:"sysName"`
+		Device   string `db:"device"`
+		SysName  string `db:"sysName"`
+		Location string `db:"location"`
 	}
 	var olds []nrow
-	_ = app.DB().Select("device", "COALESCE(sysName, '') AS sysName").From("snmp_nodes").
+	_ = app.DB().Select("device", "COALESCE(sysName, '') AS sysName", "COALESCE(location, '') AS location").From("snmp_nodes").
 		Where(dbx.HashExp{"system": systemId}).All(&olds)
 	oldSys := make(map[string]string, len(olds))
+	oldLoc := make(map[string]string, len(olds))
 	for _, o := range olds {
-		oldSys[o.Device] = o.SysName
+		oldSys[o.Device], oldLoc[o.Device] = o.SysName, o.Location
 	}
 	for _, n := range nodes {
 		if n == nil || n.ID == "" {
 			continue
+		}
+		if n.Status != snmp.StatusUp && n.Location == "" {
+			n.Location = oldLoc[n.ID] // a device that is down is still where it was
 		}
 		cur, ok := name[n.ID]
 		if !ok {

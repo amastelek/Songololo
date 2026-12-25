@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { groupAlarms, type SensorAlarm } from "./sensor-alarms"
+import { type SensorAlarm, groupAlarms, mixAlarms, valueRange } from "./sensor-alarms"
 import { changeTone, tickerValue } from "./sensor-kind"
 
 const alarm = (o: Partial<SensorAlarm>): SensorAlarm => ({
@@ -44,4 +44,14 @@ test("arrow colours", () => {
 	expect(changeTone("sys.kwh", "kWh", 1, 2)).toBeNull()
 	expect(changeTone("pdu1.power", "W", 900, 0)).toBe("bad")
 	expect(changeTone("pdu1.power", "W", 900, 950)).toBe("neutral")
+})
+
+test("alarms among the readings", () => {
+	const mixed = mixAlarms(["A", "B"], Array.from({ length: 25 }, (_, i) => i))
+	const at = mixed.flatMap((x, i) => ("alarm" in x ? [`${i}${x.alarm}`] : []))
+	expect(at).toEqual(["0A", "1B", "10A", "19B", "28A"])
+	expect(mixed.length).toBe(25 + 5)
+	expect(mixAlarms([], [1, 2])).toEqual([{ reading: 1 }, { reading: 2 }])
+	expect(valueRange([alarm({ value: "29 °C" }), alarm({ value: "27.5 °C" })])).toBe("27.5–29 °C")
+	expect(valueRange([alarm({ value: "" }), alarm({ value: "30 °C" })])).toBe("")
 })

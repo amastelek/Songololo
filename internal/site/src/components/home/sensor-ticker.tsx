@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react"
-import { PinnedAlarms, useSensorAlarms } from "@/components/home/sensor-alarms"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { AlarmTick, useSensorAlarms } from "@/components/home/sensor-alarms"
 import { pb } from "@/lib/api"
+import { mixAlarms } from "@/lib/sensor-alarms"
 import { $sensorTickerSpeed } from "@/lib/ticker-speed"
 import { foldSnmpDuplicates } from "@/lib/snmp-dedup"
 import { type SensorKind, type Tone, changeTone, isSensorReading, sensorKind, tickerValue } from "@/lib/sensor-kind"
@@ -101,7 +102,8 @@ function readings(n: SnmpNodeRecord): Reading[] {
 /**
  * Scrolling ticker of power/cooling/environmental sensor readings (fork addition). Every
  * reading shows with a circle; when a reading changes between polls it flips to an up/down
- * arrow for a few minutes, then settles back to a circle. Alarms stand still in front.
+ * arrow for a few minutes, then settles back to a circle. Alarms come first and
+ * again between the readings.
  */
 export function SensorTicker() {
 	const [ticks, setTicks] = useState<Tick[]>([])
@@ -152,17 +154,18 @@ export function SensorTicker() {
 		return () => clearInterval(i)
 	}, [])
 
-	const seconds = Math.max(25, ticks.length * 4)
+	const round = useMemo(() => mixAlarms(alarms, ticks), [alarms, ticks])
+	const seconds = Math.max(25, round.length * 4)
 	const track = useRef<HTMLDivElement>(null)
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the width follows the ticks
 	useEffect(() => {
 		// one loop moves the track by half its width; the Nodes ticker follows this speed
 		$sensorTickerSpeed.set(track.current ? track.current.offsetWidth / 2 / seconds : 0)
-	}, [ticks, seconds])
+	}, [round, seconds])
 
-	if (ticks.length === 0 && alarms.length === 0) return null
+	if (round.length === 0) return null
 
-	const items = [...ticks, ...ticks] // duplicate for a seamless loop
+	const items = [...round, ...round] // duplicate for a seamless loop
 
 	return (
 		<div className="mb-4 rounded-lg border bg-card overflow-hidden">
@@ -170,20 +173,23 @@ export function SensorTicker() {
 				<div className="flex items-center gap-1.5 px-3 py-2 bg-muted/50 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground justify-center min-w-[5.3rem] shrink-0 border-e">
 					Sensors
 				</div>
-				<PinnedAlarms groups={alarms} />
 				<div className="relative flex-1 overflow-hidden group">
 					<div ref={track} className="flex w-max gap-8 whitespace-nowrap py-2 ps-4 ticker-track" style={{ animationDuration: `${seconds}s` }}>
-						{items.map((tk, i) => (
-							<span key={`${tk.key}-${i}`} className="inline-flex items-center gap-1.5 text-sm tabular-nums">
-								<span className={tk.dir ? TONE_CLASS[tk.tone] : "text-muted-foreground/60"}>
-									{tk.dir === 1 ? "▲" : tk.dir === -1 ? "▼" : "○"}
+						{items.map((item, i) => {
+							if ("alarm" in item) return <AlarmTick key={`${item.alarm.key}-${i}`} group={item.alarm} />
+							const tk = item.reading
+							return (
+								<span key={`${tk.key}-${i}`} className="inline-flex items-center gap-1.5 text-sm tabular-nums">
+									<span className={tk.dir ? TONE_CLASS[tk.tone] : "text-muted-foreground/60"}>
+										{tk.dir === 1 ? "▲" : tk.dir === -1 ? "▼" : "○"}
+									</span>
+									<span>
+										<span className={`font-medium ${KIND_CLASS[tk.kind]}`}>{tk.name}</span>
+										<span className={ALERT_CLASS[tk.alert]}> · {tk.text}</span>
+									</span>
 								</span>
-								<span>
-									<span className={`font-medium ${KIND_CLASS[tk.kind]}`}>{tk.name}</span>
-									<span className={ALERT_CLASS[tk.alert]}> · {tk.text}</span>
-								</span>
-							</span>
-						))}
+							)
+						})}
 					</div>
 				</div>
 			</div>

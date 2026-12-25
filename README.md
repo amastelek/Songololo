@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.38.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.39.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -172,9 +172,16 @@ than two intervals, the time counts as down, also when it was the agent or hub t
 Put the internet links you want measured in a monitor group named
 "Internet Probe" (or "Internet Probes").
 
+**Locations.** Set the SNMP location (`sysLocation`) of a device to `Building.Area.Placement`,
+such as `RandviewDC.CarrierHotel.JanitorRack`. The pin by the device's name in the SNMP table shows
+it on hover; it is faint, and all three are "Not defined", when the location isn't set or has no dot. The pin in the filter box lists
+what was found, with counts. Tick more than one to see them all; the areas follow the buildings
+ticked, and the placements the areas. Capitals don't matter, a placement can be left out, and
+further dots belong to the placement. A device that is down keeps its last location.
+
 **Sensor alarms.** The hub records what devices report as wrong (`sensor_alarms`, kept for 30
-days) and shows it at the front of the Sensors ticker until it is over, and in green for an hour
-after. Hover for the full list. An alarm is over after 5 minutes without it. Covered:
+days) and shows it in the Sensors ticker until it is over, and in green for an hour after. Alike
+alarms of one device are one line. They come first and again between the readings. An alarm is over after 5 minutes without it. Covered:
 
 | Device | Alarms |
 |---|---|
@@ -653,7 +660,8 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
-| 0.38.0 | **Sensor alarms**: critical and warning states of SNMP devices stand still, grouped, at the front of the Sensors ticker, and critical ones are sent as **notifications**. New: active Liebert alarms, UPS battery state (UPS-MIB and APC), rack PDU and breaker overload, Cisco and MikroTik power supply, fan and temperature states, and a warning for sensors that stop reporting. The ticker shows contacts as OK or their status, adds Modbus and BACnet readings, leaves out set points and thresholds, and colours arrows by whether the change is good or bad. A critical alarm turns the device amber in the status display. **Update the agents too.** |
+| 0.39.0 | **Locations** in the SNMP table: set a device's SNMP location to `Building.Area.Placement` and a pin by its name shows it on hover. The pin in the filter box lists the buildings, areas and placements found, to filter by. A device that is down keeps its last known location. Sensor alarms now move along in the Sensors ticker, coming back between the readings; the fixed box in front and its pop-up are gone. Speed tests show download in blue and upload in green, numbers and lines alike. Only the hub changed. |
+| 0.38.0 | **Sensor alarms**: critical and warning states of SNMP devices show grouped in the Sensors ticker, and critical ones are sent as **notifications**. New: active Liebert alarms, UPS battery state (UPS-MIB and APC), rack PDU and breaker overload, Cisco and MikroTik power supply, fan and temperature states, and a warning for sensors that stop reporting. The ticker shows contacts as OK or their status, adds Modbus and BACnet readings, leaves out set points and thresholds, and colours arrows by whether the change is good or bad. A critical alarm turns the device amber in the status display. **Update the agents too.** |
 | 0.37.0 | A compact **red, amber, green status** of every SNMP device per category below the tickers, with name, uptime and pings on hover. Every SNMP device gets a **ping monitor** (every minute) in a network monitor group for its type. Speed tests are numbered. The SNMP devices widget shows every category, biggest first, so none are left out. In the SNMP table, CPU, memory, temperature, power and PoE come after the ports. |
 | 0.36.0 | The Nodes ticker also reports: links to other network gear going down, coming up or changing speed; scans finishing, with how many nodes are newly vulnerable; nodes that move to another port; IP addresses used by two devices; ports that collect errors; firmware changes; internet probes failing and recovering; and a daily summary. |
 | 0.35.4 | The Nodes table shows nodes that only have an IPv6 address in amber. A node with many IPv6 addresses no longer loses its IPv4 address, and a 169.254.x.x address is only shown when there is no better one. |

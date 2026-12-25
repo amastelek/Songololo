@@ -22,6 +22,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
+import { LocationIcon } from "@/components/snmp-table/node-location"
 import { NodeTrafficDialog } from "@/components/snmp-table/node-traffic-dialog"
 import { DeviceWebLink } from "@/components/device-web-link"
 import { sortableHeader } from "@/components/ui/data-table-settings"
@@ -64,7 +65,7 @@ export function SnmpStatusBadge({ status, error }: { status: string; error?: str
 
 const notAvailable = <span className="ms-1.5 text-muted-foreground">-</span>
 
-/** Name cell: agent icon (hover → agent), documentation (PDF) icon, and the node name/link. */
+/** Name cell: agent icon (hover → agent), documentation (PDF) icon, location pin (hover → where), and the node name/link. */
 function NameCell({ node }: { node: SnmpNodeRecord }) {
 	const allSystems = useStore($allSystemsById)
 	const agentName = allSystems[node.system]?.name ?? ""
@@ -108,6 +109,7 @@ function NameCell({ node }: { node: SnmpNodeRecord }) {
 					<Trans>Documentation PDF</Trans>
 				</TooltipContent>
 			</Tooltip>
+			<LocationIcon location={node.location} />
 			<div className="xl:max-w-52 flex flex-col min-w-0 leading-tight">
 				<span className="truncate">{node.name}</span>
 				<div className="flex items-center gap-1 min-w-0">
