@@ -305,6 +305,8 @@ function InventoryWidget() {
 		return () => clearInterval(i)
 	}, [])
 	if (!inv || inv.macs === 0) return null
+	// the smaller makers, and the random and unknown addresses, so it all adds up
+	const others = inv.macs - (inv.top ?? []).reduce((sum, v) => sum + v.count, 0)
 	return (
 		<Card className="px-4 py-3 flex-1 min-w-[16rem] basis-[20rem]">
 			<div className="flex items-center gap-1.5 mb-3">
@@ -340,6 +342,14 @@ function InventoryWidget() {
 							<span className="text-base font-bold tabular-nums leading-tight">{v.count.toLocaleString()}</span>
 						</span>
 					))}
+					{others > 0 && (
+						<span className="inline-flex items-center gap-1" title={t`Other vendors, and random or unknown MAC addresses`}>
+							<span className="text-xs text-muted-foreground">
+								<Trans>Other</Trans>
+							</span>
+							<span className="text-base font-bold tabular-nums leading-tight">{others.toLocaleString()}</span>
+						</span>
+					)}
 				</div>
 			)}
 		</Card>

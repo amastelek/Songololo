@@ -58,6 +58,6 @@ func (h *Hub) inventoryRoute(e *core.RequestEvent) error {
 		"vendors":   r.Vendors,
 		"withIp":    r.WithIP,
 		"withVulns": withVulns,
-		"top":       topVendors(h, 5),
+		"top":       topVendors(h, 7),
 	})
 }
