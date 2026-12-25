@@ -54,7 +54,7 @@ const typeGuesses: [RegExp, string][] = [
 	[/power ?meter|\bPM ?\d{3,4}\b|\biEM ?\d|\bION ?\d|energy meter/i, "meter"],
 	[/liebert|airedale|pcoweb|carel|stulz|uniflair|\bCRAC\b|chiller|cooling/i, "cooling"],
 	[/printer|laserjet|officejet|imagerunner|\biR-?ADV|bizhub|ecosys|workcentre|\bMFP\b/i, "printer"],
-	[/hikvision|dahua|ip camera|\bNVR\b|\bDVR\b|network camera/i, "camera"],
+	[/hikvision|dahua|uniview|vivotek|mobotix|avigilon|hanwha|reolink|geovision|tiandy|ip camera|\bNVR\b|\bDVR\b|network camera/i, "camera"],
 	[/synology|diskstation|qnap|netapp|truenas|\bNAS\b/i, "storage"],
 	[/\bU(AP|6|7)[- ]|unifi ap|\bUAP\b|aironet|access point/i, "ap"],
 	[/\bUDM\b|dream machine|\bUSG\b|\bUXG\b|\bUCG\b|edgerouter|\bISR ?\d|\bASR ?\d|routeros|\bCCR\d/i, "router"],

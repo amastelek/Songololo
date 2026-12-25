@@ -21,12 +21,15 @@ const (
 	cameraLossAmber    = 25.0 // percent of the last hour's pings: 3 of 12
 )
 
+// cameraVendors is the list of camera makers for a query; none has a quote in its name.
+var cameraVendors = "'" + strings.Join(oui.CameraMakers(), "', '") + "'"
+
 // cameraNodes has the cameras with an address. When a camera is replaced by one with the same
 // address the old node stays for a while: the one seen last counts.
-const cameraNodes = `FROM network_nodes n
-	WHERE n.vendor IN ('Hikvision', 'Dahua') AND COALESCE(n.ip, '') != '' AND n.ip NOT LIKE 'fe80:%' AND COALESCE(n.system, '') != ''
+var cameraNodes = `FROM network_nodes n
+	WHERE n.vendor IN (` + cameraVendors + `) AND COALESCE(n.ip, '') != '' AND n.ip NOT LIKE 'fe80:%' AND COALESCE(n.system, '') != ''
 	AND NOT EXISTS (SELECT 1 FROM network_nodes o WHERE o.ip = n.ip AND o.system = n.system AND o.mac != n.mac
-		AND (o.last_seen > n.last_seen + 3600000 OR (o.last_seen >= n.last_seen - 3600000 AND o.mac < n.mac AND o.vendor IN ('Hikvision', 'Dahua'))))`
+		AND (o.last_seen > n.last_seen + 3600000 OR (o.last_seen >= n.last_seen - 3600000 AND o.mac < n.mac AND o.vendor IN (` + cameraVendors + `))))`
 
 type camera struct {
 	Mac     string `db:"mac"`

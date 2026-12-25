@@ -32,6 +32,7 @@ import {
 	ymonth,
 	ymonthLabel,
 } from "@/lib/snmp"
+import { deviceSample, recordTime } from "@/lib/snmp-history"
 import { $allSystemsById } from "@/lib/stores"
 import { cn, secondsToUptimeString } from "@/lib/utils"
 import type { SnmpDeviceRecord, SnmpEnergyRecord, SnmpNodeRecord, SnmpStatsRecord } from "@/types"
@@ -464,9 +465,9 @@ function HistoryChart({ node, open }: { node: SnmpNodeRecord; open: boolean }) {
 			.then((records) => {
 				const pts = []
 				for (const r of records) {
-					const st = r.stats?.find((x) => x.i === node.id)
+					const st = deviceSample(r, node)
 					if (!st) continue
-					pts.push({ t: new Date(r.created).getTime(), p: st.p, tmp: st.t, c: st.c, m: st.m })
+					pts.push({ t: recordTime(r), p: st.p, tmp: st.t, c: st.c, m: st.m })
 				}
 				setPoints(pts)
 			})
@@ -524,7 +525,8 @@ function HistoryChart({ node, open }: { node: SnmpNodeRecord; open: boolean }) {
 								<Tooltip
 									labelFormatter={(v) => new Date(v as number).toLocaleString()}
 									formatter={(v) => [formatValue(v as number), s.label]}
-									contentStyle={{ fontSize: 12 }}
+									contentStyle={{ fontSize: 12, background: "var(--popover)", borderColor: "var(--border)", borderRadius: 6 }}
+									labelStyle={{ color: "var(--popover-foreground)" }}
 								/>
 								<Line dataKey={s.key} stroke={s.color} dot={false} isAnimationActive={false} connectNulls />
 							</LineChart>

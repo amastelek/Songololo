@@ -72,7 +72,7 @@ var typeRules = []struct {
 	{regexp.MustCompile(`(?i)power ?meter|\bPM ?\d{3,4}\b|\biEM ?\d|\bION ?\d|energy meter`), TypeMeter},
 	{regexp.MustCompile(`(?i)liebert|airedale|pcoweb|carel|stulz|uniflair|\bCRAC\b|\bCRAH\b|chiller|in-?row|cooling`), TypeCooling},
 	{regexp.MustCompile(`(?i)printer|laserjet|officejet|imagerunner|\biR-?ADV|bizhub|ecosys|workcentre|versalink|\bMFP\b`), TypePrinter},
-	{regexp.MustCompile(`(?i)hikvision|dahua|axis (camera|p\d|q\d|m\d)|ip camera|\bNVR\b|\bDVR\b|network camera`), TypeCamera},
+	{regexp.MustCompile(`(?i)hikvision|dahua|uniview|vivotek|mobotix|avigilon|hanwha|reolink|geovision|tiandy|axis (camera|p\d|q\d|m\d)|ip camera|\bNVR\b|\bDVR\b|network camera`), TypeCamera},
 	{regexp.MustCompile(`(?i)synology|diskstation|qnap|netapp|truenas|freenas|\bNAS\b|storage array|powervault|equallogic`), TypeStorage},
 	// UniFi: UAP/U6/U7 are APs, USW switches, UDM/USG/UXG/UCG gateways (routers)
 	{regexp.MustCompile(`(?i)\bU(AP|6|7)[- ]|unifi ap|\bUAP\b|nanostation|litebeam|powerbeam|aironet|\bAIR-\w*AP|access point|\bWAP\d`), TypeAP},

@@ -34,6 +34,8 @@ func TestCameraPings(t *testing.T) {
 	node("m4", "Dahua", "", 10*day)
 	node("m5", "Dahua", "10.0.0.1", 5*day)     // m1 took its place
 	node("m6", "Hikvision", "10.0.0.6", 5*day) // and something else this one's address
+	node("m9", "Axis", "10.0.0.9", 10*day)
+	node("m10", "Samsung", "10.0.0.10", 10*day)
 	node("m7", "Apple", "10.0.0.6", 10*day)
 	node("m8", "Hikvision", "10.0.0.8", 10*day)
 	ins("comments", dbx.Params{"id": "c1", "key": "node|m2", "system": camSys, "text": "Front  gate"})
@@ -43,7 +45,9 @@ func TestCameraPings(t *testing.T) {
 	h.syncCameraPings(nil)
 	n, err := app.CountRecords("network_monitors")
 	require.NoError(t, err)
-	require.EqualValues(t, 3, n)
+	require.EqualValues(t, 4, n)
+	require.NotNil(t, mon("10.0.0.9"))
+	require.Nil(t, mon("10.0.0.10"))
 	r := mon("10.0.0.1")
 	require.Equal(t, "Hikvision 10.0.0.1", r.GetString("name"))
 	require.Equal(t, 300, r.GetInt("interval"))

@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.42.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.42.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -257,10 +257,18 @@ adding them. The status below the tickers is worked out from the SNMP poll and t
 - Green: all is well. A device that never answers pings is judged on SNMP alone.
 - Grey: no poll in the last 15 minutes.
 
-**Camera pings (RAG IOT).** Nodes made by Hikvision or Dahua get a ping monitor every 5 minutes in
+**Camera pings (RAG IOT).** Nodes of a camera maker get a ping monitor every 5 minutes in
 the group Cameras, from the agent whose switches see them. The monitor has the name of your comment
 on the node, or else the maker and address, and follows the camera to another address. Delete a
 monitor and that camera stays away. `DEVICE_PINGS=false` stops these too.
+
+The maker comes from the MAC address: Hikvision, Dahua, Axis, Uniview, Hanwha (Samsung Techwin),
+Bosch Security, Avigilon, Pelco, Vivotek, Mobotix, i-PRO, Ezviz, Imou, Reolink, Amcrest, Milesight,
+Tiandy, TVT, Provision-ISR, Verkada, Ava, GeoVision, ACTi, Arecont Vision, FLIR, March Networks, Lorex,
+Swann, CP Plus, KBVision, Raysharp, Sunell, Jovision, Digital Watchdog, Speco, LILIN, Dallmeier, Infinova
+and INSTAR (`internal/oui/cameras.go`). Not included: makers whose cameras can't be told from their
+other products that way (TP-Link, Ubiquiti, Sony, Panasonic, Honeywell, Wyze), and Ring and Arlo,
+whose battery cameras sleep. A recorder, gateway or alarm panel of a listed maker is pinged as well.
 
 - Red: the last two pings weren't answered.
 - Amber: the last ping wasn't answered, or a quarter of the last hour's.
@@ -696,6 +704,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.42.3 | Fixed: the 24-hour traffic graph and the History graphs of SNMP devices were always empty. The history was collected and shows after the update. RAG IOT and the camera pings now cover 39 camera makers, not only Hikvision and Dahua. |
 | 0.42.2 | After an update or an agent restart, SNMP devices keep their last status, category and readings until they are polled again. A device that is down keeps its category and maker. Only the hub changed. |
 | 0.42.1 | The Node inventory widget shows nine vendors. Only the hub changed. |
 | 0.42.0 | **RAG IOT**: every Hikvision and Dahua camera among the nodes gets a ping every 5 minutes, in the network monitor group Cameras, and a red, amber or green in a line of its own. The existing line is now called RAG INFRA. On the Buildings page, wires from switch to switch are green, to devices that are not defined violet, and to access points dotted. Only the hub changed. |

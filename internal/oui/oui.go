@@ -87,6 +87,9 @@ func Lookup(m string) string {
 	if len(k) < 6 {
 		return ""
 	}
+	if name := cameraPrefixes[k[:6]]; name != "" {
+		return name
+	}
 	return ShortOrg(ouiTable[k[:6]])
 }
 
@@ -102,7 +105,7 @@ var orgAliases = []struct{ match, name string }{
 	{"cambium", "Cambium"}, {"mimosa", "Mimosa"}, {"teltonika", "Teltonika"}, {"peplink", "Peplink"},
 	{"pismo labs", "Peplink"}, {"synology", "Synology"}, {"qnap", "QNAP"}, {"super micro", "Supermicro"},
 	{"supermicro", "Supermicro"}, {"dell", "Dell"}, {"lenovo", "Lenovo"}, {"raspberry pi", "Raspberry Pi"},
-	{"hikvision", "Hikvision"}, {"dahua", "Dahua"}, {"axis communications", "Axis"}, {"american power conversion", "APC"},
+	{"american power conversion", "APC"},
 	{"schneider", "Schneider Electric"}, {"liebert", "Vertiv"}, {"vertiv", "Vertiv"}, {"eaton", "Eaton"},
 	{"raritan", "Raritan"}, {"server technology", "Server Technology"}, {"rittal", "Rittal"}, {"cyberpower", "CyberPower"},
 	{"allied telesis", "Allied Telesis"}, {"edgecore", "Edgecore"}, {"accton", "Accton"}, {"mellanox", "Mellanox"},
@@ -139,6 +142,11 @@ func ShortOrg(org string) string {
 		return ""
 	}
 	l := " " + strings.ToLower(org)
+	for _, a := range cameraMakers {
+		if strings.Contains(l, " "+a.match) {
+			return a.name
+		}
+	}
 	for _, a := range orgAliases {
 		if strings.Contains(l, " "+a.match) { // match at the start of a word
 			return a.name

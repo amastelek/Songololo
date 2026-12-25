@@ -4,17 +4,12 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { pb } from "@/lib/api"
 import { formatBps } from "@/lib/snmp"
+import { type TrafficPoint, trafficPoints } from "@/lib/snmp-history"
 import type { SnmpNodeRecord, SnmpStatsRecord } from "@/types"
 
-interface Point {
-	t: number
-	in: number
-	out: number
-}
-
 /**
- * A focused 24-hour traffic graph for one SNMP node (fork addition). Reads the 20-minute
- * snmp_stats rollups (kept one day) and pulls this node's in/out bytes-per-second samples.
+ * A focused 24-hour traffic graph for one SNMP node (fork addition). From the device's
+ * samples in snmp_stats, in bytes per second.
  */
 export function NodeTrafficDialog({
 	node,
@@ -25,39 +20,25 @@ export function NodeTrafficDialog({
 	open: boolean
 	onOpenChange: (v: boolean) => void
 }) {
-	const [points, setPoints] = useState<Point[] | null>(null)
+	const [points, setPoints] = useState<TrafficPoint[] | null>(null)
 
 	useEffect(() => {
 		if (!open) return
 		setPoints(null)
 		const since = new Date(Date.now() - 24 * 3600_000).toISOString().replace("T", " ")
-		// Pull every tier that can cover the last 24h (1-minute kept 1h, 10-minute 12h,
-		// 20-minute 1 day) and draw whichever has the most points — so a freshly started
-		// system still shows its recent fine-grained history instead of "not enough yet".
-		pb.collection<SnmpStatsRecord & { type: string }>("snmp_stats")
+		// 1-minute records are kept for an hour, 10-minute ones for 12 and 20-minute ones for a day
+		pb.collection<SnmpStatsRecord>("snmp_stats")
 			.getFullList({
 				filter: pb.filter("system={:s} && created>={:since} && (type='1m' || type='10m' || type='20m')", { s: node.system, since }),
 				fields: "stats,created,type",
 				sort: "created",
 				requestKey: `snmp-traffic-${node.id}`,
 			})
-			.then((records) => {
-				const byTier: Record<string, Point[]> = { "1m": [], "10m": [], "20m": [] }
-				for (const r of records) {
-					const st = r.stats?.find((x) => x.i === node.id)
-					if (!st?.b) continue
-					byTier[r.type]?.push({ t: new Date(r.created).getTime(), in: st.b[0], out: st.b[1] })
-				}
-				// prefer the coarser tier when it has real coverage, else the richest tier
-				const best = ["20m", "10m", "1m"]
-					.map((k) => byTier[k])
-					.reduce((a, b) => (b.length > a.length ? b : a), [] as Point[])
-				setPoints(best)
-			})
+			.then((records) => setPoints(trafficPoints(records, node)))
 			.catch((e) => {
 				if (!(e as { isAbort?: boolean })?.isAbort) setPoints([])
 			})
-	}, [open, node.id, node.system])
+	}, [open, node.id, node.device, node.system])
 
 	const fmtTime = (ts: number) => new Date(ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
 
@@ -81,11 +62,11 @@ export function NodeTrafficDialog({
 					<div className="h-72 w-full mt-1">
 						<div className="flex items-center gap-4 text-xs text-muted-foreground mb-1">
 							<span className="flex items-center gap-1.5">
-								<span className="inline-block size-2.5 rounded-sm" style={{ background: "var(--chart-2)" }} />
+								<span className="inline-block size-2.5 rounded-sm" style={{ background: "var(--chart-1)" }} />
 								<Trans>Download</Trans>
 							</span>
 							<span className="flex items-center gap-1.5">
-								<span className="inline-block size-2.5 rounded-sm" style={{ background: "var(--chart-1)" }} />
+								<span className="inline-block size-2.5 rounded-sm" style={{ background: "var(--chart-2)" }} />
 								<Trans>Upload</Trans>
 							</span>
 						</div>
@@ -93,25 +74,26 @@ export function NodeTrafficDialog({
 							<AreaChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
 								<defs>
 									<linearGradient id="trIn" x1="0" y1="0" x2="0" y2="1">
-										<stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.4} />
-										<stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.05} />
-									</linearGradient>
-									<linearGradient id="trOut" x1="0" y1="0" x2="0" y2="1">
 										<stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.4} />
 										<stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0.05} />
+									</linearGradient>
+									<linearGradient id="trOut" x1="0" y1="0" x2="0" y2="1">
+										<stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.4} />
+										<stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.05} />
 									</linearGradient>
 								</defs>
 								<CartesianGrid vertical={false} strokeOpacity={0.3} />
 								<XAxis dataKey="t" type="number" domain={["dataMin", "dataMax"]} tickFormatter={fmtTime} fontSize={11} minTickGap={50} />
-								<YAxis width={66} fontSize={11} tickFormatter={(v) => formatBps(v)} />
+								<YAxis width={76} fontSize={11} tickFormatter={(v) => formatBps(v).replace(" ", "\u00a0")} />
 								<Tooltip
 									isAnimationActive={false}
 									labelFormatter={(v) => fmtTime(v as number)}
 									formatter={(v: number, name) => [formatBps(v), name]}
-									contentStyle={{ fontSize: 12 }}
+									contentStyle={{ fontSize: 12, background: "var(--popover)", borderColor: "var(--border)", borderRadius: 6 }}
+									labelStyle={{ color: "var(--popover-foreground)" }}
 								/>
-								<Area type="monotone" dataKey="in" name="Download" stroke="var(--chart-2)" fill="url(#trIn)" strokeWidth={1.5} isAnimationActive={false} />
-								<Area type="monotone" dataKey="out" name="Upload" stroke="var(--chart-1)" fill="url(#trOut)" strokeWidth={1.5} isAnimationActive={false} />
+								<Area type="monotone" dataKey="in" name="Download" stroke="var(--chart-1)" fill="url(#trIn)" strokeWidth={1.5} isAnimationActive={false} />
+								<Area type="monotone" dataKey="out" name="Upload" stroke="var(--chart-2)" fill="url(#trOut)" strokeWidth={1.5} isAnimationActive={false} />
 							</AreaChart>
 						</ResponsiveContainer>
 					</div>

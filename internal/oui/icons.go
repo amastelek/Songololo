@@ -43,6 +43,9 @@ func IconFor(mac, org, vendor string) string {
 			return code
 		}
 	}
+	if len(k) >= 6 && cameraPrefixes[strings.ToUpper(k[:6])] != "" {
+		return "" // the registry has the name of the company that bought the maker
+	}
 	return IconCode(org, vendor)
 }
 
@@ -71,7 +74,7 @@ var ownIcons = []struct {
 }
 
 // Makers whose names trip a broader NeDi rule ("Hangzhou Hikvision" is not HP).
-var iconSkip = []*regexp.Regexp{regexp.MustCompile(`(?i)hikvision|dahua|uniview`)}
+var iconSkip = []*regexp.Regexp{regexp.MustCompile(`(?i)hikvision|dahua|uniview|milesight|samsung techwin`)}
 
 var (
 	iconOnce     sync.Once
