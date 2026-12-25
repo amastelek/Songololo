@@ -105,3 +105,17 @@ func TestWiresToDevicesWithoutTables(t *testing.T) {
 	require.Equal(t, []string{"sw:p2-akcp: mac", "sw:p1-pdu: mac", "sw:p9-router: mac"}, drawn(list...))
 	require.Equal(t, []string{"mac-sw"}, sw.t.OwnMacs, "the shared tables aren't changed")
 }
+
+func TestConnections(t *testing.T) {
+	// the PDU is polled at two addresses; pdu2 goes by the first
+	pdu, pdu2 := gear("pdu", nil), gear("pdu2", nil)
+	pdu2.t.OwnMacs = []string{"mac-pdu"}
+	devs := func() []*devTables {
+		return []*devTables{gear("core", map[uint32][]string{1: {"access", "pdu"}}), gear("access", map[uint32][]string{1: {"core"}, 5: {"pdu"}}), pdu, pdu2}
+	}
+	want := []Wire{{A: "pdu", B: "access", BPort: "p5", How: "mac"}}
+	require.Equal(t, want, connections(devs(), "pdu"))
+	require.Equal(t, want, connections(devs(), "pdu2"))
+	require.Len(t, connections(devs(), "access"), 2)
+	require.Empty(t, connections(devs(), "other"))
+}

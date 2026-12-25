@@ -12,6 +12,7 @@ import {
 	KeyRoundIcon,
 	RadarIcon,
 	SettingsIcon,
+	WrenchIcon,
 } from "lucide-react"
 import { lazy, useEffect } from "react"
 import { $router } from "@/components/router.tsx"
@@ -31,12 +32,14 @@ const alertsHistoryDataTableSettingsImport = () => import("./alerts-history-data
 const heartbeatSettingsImport = () => import("./heartbeat.tsx")
 const apiKeysSettingsImport = () => import("./api-keys.tsx")
 const cameraLoginSettingsImport = () => import("./camera-logins.tsx")
+const networkToolSettingsImport = () => import("./network-tools.tsx")
 const nodeScanSettingsImport = () => import("./node-scans.tsx")
 
 const GeneralSettings = lazy(generalSettingsImport)
 const NotificationsSettings = lazy(notificationsSettingsImport)
 const ConfigYamlSettings = lazy(configYamlSettingsImport)
 const CameraLoginSettings = lazy(cameraLoginSettingsImport)
+const NetworkToolSettings = lazy(networkToolSettingsImport)
 const NodeScanSettings = lazy(nodeScanSettingsImport)
 const FingerprintsSettings = lazy(fingerprintsSettingsImport)
 const AlertsHistoryDataTableSettings = lazy(alertsHistoryDataTableSettingsImport)
@@ -106,6 +109,13 @@ export default function SettingsLayout() {
 			icon: CctvIcon,
 			admin: true,
 			preload: cameraLoginSettingsImport,
+		},
+		{
+			title: t`Network tools`,
+			href: getPagePath($router, "settings", { name: "network-tools" }),
+			icon: WrenchIcon,
+			admin: true,
+			preload: networkToolSettingsImport,
 		},
 		{
 			title: t`Heartbeat`,
@@ -180,6 +190,8 @@ function SettingsContent({ name }: { name: string }) {
 			return <ApiKeysSettings />
 		case "cameras":
 			return <CameraLoginSettings />
+		case "network-tools":
+			return <NetworkToolSettings />
 		case "node-scans":
 			return <NodeScanSettings />
 	}

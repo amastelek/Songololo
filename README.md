@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.46.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.46.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -67,6 +67,14 @@ reception where the distribution has an options file that sets nothing yet, and 
 agent's user to lldpd's group so it can read lldpd's socket; `--no-lldpd` skips all that.
 A neighbour that is a polled device too is marked "polled"; addresses link to the
 neighbour's web page.
+
+### Upstream switch
+
+The details of a device say which switch and port it is connected to: from LLDP or CDP when one of
+them tells, else from the switch port that has learned its MAC address. "Maybe through another
+device" means that more is behind that port, or that the hub has only just started. It is Unknown
+when no polled switch has the device on a port. For a switch, router or firewall it lists the ones
+it is connected to. The Buildings page draws the same connections.
 
 ### Device types
 
@@ -353,7 +361,8 @@ The spanner in the menu. **Traceroute** shows the way from an agent to one, two 
 UDP or TCP. The traces are drawn as one tree: hops that they share are one circle. Under it is a
 table, hop by hop, with a column per target.
 
-* The box starts with three targets, `DEFAULT_TARGETS` in `internal/site/src/components/routes/tools.tsx`.
+* Admins set the targets that the box starts with in **Settings > Network tools**. They are kept in the
+  hub's database.
 * It sends a round of probes a second and adds them up until you press **Stop**, leave the page
   or 15 minutes have passed. In a hidden browser tab it waits.
 * Green: no loss. Amber: some, red: 10% or more. Many routers answer only some of the probes but
@@ -805,6 +814,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.46.1 | A device's details name the **upstream switch** and port; those of a switch or router name the ones it is connected to. The default targets of the traceroute are now a setting on the hub (**Settings > Network tools**). |
 | 0.46.0 | **Network tools**, a new app (the spanner in the menu). Its first tool is a live visual traceroute from any agent to up to three targets, with [trippy](https://trippy.rs). The hub hands trippy to Linux and Windows agents. **System information** says whether trippy is installed. The Connectivity SLA and speed test widgets show one site at a time, 20 seconds each. |
 | 0.45.0 | **One agent per device.** An SNMP device that several agents have is polled by the system added first; the others are its backup. When that agent is down for about three minutes, a connected one takes over its SNMP devices and the monitors in the category groups, with the history, status and alarms going on under the same devices ([more](#several-agents)). **Connectivity SLA and speed tests per site**: each system has its own. **Windows agents** report services and pending Windows updates. **System information** says whether fastfetch, speedtest and nmap are installed; fixed: on Linux its fastfetch window was squashed to a few lines. Update the agents too. |
 | 0.44.1 | Fixed: after adding a system, the Connectivity SLA counted the hours before its probes were there as downtime. The right figures are back after the update. Windows agents get [fastfetch](https://github.com/fastfetch-cli/fastfetch) (System information) and Ookla's speedtest from the hub, and use nmap when it is installed. On a Windows computer that has the agent, run the install command again. |

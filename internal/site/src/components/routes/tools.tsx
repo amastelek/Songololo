@@ -1,8 +1,10 @@
 import { t } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
+import { getPagePath } from "@nanostores/router"
 import { LoaderCircleIcon, PlayIcon, RouteIcon, ServerIcon, SquareIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { $router, Link } from "@/components/router"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { Button } from "@/components/ui/button"
@@ -68,8 +70,6 @@ const HEALTH: Record<Health, string> = {
 }
 /** a trace that is left alone stops by itself */
 const MAX_RUN = 15 * 60_000
-/** what the box holds when the page opens */
-const DEFAULT_TARGETS = ""
 const FIRST_ROUNDS = 2
 const ROUNDS = 5
 
@@ -79,17 +79,28 @@ function TraceTool() {
 	const { t } = useLingui()
 	const systems = useStore($allSystemsById)
 	const agents = useMemo(() => Object.values(systems).sort((a, b) => a.name.localeCompare(b.name)), [systems])
-	const [text, setText] = useState(DEFAULT_TARGETS)
+	const [text, setText] = useState("")
 	const [chosen, setChosen] = useState("")
 	const [protocol, setProtocol] = useState<Protocol>("icmp")
 	const [port, setPort] = useState("")
 	const [problem, setProblem] = useState("")
+	const [canEdit, setCanEdit] = useState(false)
 	const [runs, setRuns] = useState<Run[]>([])
 	const [known, setKnown] = useState<Record<string, Known>>({})
 	const [from, setFrom] = useState("")
 	const [active, setActive] = useState(0)
 	const session = useRef(0)
 	const system = chosen || (agents.find((a) => a.status === "up") ?? agents[0])?.id || ""
+
+	// the targets to start with are a setting of the hub
+	useEffect(() => {
+		pb.send<{ targets: string[]; canEdit: boolean }>("/api/beszel/tools/settings", { requestKey: null })
+			.then((st) => {
+				setCanEdit(st.canEdit)
+				setText((cur) => cur || st.targets.join(", "))
+			})
+			.catch(() => {})
+	}, [])
 
 	// leaving the page stops it
 	useEffect(
@@ -164,6 +175,14 @@ function TraceTool() {
 				</CardTitle>
 				<CardDescription>
 					<Trans>The way from an agent to up to {MAX_TARGETS} targets, separated by commas. It goes on until you stop it.</Trans>
+					{canEdit && (
+						<>
+							{" "}
+							<Link href={getPagePath($router, "settings", { name: "network-tools" })} className="underline underline-offset-2">
+								<Trans>Default targets</Trans>
+							</Link>
+						</>
+					)}
 				</CardDescription>
 			</CardHeader>
 			<form

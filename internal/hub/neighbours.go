@@ -5,6 +5,7 @@ package hub
 
 import (
 	"encoding/json"
+	"ganigeorgiev.com/pocketbase/dbx"
 	"net/http"
 	"slices"
 	"sort"
@@ -92,36 +93,131 @@ func (h *Hub) ownSystems(user *core.Record) func(system string) bool {
 	}
 }
 
+type knownDevice struct {
+	Id     string `db:"id"`
+	System string `db:"system"`
+	Name   string `db:"name"`
+	Host   string `db:"host"`
+	Mac    string `db:"mac"`
+	Type   string `db:"type"`
+}
+
+// knownDevices are the polled devices, with what tells where they are connected.
+func (h *Hub) knownDevices() ([]knownDevice, []netnodes.Known, error) {
+	var rows []knownDevice
+	if err := h.DB().NewQuery(`SELECT d.id, d.system, d.name, d.host, COALESCE(n.base_mac, '') AS mac, COALESCE(n.devType, '') AS type
+		FROM snmp_devices d JOIN snmp_nodes n ON n.device = d.id AND n.system = d.system`).All(&rows); err != nil {
+		return nil, nil, err
+	}
+	arp := h.macsByIP()
+	known := make([]netnodes.Known, 0, len(rows))
+	for _, r := range rows {
+		known = append(known, netnodes.Known{Device: r.Id, Name: r.Name, Host: r.Host, Mac: strings.ToLower(r.Mac), ArpMac: arp[strings.TrimSpace(r.Host)]})
+	}
+	return rows, known, nil
+}
+
 // GET /api/beszel/wires: how the polled devices are connected, for the Buildings page.
 func (h *Hub) listWires(e *core.RequestEvent) error {
 	out := []netnodes.Wire{}
 	if h.netNodes == nil {
 		return e.JSON(http.StatusOK, out)
 	}
-	var rows []struct {
-		Id     string `db:"id"`
-		System string `db:"system"`
-		Name   string `db:"name"`
-		Host   string `db:"host"`
-		Mac    string `db:"mac"`
-	}
-	if err := h.DB().NewQuery(`SELECT d.id, d.system, d.name, d.host, COALESCE(n.base_mac, '') AS mac
-		FROM snmp_devices d JOIN snmp_nodes n ON n.device = d.id AND n.system = d.system`).All(&rows); err != nil {
+	rows, known, err := h.knownDevices()
+	if err != nil {
 		return err
 	}
-	arp := h.macsByIP()
 	mine := h.ownSystems(e.Auth)
 	seen := map[string]bool{}
-	known := make([]netnodes.Known, 0, len(rows))
 	for _, r := range rows {
 		seen[r.Id] = mine(r.System)
-		known = append(known, netnodes.Known{Device: r.Id, Name: r.Name, Host: r.Host, Mac: strings.ToLower(r.Mac), ArpMac: arp[strings.TrimSpace(r.Host)]})
 	}
 	for _, w := range h.netNodes.Wires(known) {
 		if seen[w.A] && seen[w.B] {
 			out = append(out, w)
 		}
 	}
+	return e.JSON(http.StatusOK, out)
+}
+
+// upstream is a switch or router that a device is connected to.
+type upstream struct {
+	Name    string `json:"name"`
+	Host    string `json:"host,omitempty"`
+	Type    string `json:"type,omitempty"`
+	Port    string `json:"port,omitempty"`    // of the switch
+	OwnPort string `json:"ownPort,omitempty"` // of the device
+	How     string `json:"how"`               // lldp, cdp or mac
+	Near    bool   `json:"near,omitempty"`    // something else can be in between
+}
+
+func isNetworkGear(devType string) bool {
+	return slices.Contains([]string{"switch", "router", "firewall", "gateway"}, devType)
+}
+
+// GET /api/beszel/snmp/device/{id}/upstream: the switches and routers a device is connected
+// to, for its details. Switches go first, and certain connections before likely ones.
+func (h *Hub) getDeviceUpstream(e *core.RequestEvent) error {
+	id := e.Request.PathValue("id")
+	rows, known, err := h.knownDevices()
+	if err != nil {
+		return err
+	}
+	mine := h.ownSystems(e.Auth)
+	byId := make(map[string]knownDevice, len(rows))
+	macs := []any{}
+	for i, r := range rows {
+		if !mine(r.System) {
+			continue
+		}
+		byId[r.Id] = r
+		if r.Id == id {
+			for _, mac := range []string{known[i].Mac, known[i].ArpMac} {
+				if mac != "" {
+					macs = append(macs, mac)
+				}
+			}
+		}
+	}
+	if _, ok := byId[id]; !ok {
+		return e.NotFoundError("", nil)
+	}
+	out := []upstream{}
+	if h.netNodes == nil {
+		return e.JSON(http.StatusOK, out)
+	}
+	for _, w := range h.netNodes.Connections(known, id) {
+		if d, ok := byId[w.B]; ok && isNetworkGear(d.Type) {
+			out = append(out, upstream{Name: d.Name, Host: d.Host, Type: d.Type, Port: w.BPort, OwnPort: w.APort, How: w.How, Near: w.Near})
+		}
+	}
+	if len(out) == 0 && len(macs) > 0 {
+		// where the Nodes app has its MAC address
+		var n struct {
+			Device string `db:"device"`
+			Name   string `db:"device_name"`
+			Port   string `db:"port"`
+		}
+		if h.DB().Select("device", "COALESCE(device_name, '') AS device_name", "COALESCE(port, '') AS port").From("network_nodes").
+			Where(dbx.And(dbx.In("mac", macs...), dbx.NewExp("COALESCE(device, '') != '' AND device != {:id} AND COALESCE(gone, 0) = 0", dbx.Params{"id": id}))).
+			OrderBy("uplink", "port_macs", "last_seen DESC").Limit(1).One(&n) == nil {
+			if d, ok := byId[n.Device]; ok && isNetworkGear(d.Type) {
+				out = append(out, upstream{Name: d.Name, Host: d.Host, Type: d.Type, Port: n.Port, How: "mac", Near: true})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b upstream) int {
+		rank := func(u upstream) (r int) {
+			if u.Type != "switch" {
+				r++
+			}
+			if u.Near {
+				r += 2
+			}
+			return r
+		}
+		return rank(a) - rank(b)
+	})
 	return e.JSON(http.StatusOK, out)
 }
 

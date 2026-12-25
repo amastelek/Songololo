@@ -46,6 +46,39 @@ func (m *Manager) Wires(known []Known) []Wire {
 	return wires(withMacs(devs, known))
 }
 
+// Connections are the wires of one device, which is A in all of them. A device that is polled
+// at more than one address is one device.
+func (m *Manager) Connections(known []Known, device string) []Wire {
+	m.mu.Lock()
+	devs := make(map[string]*devTables, len(m.devs)+len(known))
+	for id, d := range m.devs {
+		if !d.agentHost && d.t != nil {
+			devs[id] = d
+		}
+	}
+	m.mu.Unlock()
+	return connections(withMacs(devs, known), device)
+}
+
+func connections(devs []*devTables, device string) (out []Wire) {
+	for _, b := range boxes(devs) {
+		if slices.ContainsFunc(b.devs, func(d *devTables) bool { return d.device == device }) {
+			device = b.id
+			break
+		}
+	}
+	for _, w := range wires(devs) {
+		switch device {
+		case w.A:
+			out = append(out, w)
+		case w.B:
+			w.A, w.B, w.APort, w.BPort = w.B, w.A, w.BPort, w.APort
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
 // withMacs adds the MAC addresses known otherwise, and the devices without tables.
 func withMacs(devs map[string]*devTables, known []Known) []*devTables {
 	owner := map[string]string{}

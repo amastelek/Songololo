@@ -1,6 +1,8 @@
 package hub
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -136,4 +138,57 @@ func (h *Hub) knownHosts(user *core.Record, system string, res nettrace.Result) 
 		}
 	}
 	return known
+}
+
+const toolsKey = "network-tools"
+
+// toolSettings are the settings of the Network tools app.
+type toolSettings struct {
+	Targets []string `json:"targets"` // what the traceroute starts with
+}
+
+// toolSettingsRoute handles GET and PUT /api/beszel/tools/settings; admins can change them.
+func (h *Hub) toolSettingsRoute(e *core.RequestEvent) error {
+	var st toolSettings
+	rec, err := h.FindFirstRecordByData(settingsCol, "key", toolsKey)
+	if err == nil {
+		_ = json.Unmarshal([]byte(rec.GetString("value")), &st)
+	}
+	canEdit := e.Auth != nil && e.Auth.GetString("role") == "admin"
+	if e.Request.Method == http.MethodPut {
+		if !canEdit {
+			return e.ForbiddenError("Only admins can change this", nil)
+		}
+		var body toolSettings
+		if err := e.BindBody(&body); err != nil {
+			return e.BadRequestError("Invalid request", err)
+		}
+		if len(body.Targets) > nettrace.MaxTargets {
+			return e.BadRequestError(fmt.Sprintf("At most %d targets", nettrace.MaxTargets), nil)
+		}
+		st.Targets = nil
+		for _, target := range body.Targets {
+			req := nettrace.Request{Target: target}
+			if err := req.Check(); err != nil {
+				return e.BadRequestError(err.Error(), nil)
+			}
+			st.Targets = append(st.Targets, req.Target)
+		}
+		if rec == nil {
+			col, err := h.FindCachedCollectionByNameOrId(settingsCol)
+			if err != nil {
+				return err
+			}
+			rec = core.NewRecord(col)
+			rec.Set("key", toolsKey)
+		}
+		rec.Set("value", st)
+		if err := h.SaveNoValidate(rec); err != nil {
+			return err
+		}
+	}
+	if st.Targets == nil {
+		st.Targets = []string{}
+	}
+	return e.JSON(http.StatusOK, map[string]any{"targets": st.Targets, "canEdit": canEdit})
 }

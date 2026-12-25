@@ -75,6 +75,7 @@ export function SnmpNodeSheet({
 	const [node, setNode] = useState<SnmpNodeRecord | null>(null)
 	const standInId = useStandIn(base?.system ?? "")
 	const [energy, setEnergy] = useState<SnmpEnergyRecord[]>([])
+	const [upstream, setUpstream] = useState<Upstream[] | null>(null)
 	const [device, setDevice] = useState<SnmpDeviceRecord | null>(null)
 	const [editOpen, setEditOpen] = useState(false)
 	const [deleteOpen, setDeleteOpen] = useState(false)
@@ -84,9 +85,15 @@ export function SnmpNodeSheet({
 		if (!sheetOpen || !base) return
 		setNode(base)
 		setEnergy([])
+		setUpstream(null)
+		let left = false
 		setDevice(null)
 		setLoading(true)
 		const opts = { requestKey: null }
+		// apart, so it doesn't hold up the rest
+		pb.send<Upstream[]>(`/api/beszel/snmp/device/${base.device}/upstream`, opts)
+			.then((u) => !left && setUpstream(u))
+			.catch(() => {})
 		Promise.all([
 			pb.collection<SnmpNodeRecord>("snmp_nodes").getOne(base.id, opts).then(setNode),
 			pb
@@ -105,6 +112,9 @@ export function SnmpNodeSheet({
 				if (!e?.isAbort) console.error(e)
 			})
 			.finally(() => setLoading(false))
+		return () => {
+			left = true
+		}
 	}, [sheetOpen, base?.id])
 
 	async function remove() {
@@ -172,6 +182,10 @@ export function SnmpNodeSheet({
 							[t`Vendor`, n.vendor],
 							[t`Location`, device?.location && n.location ? `${n.location} (${t`overridden, the device reports: ${reported}`})` : n.location],
 							[t`Contact`, n.contact],
+							[
+								["switch", "router", "firewall", "gateway"].includes(snmpDeviceType(n)) ? t`Connected to` : t`Upstream switch`,
+								upstream && <UpstreamList list={upstream} />,
+							],
 							[t`Uptime`, n.uptime ? secondsToUptimeString(n.uptime) : ""],
 							["CPU", s.cpu !== undefined ? `${formatValue(s.cpu)} %` : ""],
 							[t`Memory`, s.mem !== undefined ? `${formatValue(s.mem)} %` : ""],
@@ -261,7 +275,52 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 	)
 }
 
-function KV({ rows }: { rows: [string, string | undefined][] }) {
+/** a switch or router that the device is connected to (internal/hub/neighbours.go) */
+interface Upstream {
+	name: string
+	host?: string
+	port?: string
+	ownPort?: string
+	how: "lldp" | "cdp" | "mac"
+	near?: boolean
+}
+
+function UpstreamList({ list }: { list: Upstream[] }) {
+	const { t } = useLingui()
+	const max = 8
+	if (!list.length) {
+		return (
+			<>
+				<Trans>Unknown</Trans>
+				<span className="text-muted-foreground">
+					{" "}
+					· <Trans>none of the polled switches shows it on a port</Trans>
+				</span>
+			</>
+		)
+	}
+	return (
+		<>
+			{list.slice(0, max).map((u, i) => (
+				<div key={i}>
+					<span className="font-medium" title={u.host}>
+						{u.name}
+					</span>
+					{u.port && ` · ${u.port}`}
+					<span className="text-muted-foreground">
+						{u.ownPort && ` · ${t`from ${u.ownPort}`}`}
+						{" · "}
+						{u.how === "mac" ? t`by its MAC address` : u.how.toUpperCase()}
+						{u.near && ` · ${t`maybe through another device`}`}
+					</span>
+				</div>
+			))}
+			{list.length > max && <div className="text-muted-foreground">{t`and ${list.length - max} more`}</div>}
+		</>
+	)
+}
+
+function KV({ rows }: { rows: [string, ReactNode][] }) {
 	const shown = rows.filter(([, v]) => v)
 	return (
 		<div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
