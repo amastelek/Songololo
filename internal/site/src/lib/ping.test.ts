@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { bandOf, baseline, colorOf, pingStats } from "./ping"
+import { bandOf, baseline, colorOf, DEFAULT_LEVELS, levelsFor, pingStats } from "./ping"
 
 test("the first five set the average", () => {
 	expect(baseline([100, 100, 100, 100]).avg).toBeUndefined()
@@ -11,14 +11,27 @@ test("the first five set the average", () => {
 
 test("bands", () => {
 	const base = { count: 5, avg: 1000 }
-	const band = (v: number, i = 9) => bandOf(v, i, base)
-	expect([band(5000, 4), band(-1, 2), band(700), band(1000), band(1001), band(1020), band(1021), band(1050), band(1051), band(9000)]).toEqual([
+	const band = (v: number, i = 9) => bandOf(v, i, base, DEFAULT_LEVELS)
+	expect([band(5000, 4), band(-1, 2), band(700), band(1000), band(1001), band(1040), band(1041), band(1080), band(1081), band(9000)]).toEqual([
 		"learn", "lost", "good", "good", "near", "near", "amber", "amber", "red", "red",
 	])
 	// lighter shades of green towards the limit
-	const light = (v: number) => Number(/(\d+)%\)$/.exec(colorOf(v, 9, base))?.[1])
+	const light = (v: number) => Number(/(\d+)%\)$/.exec(colorOf(v, 9, base, DEFAULT_LEVELS))?.[1])
 	expect(light(1000)).toBeLessThan(light(1005))
-	expect(light(1005)).toBeLessThan(light(1019))
+	expect(light(1005)).toBeLessThan(light(1039))
+})
+
+test("the levels come down with a long way", () => {
+	const at = (ms: number, l = DEFAULT_LEVELS) => {
+		const { amber, red } = levelsFor(ms * 1000, l)
+		return [amber, red]
+	}
+	expect([0, 99, 100, 199, 200, 300, 400, 600, 700, 2000].map((ms) => at(ms))).toEqual([
+		[4, 8], [4, 8], [3, 7], [3, 7], [2, 6], [1, 5], [1, 4], [1, 2], [1, 2], [1, 2],
+	])
+	expect(at(500, { amber: 10, red: 20, drop: 0 })).toEqual([10, 20])
+	expect(at(200, { amber: 0.5, red: 1.5, drop: 1 })).toEqual([0.5, 1.5])
+	expect(levelsFor(undefined, DEFAULT_LEVELS)).toEqual(DEFAULT_LEVELS)
 })
 
 test("figures", () => {

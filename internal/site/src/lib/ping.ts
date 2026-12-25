@@ -3,9 +3,23 @@
 export const MAX_PINGS = 1000
 /** the first pings, whose average the others are compared with */
 export const LEARN = 5
-/** above the average: up to here light green, and up to here amber */
-export const GREEN = 0.02
-export const AMBER = 0.05
+/** In percent above the average: where amber and red begin, and how much sooner per 100 ms of average. */
+export interface PingLevels {
+	amber: number
+	red: number
+	drop: number
+}
+export const DEFAULT_LEVELS: PingLevels = { amber: 4, red: 8, drop: 1 }
+/** they don't drop below this, or any answer slower than the average would be red */
+const LEAST = { amber: 1, red: 2 }
+
+/** the levels for an average in microseconds: a percent of a long way is more time */
+export function levelsFor(avg: number | undefined, l: PingLevels): PingLevels {
+	const off = Math.floor((avg ?? 0) / 100_000) * l.drop
+	const lower = (v: number, least: number) => Math.min(v, Math.max(least, Math.round((v - off) * 100) / 100))
+	const amber = lower(l.amber, LEAST.amber)
+	return { amber, red: Math.max(amber, lower(l.red, LEAST.red)), drop: l.drop }
+}
 
 export type Band = "learn" | "good" | "near" | "amber" | "red" | "lost"
 
@@ -34,19 +48,22 @@ export function baseline(results: number[]): { count: number; avg?: number } {
 	}
 }
 
-export function bandOf(v: number, i: number, base: { count: number; avg?: number }): Band {
+/** levels are those for the average, from levelsFor */
+export function bandOf(v: number, i: number, base: { count: number; avg?: number }, levels: PingLevels): Band {
 	if (v < 0) return "lost"
 	if (i < base.count || !base.avg) return "learn"
 	const over = v / base.avg - 1 - 1e-9 // 1050 / 1000 - 1 is a hair over 0.05
-	return over <= 0 ? "good" : over <= GREEN ? "near" : over <= AMBER ? "amber" : "red"
+	return over <= 0 ? "good" : over <= levels.amber / 100 ? "near" : over <= levels.red / 100 ? "amber" : "red"
 }
 
 const between = (from: number, to: number, share: number) => from + (to - from) * Math.min(1, Math.max(0, share))
 
-/** green, lighter towards 2%; amber, deeper towards 5%; red, darker up to half as slow again */
-export function colorOf(v: number, i: number, base: { count: number; avg?: number }): string {
+/** green, lighter towards amber; amber, deeper towards red; red, darker up to half as slow again */
+export function colorOf(v: number, i: number, base: { count: number; avg?: number }, levels: PingLevels): string {
+	const GREEN = levels.amber / 100
+	const AMBER = levels.red / 100
 	const over = base.avg ? v / base.avg - 1 : 0
-	switch (bandOf(v, i, base)) {
+	switch (bandOf(v, i, base, levels)) {
 		case "good":
 			return "hsl(142 72% 36%)"
 		case "near":

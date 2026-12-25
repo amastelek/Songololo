@@ -263,7 +263,7 @@ function DeviceUnit({ d }: { d: Device }) {
 					<span className="truncate">{d.name}</span>
 				</button>
 			</TooltipTrigger>
-			<TooltipContent>
+			<TooltipContent aria-label={[d.name, d.host, d.reasons?.join(". ") || t`Up`].join(", ")}>
 				<DeviceDetails d={d} />
 				<div className="text-xs text-muted-foreground">
 					{[deviceTypeLabels[d.category]?.() ?? t`Other`, d.vendor, d.model].filter(Boolean).join(" · ")}

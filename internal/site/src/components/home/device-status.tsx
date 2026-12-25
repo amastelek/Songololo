@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro"
 import { getPagePath } from "@nanostores/router"
 import { CctvIcon, CircleHelpIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import { DeviceWebLink } from "@/components/device-web-link"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { $router, Link } from "@/components/router"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
@@ -69,7 +70,14 @@ export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 				<div className="font-semibold text-sm">{d.name}</div>
 				{d.devType === "camera" && !d.device && <CameraLink d={d} />}
 			</div>
-			<div className="text-muted-foreground">{[d.host, ...d.alts].join(", ")}</div>
+			<div className="text-muted-foreground">
+				{[d.host, ...d.alts].filter(Boolean).map((host, i) => (
+					<span key={host}>
+						{i > 0 && ", "}
+						<DeviceWebLink host={host} className="underline decoration-muted-foreground/50 underline-offset-2 hover:text-foreground" />
+					</span>
+				))}
+			</div>
 			<div className={cn("font-medium", TEXT[d.rag])}>{d.reasons?.join(". ") || t`Up`}</div>
 			{d.status === "up" && d.uptime > 0 && <div>{t`Uptime ${uptime(d.uptime)}`}</div>}
 			{/* a camera: the switch port it is on */}

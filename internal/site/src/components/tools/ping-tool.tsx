@@ -1,13 +1,15 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { ActivityIcon, BombIcon, LoaderCircleIcon, PlayIcon, SquareIcon, TriangleAlertIcon } from "lucide-react"
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { getPagePath } from "@nanostores/router"
+import { $router, Link } from "@/components/router"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { isReadOnlyUser, pb } from "@/lib/api"
 import { formatMs } from "@/lib/nettrace"
-import { AMBER, bandOf, baseline, colorOf, GREEN, LEARN, MAX_PINGS, pingStats } from "@/lib/ping"
+import { bandOf, baseline, colorOf, DEFAULT_LEVELS, LEARN, levelsFor, MAX_PINGS, type PingLevels, pingStats } from "@/lib/ping"
 import { cn } from "@/lib/utils"
 
 /** A continuous ping in the manner of prettyping (fork addition), run by an agent (agent/netping.go). */
@@ -38,6 +40,16 @@ export function PingTool() {
 	const [problem, setProblem] = useState("")
 	const [away, setAway] = useState(false)
 	const [starting, setStarting] = useState(false)
+	const [levels, setLevels] = useState(DEFAULT_LEVELS)
+	const [canEdit, setCanEdit] = useState(false)
+	useEffect(() => {
+		pb.send<{ ping: PingLevels; canEdit: boolean }>("/api/beszel/tools/settings", { requestKey: null })
+			.then((st) => {
+				setLevels(st.ping)
+				setCanEdit(st.canEdit)
+			})
+			.catch(() => {}) // the defaults will do
+	}, [])
 	const session = useRef(0)
 	const current = useRef<{ system: string; id: string } | null>(null)
 
@@ -148,6 +160,14 @@ export function PingTool() {
 						A ping every second from an agent, until you stop it or {MAX_PINGS} have been sent. The first {LEARN} set the average that the
 						others are compared with.
 					</Trans>
+					{canEdit && (
+						<>
+							{" "}
+							<Link href={getPagePath($router, "settings", { name: "network-tools" })} className="underline underline-offset-2">
+								<Trans>Colour settings</Trans>
+							</Link>
+						</>
+					)}
 				</CardDescription>
 			</CardHeader>
 			<form
@@ -180,15 +200,16 @@ export function PingTool() {
 			</form>
 			{problem && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{problem}</p>}
 			{starting && <LoaderCircleIcon className="size-5 animate-spin opacity-60" />}
-			{run && <PingView run={run} away={away} />}
+			{run && <PingView run={run} away={away} levels={levels} />}
 		</Card>
 	)
 }
 
-function PingView({ run, away }: { run: Run; away: boolean }) {
+function PingView({ run, away, levels: set }: { run: Run; away: boolean; levels: PingLevels }) {
 	const { t } = useLingui()
 	const s = useMemo(() => pingStats(run.results), [run.results])
 	const base = useMemo(() => baseline(run.results), [run.results])
+	const levels = useMemo(() => levelsFor(base.avg, set), [base.avg, set])
 	const time = (v?: number) => (v === undefined ? (s.sent ? t`Unknown` : "") : `${ms(v)} ms`)
 	return (
 		<div className="grid gap-4">
@@ -232,9 +253,9 @@ function PingView({ run, away }: { run: Run; away: boolean }) {
 			</div>
 
 			<div className="border rounded-md p-3 min-h-24">
-				<Dots results={run.results} running={run.running} />
+				<Dots results={run.results} running={run.running} levels={levels} />
 			</div>
-			<Legend avg={base.avg} />
+			<Legend avg={base.avg} levels={levels} />
 		</div>
 	)
 }
@@ -248,14 +269,14 @@ function Figure({ label, title, className, children }: { label: ReactNode; title
 	)
 }
 
-const Dots = memo(function Dots({ results, running }: { results: number[]; running: boolean }) {
+const Dots = memo(function Dots({ results, running, levels }: { results: number[]; running: boolean; levels: PingLevels }) {
 	const { t } = useLingui()
 	const base = baseline(results)
 	const words = { learn: t`sets the average`, good: "", near: "", amber: "", red: "", lost: "" }
 	return (
 		<div className="flex flex-wrap gap-1">
 			{results.map((v, i) => {
-				const band = bandOf(v, i, base)
+				const band = bandOf(v, i, base, levels)
 				if (band === "lost") {
 					return (
 						<span key={i} title={`#${i + 1} · ${t`lost`}`}>
@@ -269,7 +290,7 @@ const Dots = memo(function Dots({ results, running }: { results: number[]; runni
 					<span
 						key={i}
 						className="size-3.5 rounded-full trace-new"
-						style={{ background: colorOf(v, i, base) }}
+						style={{ background: colorOf(v, i, base, levels) }}
 						title={`#${i + 1} · ${ms(v)} ms · ${compared}`}
 					/>
 				)
@@ -280,15 +301,17 @@ const Dots = memo(function Dots({ results, running }: { results: number[]; runni
 })
 
 /** what the colours mean, in ms once the average is known */
-function Legend({ avg }: { avg?: number }) {
+function Legend({ avg, levels: { amber, red, drop } }: { avg?: number; levels: PingLevels }) {
 	const { t } = useLingui()
 	const known = { count: 0, avg: 1000 }
-	const upTo = (share: number) => (avg ? t`up to ${ms(avg * (1 + share))} ms` : "")
+	const upTo = (share: number) => (avg ? t`up to ${ms(avg * (1 + share / 100))} ms` : "")
+	const at = (share: number) => 1000 * (1 + share / 100)
+	const color = (v: number) => (v ? colorOf(v, 9, known, { amber, red, drop }) : colorOf(1, 0, { count: 9 }, { amber, red, drop }))
 	const item = (key: string, dots: number[], text: ReactNode) => (
 		<span key={key} className="inline-flex items-center gap-1.5">
 			<span className="inline-flex gap-0.5">
 				{dots.map((v) => (
-					<span key={v} className="size-2.5 rounded-full" style={{ background: v ? colorOf(v, 9, known) : colorOf(1, 0, { count: 9 }) }} />
+					<span key={v} className="size-2.5 rounded-full" style={{ background: color(v) }} />
 				))}
 			</span>
 			{text}
@@ -298,9 +321,9 @@ function Legend({ avg }: { avg?: number }) {
 		<div className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground tabular-nums">
 			{item("learn", [0], avg ? <Trans>First {LEARN}: {ms(avg)} ms on average</Trans> : <Trans>First {LEARN}: finding the average</Trans>)}
 			{item("good", [1000], <Trans>at or below the average</Trans>)}
-			{item("near", [1005, 1012, 1020], <>+{GREEN * 100}% {upTo(GREEN)}</>)}
-			{item("amber", [1025, 1037, 1050], <>+{AMBER * 100}% {upTo(AMBER)}</>)}
-			{item("red", [1100, 1300, 1500], <Trans>slower</Trans>)}
+			{item("near", [at(amber * 0.25), at(amber * 0.6), at(amber)], <>+{amber}% {upTo(amber)}</>)}
+			{red > amber && item("amber", [at(amber + (red - amber) * 0.1), at((amber + red) / 2), at(red)], <>+{red}% {upTo(red)}</>)}
+			{item("red", [at(red + 5), at(red + 25), at(red + 45)], <Trans>slower</Trans>)}
 			<span className="inline-flex items-center gap-1.5">
 				<BombIcon className="size-3.5 fill-red-500/70 text-red-600 dark:text-red-400" />
 				<Trans>lost: no answer in 2 seconds</Trans>

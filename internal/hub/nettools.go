@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
@@ -191,6 +192,24 @@ const toolsKey = "network-tools"
 // toolSettings are the settings of the Network tools app.
 type toolSettings struct {
 	Targets []string `json:"targets"` // what the traceroute starts with
+	Ping    *pingLevels `json:"ping,omitempty"`
+}
+
+// pingLevels are the colours of the ping, in percent above the average.
+type pingLevels struct {
+	Amber float64 `json:"amber"`
+	Red   float64 `json:"red"`
+	Drop  float64 `json:"drop"` // how much sooner per 100 ms of average
+}
+
+func (l pingLevels) check() error {
+	if !(l.Amber >= 1 && l.Red >= l.Amber && l.Red <= 1000) {
+		return errors.New("amber has to begin at 1% or more, and red not before it")
+	}
+	if !(l.Drop >= 0 && l.Drop <= 10) {
+		return errors.New("the levels can come down by 0 to 10% per 100 ms")
+	}
+	return nil
 }
 
 // toolSettingsRoute handles GET and PUT /api/beszel/tools/settings; admins can change them.
@@ -220,6 +239,12 @@ func (h *Hub) toolSettingsRoute(e *core.RequestEvent) error {
 			}
 			st.Targets = append(st.Targets, req.Target)
 		}
+		if body.Ping != nil {
+			if err := body.Ping.check(); err != nil {
+				return e.BadRequestError(err.Error(), nil)
+			}
+			st.Ping = body.Ping
+		}
 		if rec == nil {
 			col, err := h.FindCachedCollectionByNameOrId(settingsCol)
 			if err != nil {
@@ -236,5 +261,8 @@ func (h *Hub) toolSettingsRoute(e *core.RequestEvent) error {
 	if st.Targets == nil {
 		st.Targets = []string{}
 	}
-	return e.JSON(http.StatusOK, map[string]any{"targets": st.Targets, "canEdit": canEdit})
+	if st.Ping == nil {
+		st.Ping = &pingLevels{Amber: 4, Red: 8, Drop: 1}
+	}
+	return e.JSON(http.StatusOK, map[string]any{"targets": st.Targets, "ping": st.Ping, "canEdit": canEdit})
 }

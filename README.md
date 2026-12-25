@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.48.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.48.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -384,11 +384,13 @@ table, hop by hop, with a column per target.
 **Ping** pings one target every second from an agent, until **Stop**, 1000 pings, or two and a half
 minutes after the page is closed or out of reach (closing the page normally stops it at once). Each
 answer is a dot; hover for its time. The first five are grey and set the average. After that an
-answer at or below the average is green, up to 2% above it a lighter green, up to 5% amber, and
-slower than that red, darker the slower. A bomb is a ping without an answer within two seconds. If
+answer at or below the average is green, up to 4% above it a lighter green, up to 8% amber, and
+slower than that red, darker the slower. Both levels come down by 1% for every full 100 ms of
+average: 3% and 7% from 100 ms, 2% and 6% from 200 ms, to no less than 1% and 2%. Admins change all
+three in **Settings > Network tools**. A bomb is a ping without an answer within two seconds. If
 none of the first five is answered, the next five set the average. *Max* is the 95th percentile:
 95 of 100 answers were that fast or faster. The time is measured on the agent. On a LAN, where an
-answer takes a fraction of a millisecond, 5% is very little and many dots are red.
+answer takes a fraction of a millisecond, 8% is very little and many dots can be red.
 
 **Performance** measures the throughput between your browser and an agent, down and then up. For the
 time of the test the agent runs an [iperf3](https://github.com/esnet/iperf) 3.22.2 server, which only
@@ -850,6 +852,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.48.1 | **Ping**: amber now begins at 4% above the average and red at 8%, 1% less for every 100 ms of average, and both are settings (**Settings > Network tools**). The address in the hover of a device (Buildings, RAG lines) opens its web page. Only the hub changed. |
 | 0.48.0 | **Performance** in Network tools: the throughput between your browser and an agent, both ways, with [iperf3](https://github.com/esnet/iperf). The hub hands iperf3 to Linux and Windows agents. **Buildings**: just after a restart, devices are no longer drawn to the uplink of the first switch that answers. Update the agents too. |
 | 0.47.0 | **Ping** in Network tools: a continuous ping from any agent, a coloured dot per answer and a bomb per loss, with count, minimum, average and 95th percentile. Traceroute shows the **AS number** of a hop on hover, and its jitter is right when probes are lost. **Buildings**: the wires of the device under the mouse show their traffic. Update the agents too. |
 | 0.46.2 | Traceroute: a hop that never answers is a ghost, "Ghosting". When the hub can't be reached it says so and goes on once it is back, in place of "Something went wrong". The Network tools icon is now beside the theme switch. |
