@@ -547,6 +547,10 @@ func createSystemdStatsRecords(app core.App, data []*systemd.Service, systemId s
 	return err
 }
 
+// MonitorHook receives an agent's new probe results, inside the update transaction (the Nodes
+// ticker, set by the hub; fork addition).
+var MonitorHook func(app core.App, systemId string, results map[string]monitor.Result)
+
 func (sys *System) updateNetworkMonitorsRecords(app core.App, monitorResults map[string]monitor.Result, savedProbes map[string]int64) error {
 	if len(monitorResults) == 0 {
 		return nil
@@ -646,6 +650,7 @@ func (sys *System) updateNetworkMonitorsRecords(app core.App, monitorResults map
 		statsCollection, _ = app.FindCachedCollectionByNameOrId(statsCollectionName)
 	}
 
+	fresh := map[string]monitor.Result{}
 	for monitorId, result := range monitorResults {
 		if _, ok := owned[monitorId]; !ok {
 			continue
@@ -679,7 +684,11 @@ func (sys *System) updateNetworkMonitorsRecords(app core.App, monitorResults map
 			app.Logger().Error("Failed to update monitor stats", "system", systemId, "monitor", monitorId, "err", err)
 		} else {
 			savedProbes[monitorId] = result.LastProbeAt
+			fresh[monitorId] = result
 		}
+	}
+	if MonitorHook != nil && len(fresh) > 0 {
+		MonitorHook(app, systemId, fresh)
 	}
 
 	return nil

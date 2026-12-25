@@ -146,3 +146,55 @@ func TestPollRounds(t *testing.T) {
 	require.Empty(t, r.add([]*snmp.Node{n("a", "pending", 0, 0), n("b", "pending", 0, 0)}, 240_000)) // agent restart
 	require.Equal(t, "completed: 1 of 2 devices, 1 up", r.add([]*snmp.Node{n("a", "up", 9, 100), n("b", "down", 3, 5000)}, 180_000+301_000))
 }
+
+func TestPorts(t *testing.T) {
+	s := newSim(t)
+	s.w.Facing = func(_ string, i uint32) string { return map[uint32]string{48: "CORE"}[i] }
+	const gig = 1_000_000_000
+	i := func(idx uint32, oper, admin uint8, speed uint64) snmp.Interface {
+		return snmp.Interface{Index: idx, Type: 6, Name: "Gi" + string(rune('0'+idx%10)), Oper: oper, Admin: admin, Speed: speed}
+	}
+	up := uint64(1000)
+	poll := func(ifs ...snmp.Interface) []string { up += 60; return s.poll(node("a", "up", up, ifs...)) }
+	poll(i(48, 1, 1, gig), i(1, 1, 1, gig))
+	require.Empty(t, poll(i(48, 1, 1, gig), i(1, 2, 1, 0))) // an access port: a PC switched off
+	require.Equal(t, []string{"portdown sw-a: port Gi8 to CORE went down"}, poll(i(48, 2, 1, 0), i(1, 1, 1, gig)))
+	s.w.Facing = nil // the neighbour is gone from the tables, but still known
+	require.Equal(t, []string{"portup sw-a: port Gi8 to CORE is up at 1.0 Gbps"}, poll(i(48, 1, 1, gig)))
+	require.Equal(t, []string{"change sw-a: port Gi8 to CORE dropped from 1.0 Gbps to 100.0 Mbps"}, poll(i(48, 1, 1, gig/10)))
+	require.Equal(t, []string{"portdown sw-a: port Gi8 to CORE keeps going up and down"}, poll(i(48, 2, 2, 0)))
+	require.Empty(t, poll(i(48, 1, 1, gig)))
+	s.now += 3600_000
+	require.Equal(t, []string{"portdown sw-a: port Gi8 to CORE was switched off"}, poll(i(48, 2, 2, 0)))
+}
+
+func TestErrors(t *testing.T) {
+	s := newSim(t)
+	run := func(per uint64, polls int) (out []string) {
+		for k := range 11 {
+			i := snmp.Interface{Index: 1, Type: 6, Name: "Gi1", Oper: 1, Speed: 100_000_000, Duplex: 2}
+			if k < polls {
+				i.InErr = per
+			}
+			out = append(out, s.poll(node("a", "up", uint64(s.now/1000), i))...)
+		}
+		return
+	}
+	s.poll(node("a", "up", 1000))
+	require.Empty(t, run(5, 11))    // a few
+	require.Empty(t, run(50000, 1)) // one burst
+	require.Equal(t, []string{"errors sw-a: 270 errors on Gi1 in 10 minutes (100.0 Mbps, half duplex)"}, append(run(30, 11), run(30, 11)...))
+}
+
+func TestFirmwareChange(t *testing.T) {
+	s := newSim(t)
+	poll := func(fw string) []string {
+		n := node("a", "up", uint64(s.now/1000))
+		n.Firmware = fw
+		return s.poll(n)
+	}
+	poll("15.2")
+	require.Empty(t, append(poll("15.2(7)"), poll("15.2")...)) // read differently once
+	require.Empty(t, append(append(poll("17.6"), poll("")...), poll("17.6")...))
+	require.Equal(t, []string{"change sw-a: firmware changed from 15.2 to 17.6"}, append(append(poll("17.6"), poll("17.6")...), poll("17.6")...))
+}

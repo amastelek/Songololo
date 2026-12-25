@@ -8,6 +8,7 @@ import (
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	pbtests "ganigeorgiev.com/pocketbase/pocketbase/tests"
+	"github.com/henrygd/beszel/internal/entities/nodescan"
 	"github.com/stretchr/testify/require"
 
 	_ "github.com/henrygd/beszel/internal/migrations"
@@ -42,4 +43,11 @@ func TestBatchNodesUnscannedFirst(t *testing.T) {
 		order = append(order, r.Mac)
 	}
 	require.Equal(t, []string{"never", "never2", "old", "shared", "recent"}, order)
+}
+
+func TestScanTexts(t *testing.T) {
+	require.Equal(t, "scan of all nodes finished: 424 nodes scanned, 3 failed, 2 newly vulnerable", (&batchTally{424, 3, 2}).text(false))
+	require.Equal(t, "scan of all nodes stopped: 1 node scanned, none newly vulnerable", (&batchTally{done: 1}).text(true))
+	require.Equal(t, "node scan finished: 1 open port, 2 known vulnerabilities", scanOutcome(nodescan.State{Result: &nodescan.Result{HostUp: true, Ports: make([]nodescan.Port, 1), VulnersRan: true, VulnTotal: 2}}))
+	require.Equal(t, "node scan failed: timed out", scanOutcome(nodescan.State{Error: "timed out"}))
 }

@@ -60,6 +60,10 @@ type Manager struct {
 	retention time.Duration
 	lastPrune time.Time
 	started   time.Time
+	facing    map[portKey]string // network gear per port, from the last rebuild
+	arp       map[arpKey]*arpSeen
+	conflicts []conflict
+	reported  map[string]time.Time // conflicts already reported, by address
 	stop      chan struct{}
 	stopOnce  sync.Once
 }
@@ -77,7 +81,7 @@ func New(app core.App) *Manager {
 	if v, err := strconv.Atoi(os.Getenv("NODES_RETENTION_DAYS")); err == nil && v > 0 {
 		days = v
 	}
-	return &Manager{app: app, devs: map[string]*devTables{}, started: time.Now(), retention: time.Duration(days) * 24 * time.Hour, stop: make(chan struct{})}
+	return &Manager{app: app, devs: map[string]*devTables{}, started: time.Now(), arp: map[arpKey]*arpSeen{}, reported: map[string]time.Time{}, retention: time.Duration(days) * 24 * time.Hour, stop: make(chan struct{})}
 }
 
 // Add takes the tables carried by an agent's SNMP nodes.
@@ -94,6 +98,7 @@ func (m *Manager) Add(systemId string, nodes []*snmp.Node) {
 		if os.Getenv("NODES_DEBUG") != "" {
 			slog.Info("Nodes tables", "device", n.Name, "fdb", len(n.Tables.Fdb), "arp", len(n.Tables.Arp), "own", len(n.Tables.OwnMacs), "links", n.Tables.Links)
 		}
+		m.watchArp(systemId, n.ID, n.Tables.Arp, time.Now())
 		m.devs[n.ID] = &devTables{system: systemId, device: n.ID, name: or(n.Name, n.Host), host: n.Host, t: n.Tables, got: time.Now()}
 		m.dirty = true
 	}
@@ -300,6 +305,18 @@ func (m *Manager) Rebuild(now time.Time) error {
 		}
 	}
 
+	names := make(map[portKey]string, len(facing))
+	for k, f := range facing {
+		if name := f.neighbour(nil); name != "" {
+			names[k] = name
+		}
+	}
+	m.mu.Lock()
+	m.facing = names
+	conflicts := m.conflicts
+	m.conflicts = nil
+	m.mu.Unlock()
+
 	// every sighting of every MAC. Whether a port counts as an uplink depends on the
 	// MAC: the port a switch or router hangs off sees that device, which mustn't make
 	// it an uplink for the device's own MAC.
@@ -394,17 +411,21 @@ func (m *Manager) Rebuild(now time.Time) error {
 	// changes for the Nodes ticker, per kind and system
 	type change struct{ kind, system string }
 	changes := map[change][]nodeevents.Mac{}
-	note := func(kind string, rec *core.Record, away int64) {
+	note := func(kind string, rec *core.Record, away int64, from ...string) {
 		k := change{kind, rec.GetString("system")}
 		name := or(rec.GetString("ip"), rec.GetString("mac"))
 		if v := rec.GetString("vendor"); v != "" {
 			name = v + " " + name
 		}
 		changes[k] = append(changes[k], nodeevents.Mac{Mac: rec.GetString("mac"), Label: name,
-			Place: rec.GetString("device_name"), Port: rec.GetString("port"), Away: away})
+			Place: rec.GetString("device_name"), Port: rec.GetString("port"), Away: away, From: strings.Join(from, "")})
 	}
 	reporting := map[string]bool{} // systems with current tables
+	byId := map[string]*devTables{}
+	// after a hub start, wait until every device has sent its tables
+	settled := now.Sub(m.started) > goneAfter+5*time.Minute
 	for _, d := range devs {
+		byId[d.device] = d
 		reporting[d.system] = true
 	}
 	err = m.app.RunInTransaction(func(tx core.App) error {
@@ -452,6 +473,11 @@ func (m *Manager) Rebuild(now time.Time) error {
 				"via":         p.via,
 				"infra":       infra[mac] != nil,
 			}
+			oldDevice := rec.GetString("device")
+			oldName, oldPort := rec.GetString("device_name"), rec.GetString("port")
+			// only from one access port to another: a quiet host that drops off its switch
+			// is still seen on the uplinks for a while, and Wi-Fi clients roam
+			access := !rec.GetBool("uplink") && rec.GetString("via") == "" && !p.uplink && p.via == ""
 			changed := isNew
 			moved := !isNew && (rec.GetString("device") != snmpDevice(p.dev) || rec.GetString("port") != p.port)
 			for k, v := range want {
@@ -469,6 +495,10 @@ func (m *Manager) Rebuild(now time.Time) error {
 				rec.Set("sightings", sl)
 			}
 			if moved {
+				if access && settled && oldName != "" && rec.GetInt("gone") == 0 && !sameDevice(byId[oldDevice], p.dev) &&
+					nowMs-int64(rec.GetInt("moved")) > time.Hour.Milliseconds() {
+					note(nodeevents.Moved, rec, 0, strings.TrimSpace(oldName+" "+oldPort))
+				}
 				rec.Set("moved", nowMs)
 			}
 			// polled devices are reported from their SNMP status instead
@@ -490,8 +520,7 @@ func (m *Manager) Rebuild(now time.Time) error {
 			}
 			written++
 		}
-		// after a hub start, wait until every device has sent its tables
-		if now.Sub(m.started) > goneAfter+5*time.Minute {
+		if settled {
 			for mac, rec := range existing {
 				if macs[mac] || rec.GetInt("gone") > 0 || !reporting[rec.GetString("system")] ||
 					nowMs-int64(rec.GetInt("last_seen")) < goneAfter.Milliseconds() {
@@ -505,6 +534,14 @@ func (m *Manager) Rebuild(now time.Time) error {
 					note(nodeevents.Gone, rec, 0)
 				}
 			}
+		}
+		for _, c := range conflicts {
+			if a, b := infra[c.a], infra[c.b]; (a != nil && a == b) || now.Sub(m.reported[c.ip]) < 6*time.Hour {
+				continue // two interfaces of one device, or reported already
+			}
+			m.reported[c.ip] = now
+			nodeevents.Save(tx, nodeevents.Event{System: c.system, Kind: nodeevents.Conflict, Name: c.ip,
+				Text: "is used by two devices: " + strings.TrimSpace(oui.Vendor(c.a)+" "+c.a) + " and " + strings.TrimSpace(oui.Vendor(c.b)+" "+c.b)})
 		}
 		for k, list := range changes {
 			sort.Slice(list, func(i, j int) bool { return list[i].Mac < list[j].Mac })

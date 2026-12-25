@@ -145,19 +145,24 @@ func (h *Hub) startBatch(trigger, by string) (scanBatch, error) {
 		if n := unscanned[sysId]; n > 0 && n < len(q) {
 			text += fmt.Sprintf(", %d never scanned before go first", n)
 		}
-		h.scanStarted(sysId, systemName(h, sysId), text)
+		h.scanEvent(sysId, systemName(h, sysId), text)
 		work := make(chan batchNode, len(q))
 		for _, n := range q {
 			work <- n
 		}
 		close(work)
+		tally := &batchTally{}
+		var agent sync.WaitGroup
 		for range min(batchPerAgent, len(q)) {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				h.batchWorker(b, system, work)
-			}()
+			agent.Go(func() { h.batchWorker(b, tally, system, work) })
 		}
+		wg.Go(func() {
+			agent.Wait()
+			s.mu.Lock()
+			text := tally.text(b.Cancelled)
+			s.mu.Unlock()
+			h.scanEvent(sysId, systemName(h, sysId), text)
+		})
 	}
 	s.mu.Lock()
 	b.Total, b.Skipped, b.Notes = total, skipped, notes
@@ -176,7 +181,25 @@ func (h *Hub) startBatch(trigger, by string) (scanBatch, error) {
 	return out, nil
 }
 
-func (h *Hub) batchWorker(b *scanBatch, system *systems.System, work <-chan batchNode) {
+// batchTally counts one agent's part of a scan of all nodes, for the Nodes ticker.
+type batchTally struct{ done, failed, vulnerable int }
+
+func (t *batchTally) text(cancelled bool) string {
+	text := "scan of all nodes finished: "
+	if cancelled {
+		text = "scan of all nodes stopped: "
+	}
+	text += count(t.done, "node") + " scanned"
+	if t.failed > 0 {
+		text += fmt.Sprintf(", %d failed", t.failed)
+	}
+	if t.vulnerable == 0 {
+		return text + ", none newly vulnerable"
+	}
+	return text + fmt.Sprintf(", %d newly vulnerable", t.vulnerable)
+}
+
+func (h *Hub) batchWorker(b *scanBatch, tally *batchTally, system *systems.System, work <-chan batchNode) {
 	s := h.scans()
 	for n := range work {
 		s.mu.Lock()
@@ -200,6 +223,7 @@ func (h *Hub) batchWorker(b *scanBatch, system *systems.System, work <-chan batc
 		}
 		if errors.Is(err, errScanRunning) {
 			s.mu.Lock()
+			tally.done++
 			b.Done++ // someone is scanning it from its sheet
 			s.mu.Unlock()
 			continue
@@ -207,6 +231,7 @@ func (h *Hub) batchWorker(b *scanBatch, system *systems.System, work <-chan batc
 		if err != nil {
 			s.mu.Lock()
 			b.Failed++
+			tally.failed++
 			s.mu.Unlock()
 			slog.Debug("Node scan", "ip", n.ip, "err", err)
 			continue
@@ -219,6 +244,8 @@ func (h *Hub) batchWorker(b *scanBatch, system *systems.System, work <-chan batc
 		}
 		s.mu.Unlock()
 
+		var before int // vulnerabilities of the previous scan
+		_ = h.DB().Select("vulns").From("node_scans").Where(dbx.HashExp{"mac": n.mac}).Row(&before)
 		st := h.followScan(n.id, n.mac, n.ip, n.system, agent, b.By, system)
 
 		s.mu.Lock()
@@ -230,11 +257,16 @@ func (h *Hub) batchWorker(b *scanBatch, system *systems.System, work <-chan batc
 		}
 		if st.Result == nil && st.Error != "" {
 			b.Failed++
+			tally.failed++
 		} else {
 			b.Done++
+			tally.done++
 		}
 		if st.Result != nil && st.Result.VulnTotal > 0 {
 			b.Vulnerable++
+			if before == 0 {
+				tally.vulnerable++
+			}
 		}
 		s.mu.Unlock()
 	}

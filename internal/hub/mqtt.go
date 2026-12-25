@@ -124,7 +124,7 @@ func (h *Hub) startMqttScan(by, onlySystem, onlyIP string) (mqttScan, error) {
 		if onlyIP != "" {
 			what = onlyIP
 		}
-		h.scanStarted(r.Id, r.Name, "MQTT"+" scan started: "+what)
+		h.scanEvent(r.Id, r.Name, "MQTT"+" scan started: "+what)
 		wg.Add(1)
 		go func(id, name string, system *systems.System, total int) {
 			defer wg.Done()
@@ -189,6 +189,7 @@ func (h *Hub) followMqttScan(scan *mqttScan, systemId, name string, system *syst
 		scan.Found += n
 		scan.Done++
 		fs.mu.Unlock()
+		h.scanEvent(systemId, name, "MQTT"+" scan finished: "+count(n, "device")+" found")
 		return
 	}
 	fs.mu.Lock()

@@ -173,7 +173,7 @@ func (h *Hub) snmpDiscovery(e *core.RequestEvent) error {
 			}
 		}
 		if _, running := h.discoveryFollow.Load(body.System); !running {
-			h.scanStarted(body.System, systemName(h, body.System), text)
+			h.scanEvent(body.System, systemName(h, body.System), text)
 		}
 		go h.followDiscovery(body.System, system)
 	}
@@ -215,6 +215,14 @@ func (h *Hub) followDiscovery(systemId string, system *systems.System) {
 			continue
 		}
 		h.saveNoCredential(systemId, st)
+		text := "SNMP discovery finished: " + count(len(st.Found), "device") + " found"
+		if n := len(st.NoCredential); n > 0 {
+			text += fmt.Sprintf(", %d more without a working credential", n)
+		}
+		if st.Error != "" {
+			text = "SNMP discovery failed: " + st.Error
+		}
+		h.scanEvent(systemId, systemName(h, systemId), text)
 		return
 	}
 }

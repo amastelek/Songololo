@@ -5,10 +5,12 @@
 package nodeevents
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -33,6 +35,16 @@ const (
 	Scan    = "scan"
 	Poll    = "poll" // one record per agent, updated with every completed round
 	Speed   = "speedtest"
+
+	PortDown  = "portdown"
+	PortUp    = "portup"
+	Errors    = "errors"
+	Change    = "change" // firmware, link speed
+	Moved     = "moved"  // MAC address on another port
+	Conflict  = "conflict"
+	ProbeDown = "probedown"
+	ProbeUp   = "probeup"
+	Summary   = "summary"
 )
 
 const (
@@ -110,6 +122,10 @@ type device struct {
 	ports      map[uint32]port
 	missing    int64 // absent from the agent's data since
 	removed    bool
+	states     map[uint32]*portState
+	firmware   string
+	fwNew      string // a different version, read fwReads times so far
+	fwReads    int
 }
 
 // Watcher compares each SNMP poll with the one before.
@@ -118,10 +134,14 @@ type Watcher struct {
 	systems map[string]map[string]*device
 	rounds  map[string]*round
 	recent  map[string]int64 // reboots and spikes already reported, unix ms
+	// port and firmware changes already reported, to tell one device with two addresses
+	reported map[string]reported
+	// Facing names the network gear a device's port leads to, "" for an access port
+	Facing func(device string, ifIndex uint32) string
 }
 
 func NewWatcher() *Watcher {
-	return &Watcher{systems: map[string]map[string]*device{}, rounds: map[string]*round{}, recent: map[string]int64{}}
+	return &Watcher{systems: map[string]map[string]*device{}, rounds: map[string]*round{}, recent: map[string]int64{}, reported: map[string]reported{}}
 }
 
 // load reads the last stored snapshot, so a hub restart doesn't hide a change.
@@ -133,12 +153,23 @@ func load(app core.App, systemId string) map[string]*device {
 		Status string  `db:"status"`
 		Uptime float64 `db:"uptime"`
 		Polled int64   `db:"polled"`
+		Fw     string  `db:"firmware"`
+		Ifs    string  `db:"interfaces"`
 	}
-	_ = app.DB().Select("device", "name", "host", "status", "uptime", "polled").From("snmp_nodes").
+	_ = app.DB().Select("device", "name", "host", "status", "uptime", "polled", "COALESCE(firmware, '') AS firmware", "COALESCE(interfaces, '') AS interfaces").From("snmp_nodes").
 		Where(dbx.HashExp{"system": systemId}).All(&rows)
 	devs := make(map[string]*device, len(rows))
 	for _, r := range rows {
-		d := &device{name: r.Name, host: r.Host, polled: r.Polled}
+		d := &device{name: r.Name, host: r.Host, polled: r.Polled, firmware: r.Fw, states: map[uint32]*portState{}}
+		var ifs []snmp.Interface
+		_ = json.Unmarshal([]byte(r.Ifs), &ifs)
+		for _, i := range ifs {
+			p := &portState{oper: i.Oper, admin: i.Admin}
+			if i.Oper == 1 {
+				p.speed = i.Speed
+			}
+			d.states[i.Index] = p
+		}
 		if r.Status == snmp.StatusUp || r.Status == snmp.StatusDown {
 			d.status = r.Status
 		}
@@ -311,6 +342,10 @@ func (w *Watcher) compare(systemId string, devs map[string]*device, nodes []*snm
 		if text := w.spike(systemId, d, n, now); text != "" {
 			out = append(out, ev(Spike, n.ID, d.name, text))
 		}
+		out = append(out, w.checkPorts(systemId, d, n, now)...)
+		if e, ok := w.checkFirmware(systemId, d, n, now); ok {
+			out = append(out, e)
+		}
 		d.status, d.since, d.polled = snmp.StatusUp, 0, n.Polled
 		if n.Uptime > 0 {
 			d.uptime, d.upPolled = n.Uptime, n.Polled
@@ -440,7 +475,7 @@ func (w *Watcher) once(key string, now int64, d time.Duration) bool {
 	}
 	if len(w.recent) > 5000 {
 		for k, at := range w.recent {
-			if now-at > time.Hour.Milliseconds() {
+			if now-at > errorEvery.Milliseconds() {
 				delete(w.recent, k)
 			}
 		}
@@ -461,14 +496,15 @@ type Mac struct {
 	Mac, Label string
 	Place      string // switch or router it is or was on
 	Port       string
-	Away       int64 // seconds, for Back
+	Away       int64  // seconds, for Back
+	From       string // where it was, for Moved
 }
 
 // Macs turns changes of one kind in the Nodes app into events, one per switch when there
 // are many (a switch going down takes all its nodes with it).
 func Macs(systemId, kind string, list []Mac) []Event {
-	text := map[string]string{New: "is new", Gone: "is no longer seen", Back: "is back"}[kind]
-	many := map[string]string{New: "new nodes", Gone: "nodes no longer seen", Back: "nodes back"}[kind]
+	text := map[string]string{New: "is new", Gone: "is no longer seen", Back: "is back", Moved: "is now"}[kind]
+	many := map[string]string{New: "new nodes", Gone: "nodes no longer seen", Back: "nodes back", Moved: "nodes moved"}[kind]
 	byPlace := map[string][]Mac{}
 	var order []string
 	for _, m := range list {
@@ -484,13 +520,16 @@ func Macs(systemId, kind string, list []Mac) []Event {
 	for _, place := range order {
 		ms := byPlace[place]
 		if len(ms) > maxSeparate {
-			out = append(out, Event{systemId, kind, "", fmt.Sprintf("%d %s", len(ms), many), "on " + place})
+			out = append(out, Event{systemId, kind, "", fmt.Sprintf("%d %s", len(ms), many), map[bool]string{true: "to ", false: "on "}[kind == Moved] + place})
 			continue
 		}
 		for _, m := range ms {
 			t := text + " on " + place
 			if m.Port != "" {
 				t += " " + m.Port
+			}
+			if kind == Moved {
+				t = "moved from " + m.From + " to " + strings.TrimSpace(place+" "+m.Port)
 			}
 			if kind == Back && m.Away > 0 {
 				t += " after " + duration(m.Away)

@@ -193,7 +193,7 @@ func (h *Hub) startFieldScanOf(proto, by, onlySystem, onlyIP string) (fieldScan,
 		if onlyIP != "" {
 			what = onlyIP
 		}
-		h.scanStarted(r.Id, r.Name, map[string]string{"bacnet": "BACnet", "modbus": "Modbus"}[proto]+" scan started: "+what)
+		h.scanEvent(r.Id, r.Name, map[string]string{"bacnet": "BACnet", "modbus": "Modbus"}[proto]+" scan started: "+what)
 		wg.Add(1)
 		go func(id, name string, system *systems.System, total int) {
 			defer wg.Done()
@@ -257,6 +257,7 @@ func (h *Hub) followFieldScan(scan *fieldScan, proto, systemId, name string, sys
 		scan.Found += n
 		scan.Done++
 		fs.mu.Unlock()
+		h.scanEvent(systemId, name, map[string]string{"bacnet": "BACnet", "modbus": "Modbus"}[proto]+" scan finished: "+count(n, "device")+" found")
 		return
 	}
 	fs.mu.Lock()

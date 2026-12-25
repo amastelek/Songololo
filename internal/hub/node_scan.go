@@ -3,10 +3,12 @@ package hub
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -154,8 +156,11 @@ func (h *Hub) startNodeScan(e *core.RequestEvent) error {
 	if v := rec.GetString("vendor"); v != "" {
 		name = v + " " + ip
 	}
-	h.scanStarted(sysId, name, "node scan started")
-	go h.followScan(rec.Id, rec.GetString("mac"), ip, sysId, st.Agent, e.Auth.GetString("email"), system)
+	h.scanEvent(sysId, name, "node scan started")
+	go func() {
+		st := h.followScan(rec.Id, rec.GetString("mac"), ip, sysId, st.Agent, e.Auth.GetString("email"), system)
+		h.scanEvent(sysId, name, scanOutcome(st))
+	}()
 	return e.JSON(http.StatusOK, scanView{State: st})
 }
 
@@ -195,9 +200,41 @@ func (h *Hub) beginScan(nodeId, ip, sysId string, system *systems.System) (nodes
 	return st, nil
 }
 
-// scanStarted puts a started scan on the Nodes ticker (fork addition).
-func (h *Hub) scanStarted(systemId, name, text string) {
+// scanEvent puts a started or finished scan on the Nodes ticker (fork addition).
+func (h *Hub) scanEvent(systemId, name, text string) {
 	nodeevents.Save(h, nodeevents.Event{System: systemId, Kind: nodeevents.Scan, Name: name, Text: text})
+}
+
+// scanOutcome describes a finished scan of one node.
+func scanOutcome(st nodescan.State) string {
+	switch {
+	case st.Result == nil:
+		return "node scan failed: " + or(st.Error, "no result")
+	case !st.Result.HostUp:
+		return "node scan finished: no reply"
+	}
+	text := fmt.Sprintf("node scan finished: %s", count(len(st.Result.Ports), "open port"))
+	if st.Result.VulnersRan {
+		text += ", " + count(st.Result.VulnTotal, "known vulnerability")
+	}
+	return text
+}
+
+func or(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+func count(n int, what string) string {
+	if n != 1 {
+		if w, ok := strings.CutSuffix(what, "y"); ok {
+			what = w + "ie"
+		}
+		what += "s"
+	}
+	return fmt.Sprintf("%d %s", n, what)
 }
 
 func systemName(app core.App, id string) string {

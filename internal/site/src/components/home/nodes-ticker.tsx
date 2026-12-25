@@ -2,15 +2,23 @@ import { useStore } from "@nanostores/react"
 import {
 	ActivityIcon,
 	ArrowDownIcon,
+	ArrowRightLeftIcon,
 	ArrowUpIcon,
+	CableIcon,
+	ClipboardListIcon,
+	CopyXIcon,
 	EyeOffIcon,
 	GaugeIcon,
+	GlobeIcon,
 	MinusIcon,
 	PlusIcon,
 	RadarIcon,
 	RefreshCwIcon,
 	RotateCcwIcon,
+	TriangleAlertIcon,
 	Undo2Icon,
+	UnplugIcon,
+	WrenchIcon,
 } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { pb } from "@/lib/api"
@@ -49,13 +57,26 @@ const KINDS: Record<string, { icon: typeof PlusIcon; className: string }> = {
 	spike: { icon: ActivityIcon, className: "text-fuchsia-600 dark:text-fuchsia-400" },
 	scan: { icon: RadarIcon, className: "text-cyan-600 dark:text-cyan-400" },
 	poll: { icon: RefreshCwIcon, className: "text-teal-600 dark:text-teal-400" },
+	portdown: { icon: UnplugIcon, className: "text-red-600 dark:text-red-400" },
+	portup: { icon: CableIcon, className: "text-green-600 dark:text-green-400" },
+	errors: { icon: TriangleAlertIcon, className: "text-amber-600 dark:text-amber-400" },
+	change: { icon: WrenchIcon, className: "text-amber-600 dark:text-amber-400" },
+	moved: { icon: ArrowRightLeftIcon, className: "text-violet-600 dark:text-violet-400" },
+	conflict: { icon: CopyXIcon, className: "text-red-600 dark:text-red-400" },
+	probedown: { icon: GlobeIcon, className: "text-red-600 dark:text-red-400" },
+	probeup: { icon: GlobeIcon, className: "text-green-600 dark:text-green-400" },
+	summary: { icon: ClipboardListIcon, className: "text-sky-600 dark:text-sky-400" },
 	speedtest: { icon: GaugeIcon, className: "text-indigo-600 dark:text-indigo-400" },
 }
 
 // Fetched apart, so frequent events don't push out the ones that matter
 const GROUPS = [
-	{ kinds: ["reboot", "down", "up", "added", "removed", "scan"], hours: 24, max: 30 },
-	{ kinds: ["new", "gone", "back"], hours: 24, max: 15 },
+	{ kinds: ["reboot", "down", "up", "added", "removed", "conflict", "change", "probedown", "probeup"], hours: 24, max: 30 },
+	{ kinds: ["portdown", "portup"], hours: 24, max: 15 },
+	{ kinds: ["scan"], hours: 24, max: 8 },
+	{ kinds: ["errors"], hours: 24, max: 8 },
+	{ kinds: ["summary"], hours: 24, max: 5 },
+	{ kinds: ["new", "gone", "back", "moved"], hours: 24, max: 15 },
 	{ kinds: ["spike"], hours: 2, max: 10 },
 	{ kinds: ["speedtest"], hours: 24, max: 5 },
 	// one per agent, the hub updates it
