@@ -2,7 +2,7 @@ import { atom } from "nanostores"
 import { pb } from "@/lib/api"
 
 /** Hub-wide feature switches (fork addition). Off stops the work behind a table. */
-export type FeatureName = "snmp" | "lldp" | "nodes" | "energy" | "cooling" | "modbus" | "bacnet" | "mqtt" | "speedtest" | "sensoralerts"
+export type FeatureName = "snmp" | "lldp" | "nodes" | "energy" | "cooling" | "modbus" | "bacnet" | "mqtt" | "iot" | "speedtest" | "sensoralerts"
 
 interface FeatureState {
 	features: Record<FeatureName, boolean>

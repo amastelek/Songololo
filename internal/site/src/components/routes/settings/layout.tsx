@@ -5,6 +5,7 @@ import { getPagePath, redirectPage } from "@nanostores/router"
 import {
 	AlertOctagonIcon,
 	BellIcon,
+	CctvIcon,
 	FileSlidersIcon,
 	FingerprintIcon,
 	HeartPulseIcon,
@@ -29,11 +30,13 @@ const fingerprintsSettingsImport = () => import("./tokens-fingerprints.tsx")
 const alertsHistoryDataTableSettingsImport = () => import("./alerts-history-data-table.tsx")
 const heartbeatSettingsImport = () => import("./heartbeat.tsx")
 const apiKeysSettingsImport = () => import("./api-keys.tsx")
+const cameraLoginSettingsImport = () => import("./camera-logins.tsx")
 const nodeScanSettingsImport = () => import("./node-scans.tsx")
 
 const GeneralSettings = lazy(generalSettingsImport)
 const NotificationsSettings = lazy(notificationsSettingsImport)
 const ConfigYamlSettings = lazy(configYamlSettingsImport)
+const CameraLoginSettings = lazy(cameraLoginSettingsImport)
 const NodeScanSettings = lazy(nodeScanSettingsImport)
 const FingerprintsSettings = lazy(fingerprintsSettingsImport)
 const AlertsHistoryDataTableSettings = lazy(alertsHistoryDataTableSettingsImport)
@@ -96,6 +99,13 @@ export default function SettingsLayout() {
 			href: getPagePath($router, "settings", { name: "node-scans" }),
 			icon: RadarIcon,
 			preload: nodeScanSettingsImport,
+		},
+		{
+			title: t`Cameras`,
+			href: getPagePath($router, "settings", { name: "cameras" }),
+			icon: CctvIcon,
+			admin: true,
+			preload: cameraLoginSettingsImport,
 		},
 		{
 			title: t`Heartbeat`,
@@ -168,6 +178,8 @@ function SettingsContent({ name }: { name: string }) {
 			return <HeartbeatSettings />
 		case "api-keys":
 			return <ApiKeysSettings />
+		case "cameras":
+			return <CameraLoginSettings />
 		case "node-scans":
 			return <NodeScanSettings />
 	}

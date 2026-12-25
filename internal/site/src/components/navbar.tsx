@@ -15,6 +15,7 @@ import {
 	WaypointsIcon,
 	PlusIcon,
 	GaugeIcon,
+	CctvIcon,
 	RadioTowerIcon,
 	RouterIcon,
 	SearchIcon,
@@ -146,6 +147,10 @@ export default function Navbar() {
 							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "mqtt"))} className="flex items-center">
 								<RadioTowerIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
 								<Trans>MQTT</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "iot"))} className="flex items-center">
+								<CctvIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								IOT
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "speedtest"))} className="flex items-center">
 								<GaugeIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
@@ -319,6 +324,20 @@ export default function Navbar() {
 					</TooltipTrigger>
 					<TooltipContent>
 						<Trans>MQTT</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "iot")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="IOT"
+						>
+							<CctvIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>IOT (cameras)</Trans>
 					</TooltipContent>
 				</Tooltip>
 				<Tooltip>

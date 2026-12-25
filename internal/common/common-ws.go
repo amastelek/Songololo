@@ -127,3 +127,6 @@ const MqttDevices WebSocketAction = 209
 
 // Speedtest runs an Ookla internet speed test on the agent (fork addition).
 const Speedtest WebSocketAction = 210
+
+// Cameras reads the operator's cameras over their HTTP APIs (fork addition).
+const Cameras WebSocketAction = 211

@@ -8,6 +8,7 @@ import (
 	"github.com/henrygd/beszel/agent/selfupdate"
 	"github.com/henrygd/beszel/agent/sysinfo"
 	"github.com/henrygd/beszel/internal/entities/agentupdate"
+	cameraent "github.com/henrygd/beszel/internal/entities/camera"
 	fieldent "github.com/henrygd/beszel/internal/entities/field"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
 	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
@@ -85,6 +86,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.FieldDevices, &FieldDevicesHandler{})
 	registry.Register(common.AgentUpdate, &AgentUpdateHandler{})
 	registry.Register(common.MqttDevices, &MqttDevicesHandler{})
+	registry.Register(common.Cameras, &CamerasHandler{})
 	registry.Register(common.Speedtest, &SpeedtestHandler{})
 
 	return registry
@@ -491,6 +493,24 @@ func (h *MqttDevicesHandler) Handle(hctx *HandlerContext) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	st, err := hctx.Agent.mqttDevices.Handle(ctx, req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(st, hctx.RequestID)
+}
+
+// CamerasHandler reads cameras for the IOT app (fork addition).
+type CamerasHandler struct{}
+
+func (h *CamerasHandler) Handle(hctx *HandlerContext) error {
+	if hctx.Agent.cameras == nil {
+		return errors.New("cameras can't be read by this agent")
+	}
+	var req cameraent.Request
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	st, err := hctx.Agent.cameras.Handle(context.Background(), req)
 	if err != nil {
 		return err
 	}

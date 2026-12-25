@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.42.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.43.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -155,6 +155,7 @@ and the table collapses to a "Switched off" note:
 | BACnet | no BACnet field scans or reads (cooling controllers and power meters) |
 | Speed test | off by default; on means each agent runs a daily speed test and you can run one on demand |
 | MQTT | off by default; on means brokers are probed and re-read, off stops all of it |
+| IOT | on by default; off stops reading the cameras |
 
 Read-only users see the sliders but can't move them. The states are stored in
 `songololo_settings` (key `features`); the API is `GET`/`PUT /api/beszel/features` with a body
@@ -289,6 +290,34 @@ test** page shows each agent's download, upload, ping and jitter with a 30-day c
 on/off slider, and a **Test now** button for an on-demand test; the landing page shows the
 latest result with a 30-day sparkline. The CLI must be installed on the agent (the
 installer does this unless you pass `--no-speedtest`).
+
+### IOT: the cameras
+
+The **IOT** page (the camera icon in the top bar) shows what the cameras and recorders among the
+nodes say about themselves: name, model, serial number, firmware and its date, uptime, resolution,
+codec and frame rate, network settings, whether the clock is right and set by NTP, the memory card
+or disks, and for a Hikvision recorder which of its cameras are offline. Click on a camera for all of it.
+
+* **Which cameras.** The nodes of a camera maker (see Camera pings). Hikvision is read over ISAPI;
+  Dahua, and the makers that sell its cameras (Amcrest, Imou, KBVision, CP Plus, Lorex), over the CGI
+  HTTP API. Other makers are listed as Not supported.
+* **When.** The agent that sees the cameras reads them all when it starts (within two minutes) and
+  then once an hour, four at a time. **Read now** in a camera's details reads just that one.
+* **Logins.** Admins add them in **Settings > Cameras**, for all cameras, Hikvision or Dahua. Each
+  camera remembers the one that works. After a login is saved, the cameras that couldn't be read
+  are tried again straight away. A user on the cameras that may only view is enough and safer than admin
+  (a few readings may be missing then).
+* **No lockouts.** Cameras lock an account after a few wrong passwords. So a login that a camera refuses
+  isn't sent to it again for 50 minutes, and at most three are tried per hour.
+* **Security.** The password is only sent to a camera as a digest; cameras that offer nothing but Basic
+  authentication are not read. The agent only reads, and changes nothing on a camera. The logins are in the hub's
+  database (`iot_logins`), readable for whoever has that file or its backups, and never leave it
+  through the API.
+* **Attention** means: the clock is more than a minute off, a card or disk has a fault, or a recorder
+  has cameras offline. A Dahua camera doesn't say its time zone, so the agent's is assumed.
+
+Not readable? For Dahua, switch on the CGI service on the camera (System > Safety on recent models); for both, set HTTP
+authentication to Digest. Only ports 80 and 443 are tried.
 
 ### MQTT
 
@@ -435,9 +464,8 @@ free (else any port), so allow incoming UDP 47808 on the agent host if a firewal
 
 ### Airedale labels
 
-pCOWeb variables have no names in SNMP. Give them names in the device's labels, one per
-line: `A1=Return air temperature|C|0.1` (variable = label | unit | scale). `A` analog,
-`I` integer, `D` digital.
+pCOWeb variables have no names in SNMP. Labels given to a device in versions before 0.43.0 keep
+working; there is no field for them any more.
 
 ## Network monitor groups
 
@@ -680,6 +708,7 @@ Per device: interval (default 60 s, minimum 10 s), timeout (3 s), port, skip int
 | `snmp_nodes` | latest poll per device, replaced on each agent update |
 | `snmp_stats` | history (CPU, memory, temperature, power, kWh, traffic), rolled up like system stats |
 | `snmp_energy` | kWh per device, meter and month |
+| `iot_devices`, `iot_logins` | what each camera said about itself; the camera logins (only reached through `/api/beszel/iot`) |
 | `mqtt_devices` | MQTT brokers found on the network, with the overview read from each (the operator credential, if any, is hidden from the API) |
 | `speedtest_results` | internet speed-test results from the agents (Ookla CLI), kept 30 days |
 | `comments` | comments on nodes (`node|<mac>`) and interfaces (`if|<device>|<ifIndex>`), up to 160 characters |
@@ -688,7 +717,7 @@ Per device: interval (default 60 s, minimum 10 s), timeout (3 s), port, skip int
 Wire format additions (CBOR keys from 100 up, so upstream keys stay free): `Info.SnmpCapable`
 100, `Info.Snmp` 101, `CombinedData.Snmp` 100, `CombinedData.SnmpUpdated` 101; WebSocket
 actions 200 (sync targets), 201 (test), 202 (discovery), 203 (host interfaces), 204 (node
-scan), 205 (host neighbours), 206 (system information), 207 (Modbus/BACnet), 209 (MQTT). The agent handles
+scan), 205 (host neighbours), 206 (system information), 207 (Modbus/BACnet), 209 (MQTT), 211 (cameras). The agent handles
 those off its message loop (up to 8 at once), so they never delay stats or pings. Migrations `1799000000_snmp.go`, `1799000001_songololo_name.go` (sets the app name),
 `1799000002_network_monitor_groups.go` (`network_monitor_groups` collection, `group` field on
 `network_monitors`), `1799000003_network_nodes.go` (`network_nodes`). The tables travel on
@@ -704,6 +733,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.43.0 | **IOT** app (camera icon): name, model, serial number, firmware, video, clock, storage and more of every Hikvision (ISAPI) and Dahua (CGI) camera and recorder, read when the agent starts and then once an hour. Camera logins are managed in Settings, Cameras. The Airedale (pCOWeb) labels are gone from the SNMP device dialog. Update the hub and the agents. |
 | 0.42.3 | Fixed: the 24-hour traffic graph and the History graphs of SNMP devices were always empty. The history was collected and shows after the update. RAG IOT and the camera pings now cover 39 camera makers, not only Hikvision and Dahua. |
 | 0.42.2 | After an update or an agent restart, SNMP devices keep their last status, category and readings until they are polled again. A device that is down keeps its category and maker. Only the hub changed. |
 | 0.42.1 | The Node inventory widget shows nine vendors. Only the hub changed. |

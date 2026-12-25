@@ -30,6 +30,8 @@ function featureLabel(name: FeatureName) {
 			return t`internet speed tests`
 		case "sensoralerts":
 			return t`notifications of critical sensor alarms`
+		case "iot":
+			return t`camera polling`
 		case "mqtt":
 			return t`MQTT discovery`
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/internal/common"
 	"github.com/henrygd/beszel/internal/entities/agentupdate"
+	cameraent "github.com/henrygd/beszel/internal/entities/camera"
 	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/entities/hostif"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
@@ -680,6 +681,23 @@ func (sys *System) Speedtest(req speedtestent.Request) (speedtestent.Result, err
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 	err := sys.request(ctx, common.Speedtest, req, &out)
+	return out, err
+}
+
+// SupportsCameras says whether the agent can read cameras for the IOT app (fork addition).
+func (sys *System) SupportsCameras() bool {
+	return !sys.getAgentVersion().LT(beszel.MinVersionCameras)
+}
+
+// Cameras sends a camera scan/state/results/check request to the agent (fork addition).
+func (sys *System) Cameras(req cameraent.Request) (cameraent.State, error) {
+	var out cameraent.State
+	if !sys.SupportsCameras() {
+		return out, fmt.Errorf("agent %s is older than %s", sys.getAgentVersion(), beszel.MinVersionCameras)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.Cameras, req, &out)
 	return out, err
 }
 

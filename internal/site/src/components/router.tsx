@@ -11,6 +11,7 @@ const routes = {
 	cooling: "/cooling",
 	neighbours: "/neighbours",
 	mqtt: "/mqtt",
+	iot: "/iot",
 	speedtest: "/speedtest",
 	smart: "/smart",
 	monitors: "/monitors",

@@ -15,6 +15,7 @@ import (
 
 	"github.com/gliderlabs/ssh"
 	"github.com/henrygd/beszel"
+	cameraagent "github.com/henrygd/beszel/agent/camera"
 	"github.com/henrygd/beszel/agent/deltatracker"
 	"github.com/henrygd/beszel/agent/field"
 	mqttagent "github.com/henrygd/beszel/agent/mqtt"
@@ -48,6 +49,7 @@ type Agent struct {
 	dockerManager             *dockerManager                                        // Manages Docker API requests
 	proxmoxManager            *proxmoxManager                                       // Manages Proxmox VE API requests
 	fieldDevices              *field.Manager                                        // Energy/Cooling scans (fork addition)
+	cameras                   *cameraagent.Manager                                  // IOT app (fork addition)
 	mqttDevices               *mqttagent.Manager                                    // MQTT discovery (fork addition)
 	nodeScans                 *nodescan.Manager                                     // Nodes-app scans (fork addition)
 	snmpManager               *snmpManager                                          // Polls SNMP targets synced from the hub (fork addition)
@@ -140,6 +142,7 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	agent.snmpManager = newSnmpManager()
 	agent.fieldDevices = field.NewManager()
 	agent.mqttDevices = mqttagent.NewManager()
+	agent.cameras = cameraagent.NewManager()
 	agent.nodeScans = nodescan.NewManager(func(ctx context.Context, ip string) (int64, error) {
 		return monitorICMP(ctx, ip, monitor.IPVersionAuto)
 	})

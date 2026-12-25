@@ -50,6 +50,8 @@ type Hub struct {
 	fieldState      *fieldScans
 	mqttOnce        sync.Once // MQTT discovery (fork addition)
 	mqttState       *mqttScans
+	iotOnce         sync.Once // IOT app (fork addition)
+	iotStates       *iotState
 	speedtestOnce   sync.Once // internet speed tests (fork addition)
 	speedtestSched  *speedtestSched
 	discoveryFollow sync.Map // systems whose SNMP discovery the hub is following (fork addition)
@@ -129,6 +131,7 @@ func (h *Hub) StartHub() error {
 		go h.runHostNeighbours(stopScheduler)            // agent hosts' neighbour tables (fork addition)
 		go h.runFieldChecks(stopScheduler)               // Modbus and BACnet readings (fork addition)
 		go h.runMqttChecks(stopScheduler)                // MQTT broker overview refresh (fork addition)
+		go h.runIot(stopScheduler)                       // the cameras for the IOT app (fork addition)
 		go h.runDevicePings(stopScheduler)               // ping monitors for SNMP devices (fork addition)
 		go nodeevents.RunSummaries(e.App, stopScheduler) // Nodes ticker (fork addition)
 		go h.runSpeedtestScheduler(stopScheduler)        // daily internet speed tests (fork addition)

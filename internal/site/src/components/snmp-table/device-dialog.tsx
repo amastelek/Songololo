@@ -16,18 +16,15 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/use-toast"
 import { pb } from "@/lib/api"
 import { type PlaceRecord, locationOf } from "@/lib/buildings"
-import { formatKwh, formatLabels, formatValue, formatWatts, parseLabels, testSnmpTarget } from "@/lib/snmp"
+import { formatKwh, formatValue, formatWatts, testSnmpTarget } from "@/lib/snmp"
 import { parseLocation } from "@/lib/snmp-location"
 import { $systems } from "@/lib/stores"
 import type { SnmpDeviceRecord, SnmpVersion } from "@/types"
 
-type FormValues = Omit<SnmpDeviceRecord, "id" | "labels" | "collectionId" | "collectionName"> & {
-	labelsText: string
-}
+type FormValues = Omit<SnmpDeviceRecord, "id" | "labels" | "collectionId" | "collectionName">
 
 const empty: FormValues = {
 	system: "",
@@ -52,7 +49,6 @@ const empty: FormValues = {
 	enabled: true,
 	notes: "",
 	location: "",
-	labelsText: "",
 }
 
 /** Systems whose agent can poll SNMP, for the agent select */
@@ -91,7 +87,7 @@ export function SnmpDeviceDialog({
 		setTestResult(null)
 		setOwnPlace(!!device?.location)
 		if (device) {
-			setV({ ...empty, ...device, authPass: "", privPass: "", labelsText: formatLabels(device.labels) })
+			setV({ ...empty, ...device, authPass: "", privPass: "" })
 		} else {
 			setV({ ...empty, system: systemId || systems[0]?.id || "" })
 		}
@@ -100,9 +96,8 @@ export function SnmpDeviceDialog({
 	const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setV((cur) => ({ ...cur, [key]: value }))
 
 	function payload() {
-		const { labelsText, ...rest } = v
 		const data: Record<string, unknown> = {
-			...rest,
+			...v,
 			host: v.host.trim(),
 			name: v.name.trim() || v.host.trim(),
 			port: Number(v.port) || 0,
@@ -111,7 +106,6 @@ export function SnmpDeviceDialog({
 			modbusUnit: Number(v.modbusUnit) || 0,
 			modbusReg: Number(v.modbusReg) || 0,
 			modbusScale: Number(v.modbusScale) || 0,
-			labels: parseLabels(labelsText),
 			location: ownPlace ? v.location.trim() : "",
 		}
 		delete data.reported // the hub's
@@ -390,20 +384,6 @@ export function SnmpDeviceDialog({
 						</Label>
 						<Input type="number" value={v.timeout || ""} placeholder="3" onChange={(e) => set("timeout", Number(e.target.value))} />
 					</div>
-					{!isModbus && (
-						<div className="grid gap-1.5 sm:col-span-2">
-							<Label>
-								<Trans>pCOWeb labels (Airedale), one per line: A1=Return air temperature|C|0.1</Trans>
-							</Label>
-							<Textarea
-								rows={3}
-								className="font-mono text-xs"
-								value={v.labelsText}
-								placeholder={"A1=Return air temperature|C\nA2=Supply air temperature|C\nD5=Compressor 1 running"}
-								onChange={(e) => set("labelsText", e.target.value)}
-							/>
-						</div>
-					)}
 					<div className="grid gap-1.5 sm:col-span-2">
 						<div className="flex items-center gap-2">
 							<Switch checked={ownPlace} onCheckedChange={setOwnPlace} id="snmp-place" />

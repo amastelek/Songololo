@@ -227,24 +227,6 @@ export function snmpDiscovery(
 	})
 }
 
-/** Parse "A1=Return air temperature|C|0.1" lines into pCOWeb labels */
-export function parseLabels(text: string): Record<string, string> {
-	const out: Record<string, string> = {}
-	for (const line of text.split("\n")) {
-		const [key, ...rest] = line.split("=")
-		const k = key?.trim().toUpperCase()
-		const v = rest.join("=").trim()
-		if (k && v && /^[AID]\d+$/.test(k)) out[k] = v
-	}
-	return out
-}
-
-export function formatLabels(labels: Record<string, string> | null | undefined): string {
-	return Object.entries(labels || {})
-		.map(([k, v]) => `${k}=${v}`)
-		.join("\n")
-}
-
 /** Tailwind text colour for a device's sensor status label (fork addition). */
 export function sensorStatusClass(status?: string): string {
 	const s = (status ?? "").toLowerCase()

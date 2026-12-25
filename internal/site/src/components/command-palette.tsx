@@ -16,6 +16,7 @@ import {
 	PlugZapIcon,
 	SnowflakeIcon,
 	GaugeIcon,
+	CctvIcon,
 	RadioTowerIcon,
 	WaypointsIcon,
 	RouterIcon,
@@ -243,6 +244,20 @@ export default memo(function CommandPalette({ open, setOpen }: { open: boolean; 
 							<RadioTowerIcon className="me-2 size-4" />
 							<span>
 								<Trans>MQTT</Trans>
+							</span>
+							<CommandShortcut>
+								<Trans>Page</Trans>
+							</CommandShortcut>
+						</CommandItem>
+						<CommandItem
+							onSelect={() => {
+								navigate(getPagePath($router, "iot"))
+								setOpen(false)
+							}}
+						>
+							<CctvIcon className="me-2 size-4" />
+							<span>
+								<Trans>IOT (cameras)</Trans>
 							</span>
 							<CommandShortcut>
 								<Trans>Page</Trans>
