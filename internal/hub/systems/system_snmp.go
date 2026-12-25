@@ -263,11 +263,96 @@ func jsonString(v any) string {
 	return string(b)
 }
 
-// replaceSnmpNodeRecords replaces the system's snmp_nodes rows. Runs inside the update transaction.
+// snmpKeepStatus is how long the last status stands for a device the agent hasn't polled
+// again since it started. The status display gives up on a poll after the same time.
+const snmpKeepStatus = 15 * time.Minute
+
+// storedNode is what stays true of a device while there is no new answer from it.
+type storedNode struct {
+	Id       string `db:"id"`
+	Host     string `db:"host"`
+	Status   string `db:"status"`
+	Polled   int64  `db:"polled"`
+	Profiles string `db:"profiles"`
+	Model    string `db:"model"`
+	Vendor   string `db:"vendor"`
+	SysDescr string `db:"sysDescr"`
+	SysObjID string `db:"sysObjectId"`
+	Type     string `db:"devType"`
+	Firmware string `db:"firmware"`
+	Serial   string `db:"serial"`
+	BaseMac  string `db:"base_mac"`
+}
+
+// identify fills in what a failed poll couldn't read, so a device that is down keeps its
+// category and maker, and is still known as one device when it is polled at two addresses.
+func (o *storedNode) identify(n *snmp.Node) {
+	if len(n.Profiles) == 0 && o.Profiles != "" {
+		n.Profiles = strings.Split(o.Profiles, ",")
+	}
+	for _, f := range []struct {
+		to   *string
+		from string
+	}{{&n.Model, o.Model}, {&n.Vendor, o.Vendor}, {&n.SysDescr, o.SysDescr}, {&n.SysObjectID, o.SysObjID}, {&n.Type, o.Type},
+		{&n.Firmware, o.Firmware}, {&n.Serial, o.Serial}, {&n.BaseMac, o.BaseMac}} {
+		if *f.to == "" {
+			*f.to = f.from
+		}
+	}
+}
+
+// replaceSnmpNodeRecords replaces the system's snmp_nodes rows. Runs inside the update
+// transaction. A device not polled yet since the agent started keeps its row: a restart
+// would otherwise empty the page until every device has had its turn.
 func replaceSnmpNodeRecords(app core.App, nodes []*snmp.Node, systemId string) error {
-	if _, err := app.DB().Delete("snmp_nodes", dbx.HashExp{"system": systemId}).Execute(); err != nil {
+	var rows []*storedNode
+	if err := app.DB().NewQuery(`SELECT id, host, status, polled, COALESCE(profiles, '') AS profiles, COALESCE(model, '') AS model,
+			COALESCE(vendor, '') AS vendor, COALESCE(sysDescr, '') AS sysDescr, COALESCE(sysObjectId, '') AS sysObjectId,
+			COALESCE(devType, '') AS devType, COALESCE(firmware, '') AS firmware, COALESCE(serial, '') AS serial, COALESCE(base_mac, '') AS base_mac
+		FROM snmp_nodes WHERE system = {:s} AND polled > 0`).Bind(dbx.Params{"s": systemId}).All(&rows); err != nil {
 		return err
 	}
+	stored := make(map[string]*storedNode, len(rows))
+	for _, r := range rows {
+		stored[r.Id] = r
+	}
+	now := time.Now().UTC().UnixMilli()
+	fresh := make([]*snmp.Node, 0, len(nodes))
+	var kept []any
+	for _, n := range nodes {
+		if n == nil || n.ID == "" {
+			continue
+		}
+		id := SnmpNodeId(systemId, n.ID)
+		old := stored[id]
+		if old == nil || old.Host != n.Host { // new, or another device now
+			fresh = append(fresh, n)
+			continue
+		}
+		if n.Polled > 0 {
+			if n.Status != snmp.StatusUp {
+				old.identify(n)
+			}
+			fresh = append(fresh, n)
+			continue
+		}
+		status := old.Status
+		if now-old.Polled > snmpKeepStatus.Milliseconds() {
+			status = snmp.StatusPending
+		}
+		if _, err := app.DB().Update("snmp_nodes", dbx.Params{"name": n.Name, "location": n.Location, "status": status, "updated": now}, dbx.HashExp{"id": id}).Execute(); err != nil {
+			return err
+		}
+		kept = append(kept, id)
+	}
+	gone := dbx.Expression(dbx.HashExp{"system": systemId})
+	if len(kept) > 0 {
+		gone = dbx.And(gone, dbx.NotIn("id", kept...))
+	}
+	if _, err := app.DB().Delete("snmp_nodes", gone).Execute(); err != nil {
+		return err
+	}
+	nodes = fresh
 	insert := app.DB().NewQuery(insertSnmpNodeSQL).Prepare()
 	defer insert.Close()
 	updated := time.Now().UTC().UnixMilli()

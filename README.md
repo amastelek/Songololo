@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.42.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.42.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -696,6 +696,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.42.2 | After an update or an agent restart, SNMP devices keep their last status, category and readings until they are polled again. A device that is down keeps its category and maker. Only the hub changed. |
 | 0.42.1 | The Node inventory widget shows nine vendors. Only the hub changed. |
 | 0.42.0 | **RAG IOT**: every Hikvision and Dahua camera among the nodes gets a ping every 5 minutes, in the network monitor group Cameras, and a red, amber or green in a line of its own. The existing line is now called RAG INFRA. On the Buildings page, wires from switch to switch are green, to devices that are not defined violet, and to access points dotted. Only the hub changed. |
 | 0.41.0 | **Wires** on the Buildings page: how the SNMP devices are connected, from LLDP, CDP and the switches' MAC tables, with the ports on hover and a table in the PDF. Square D and APC are one vendor, APC. "Other" in the Node inventory widget looks like the logos beside it. Only the hub changed. |
