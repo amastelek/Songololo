@@ -41,7 +41,8 @@ function many(kind: string, n: number) {
 function groupText(g: AlarmGroup) {
 	const one = g.alarms.length === 1 ? g.alarms[0] : null
 	const what = one ? [one.label, g.level === "over" ? "" : one.value].filter(Boolean).join(" ") : [many(g.kind, g.alarms.length), g.level === "over" ? "" : valueRange(g.alarms)].filter(Boolean).join(" ")
-	return [what, g.level === "over" ? t`back to normal` : g.status].filter(Boolean).join(": ")
+	const told = one?.value.toLowerCase().includes(g.status.toLowerCase()) // "Normal with Warning"
+	return [what, g.level === "over" ? t`back to normal` : told ? "" : g.status].filter(Boolean).join(": ")
 }
 
 /** current alarms and the ones that ended in the last hour, grouped, most pressing first */

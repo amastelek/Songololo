@@ -1,10 +1,12 @@
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
-import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, NetworkIcon, RouterIcon, ShieldAlertIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, CircleHelpIcon, GaugeIcon, NetworkIcon, RouterIcon, ShieldAlertIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { Card } from "@/components/ui/card"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pb } from "@/lib/api"
-import { snmpDeviceType } from "@/lib/snmp"
+import { deviceTypeLabels, snmpDeviceType } from "@/lib/snmp"
 import { cn } from "@/lib/utils"
 import type { SnmpNodeRecord, SpeedtestRecord } from "@/types"
 
@@ -303,31 +305,6 @@ function InventoryWidget() {
 	)
 }
 
-function SmallStat({ value, label, className }: { value: number; label: React.ReactNode; className?: string }) {
-	return (
-		<div className="flex flex-col">
-			<span className={cn("text-lg font-bold tabular-nums leading-none", className)}>{value.toLocaleString()}</span>
-			<span className="text-[0.7rem] text-muted-foreground mt-0.5">{label}</span>
-		</div>
-	)
-}
-
-const SNMP_CATEGORIES: { id: string; types: string[]; label: () => string }[] = [
-	{ id: "ap", types: ["ap"], label: () => t`APs` },
-	{ id: "router", types: ["router"], label: () => t`routers` },
-	{ id: "firewall", types: ["firewall"], label: () => t`firewalls` },
-	{ id: "switch", types: ["switch"], label: () => t`switches` },
-	{ id: "power", types: ["pdu", "power", "meter", "ups"], label: () => t`power` },
-	{ id: "cooling", types: ["cooling", "sensor"], label: () => t`cooling & env` },
-	{ id: "gateway", types: ["gateway"], label: () => t`gateways` },
-	{ id: "printer", types: ["printer"], label: () => t`printers` },
-	{ id: "camera", types: ["camera"], label: () => t`cameras` },
-	{ id: "storage", types: ["storage"], label: () => t`storage` },
-	{ id: "server", types: ["server"], label: () => t`servers` },
-	{ id: "plc", types: ["plc"], label: () => t`PLCs` },
-	{ id: "other", types: [], label: () => t`other` },
-]
-
 /** SNMP-device roll-up: total, how many are up, and a breakdown by category (fork addition). */
 function SnmpWidget() {
 	const [nodes, setNodes] = useState<SnmpNodeRecord[] | null>(null)
@@ -351,16 +328,14 @@ function SnmpWidget() {
 		const count = new Map<string, number>()
 		for (const n of ns) {
 			const type = snmpDeviceType(n)
-			const category = SNMP_CATEGORIES.find((x) => x.types.includes(type))?.id ?? "other"
+			const category = deviceTypeLabels[type] ? type : "other"
 			count.set(category, (count.get(category) ?? 0) + 1)
 		}
 		return {
 			total: ns.length,
 			up: ns.filter((n) => n.status === "up").length,
 			// every category there is, the biggest first
-			categories: SNMP_CATEGORIES.map((x) => ({ ...x, n: count.get(x.id) ?? 0 }))
-				.filter((x) => x.n > 0)
-				.sort((a, b) => b.n - a.n),
+			categories: [...count].sort((a, b) => b[1] - a[1]),
 		}
 	}, [nodes])
 
@@ -378,9 +353,27 @@ function SnmpWidget() {
 				<InventoryStat value={c.up} label={<Trans>up</Trans>} className={c.up === c.total ? "text-green-600 dark:text-green-500" : ""} />
 			</div>
 			<div className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t pt-2.5">
-				{c.categories.map((x) => (
-					<SmallStat key={x.id} value={x.n} label={x.label()} />
-				))}
+				{/* the categories and icons of the status display below */}
+				{c.categories.map(([type, n]) => {
+					const label = deviceTypeLabels[type]?.() ?? t`Other`
+					return (
+						<Tooltip key={type}>
+							<TooltipTrigger asChild>
+								<span className="inline-flex items-center gap-1.5 cursor-default" role="img" aria-label={`${label}: ${n}`}>
+									{type === "other" ? (
+										<CircleHelpIcon className="size-4 text-muted-foreground" />
+									) : (
+										<span className="pointer-events-none">
+											<DeviceTypeIcon type={type} />
+										</span>
+									)}
+									<span className="text-lg font-bold tabular-nums leading-tight">{n}</span>
+								</span>
+							</TooltipTrigger>
+							<TooltipContent>{label}</TooltipContent>
+						</Tooltip>
+					)
+				})}
 			</div>
 		</Card>
 	)
