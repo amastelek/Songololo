@@ -21,7 +21,7 @@ import { deviceTypeLabels } from "@/lib/snmp"
 import { cn } from "@/lib/utils"
 
 /** an icon per device type (fork addition) */
-const icons: Record<string, LucideIcon> = {
+export const deviceTypeIcons: Record<string, LucideIcon> = {
 	router: RouterIcon,
 	firewall: BrickWallIcon,
 	switch: NetworkIcon,
@@ -41,7 +41,7 @@ const icons: Record<string, LucideIcon> = {
 }
 
 export function DeviceTypeIcon({ type, className }: { type: string; className?: string }) {
-	const Icon = icons[type]
+	const Icon = deviceTypeIcons[type]
 	if (!Icon) return <span className={cn("size-4 shrink-0", className)} />
 	return (
 		<span title={deviceTypeLabels[type]?.()} className="shrink-0">

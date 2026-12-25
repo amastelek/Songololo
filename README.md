@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.40.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.40.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -184,7 +184,8 @@ racks, with a device per unit showing its status colour, category and maker. Hov
 click to open the device. Devices without a usable location are at the bottom, under Not defined.
 **Arrange** lets you add, rename and remove places and move devices: drag one, or click several
 (or find them and choose Select) and then "Put here" on the placement. A place with devices in it
-can't be removed.
+can't be removed. **PDF** downloads the whole diagram, whatever is typed in the search box, followed by
+a table of all devices.
 
 **Overriding the location.** Moving a device on the Buildings page is the same as switching on
 "Override the location" when editing it: Songololo uses that location everywhere instead of the
@@ -673,6 +674,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.40.1 | The Buildings page has a PDF button: the diagram on A4, then every device in a table with address, model, serial number and status. Only the hub changed. |
 | 0.40.0 | **Buildings** page: the SNMP devices drawn in their buildings, areas and placements, with category, maker and status. Add places and drag devices into them. The location of a device can be **overridden** in its settings. All Containers moved to after Network Monitors. Only the hub changed. |
 | 0.39.3 | The Node inventory widget shows seven vendors, and the rest together as Other (with random and unknown MAC addresses). Only the hub changed. |
 | 0.39.2 | The Node inventory widget shows the logos of the five vendors with the most nodes, with their counts (random and unknown MAC addresses are left out). In the SNMP devices widget the number of devices up turns amber when some are not. The speed test widget has a line for the ping. Only the hub changed. |

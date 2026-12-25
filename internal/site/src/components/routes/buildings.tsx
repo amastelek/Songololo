@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { Building2Icon, CheckIcon, ChevronDownIcon, MapPinOffIcon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react"
+import { Building2Icon, CheckIcon, ChevronDownIcon, FileTextIcon, LoaderCircleIcon, MapPinOffIcon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react"
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { DOT, DeviceDetails, TEXT } from "@/components/home/device-status"
@@ -393,6 +393,33 @@ function Unplaced({ devices }: { devices: Device[] }) {
 	)
 }
 
+function PdfButton({ buildings, unplaced }: { buildings: Building<Device>[]; unplaced: Device[] }) {
+	const { toast } = useToast()
+	const { icons } = usePage()
+	const [busy, setBusy] = useState(false)
+	return (
+		<Button
+			variant="outline"
+			className="gap-2"
+			disabled={busy}
+			title={t`Download the diagram and a list of the devices as a PDF`}
+			onClick={async () => {
+				setBusy(true)
+				try {
+					const { generateBuildingsPdf } = await import("@/lib/buildings-pdf")
+					await generateBuildingsPdf(buildings, unplaced, icons)
+				} catch (e) {
+					toast({ title: t`The PDF could not be created`, description: (e as Error)?.message, variant: "destructive" })
+				}
+				setBusy(false)
+			}}
+		>
+			{busy ? <LoaderCircleIcon className="size-4 animate-spin" /> : <FileTextIcon className="size-4" />}
+			PDF
+		</Button>
+	)
+}
+
 export default memo(() => {
 	const { t } = useLingui()
 	const { toast } = useToast()
@@ -547,6 +574,7 @@ export default memo(() => {
 					</Button>
 				)}
 				{arranging && <AddPlace level="building" within={{ building: "", area: "", placement: "" }} label={t`Building`} />}
+				{!arranging && devices.length + buildings.length > 0 && <PdfButton buildings={buildings} unplaced={unplaced} />}
 				{!isReadOnlyUser() && (
 					<Button
 						variant={arranging ? "default" : "outline"}

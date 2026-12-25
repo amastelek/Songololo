@@ -32,7 +32,7 @@ interface ScanRecord {
 }
 
 /** the PDF's built-in font only has Latin-1 characters */
-function plain(s: string) {
+export function plain(s: string) {
 	return s
 		.replace(/[\u2018\u2019\u201a]/g, "'")
 		.replace(/[\u201c\u201d\u201e]/g, '"')

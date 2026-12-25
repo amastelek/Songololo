@@ -105,3 +105,45 @@ export function planRename<T extends { location?: string }>(
 	}
 	return { move, update, remove }
 }
+
+/** a rack on paper: a long one is cut into pieces that fit on a page */
+export interface RackPiece<T> {
+	name: string
+	devices: T[]
+	/** 0 for the first piece */
+	part: number
+}
+export interface AreaBlock<T> {
+	name: string
+	racks: RackPiece<T>[]
+	/** racks side by side */
+	columns: number
+}
+
+/**
+ * Sets out the areas of a building for paper: small ones share a line when their widths fit,
+ * one with more racks than fit side by side has a line of its own.
+ */
+export function layOut<T>(areas: Area<T>[], columns: number, units: number, width: (columns: number) => number, total: number, gap: number) {
+	const lines: AreaBlock<T>[][] = []
+	let used = 0
+	for (const a of areas) {
+		const racks = a.placements.flatMap((p) => {
+			const pieces: RackPiece<T>[] = []
+			for (let i = 0; i === 0 || i < p.devices.length; i += units)
+				pieces.push({ name: p.name, devices: p.devices.slice(i, i + units), part: i / units })
+			return pieces
+		})
+		const block = { name: a.name, racks, columns: Math.min(columns, Math.max(1, racks.length)) }
+		const w = width(block.columns)
+		if (lines.length && used + gap + w <= total && racks.length <= columns) {
+			lines[lines.length - 1].push(block)
+			used += gap + w
+		} else {
+			lines.push([block])
+			// nothing beside one that takes several rows
+			used = racks.length > columns ? total : w
+		}
+	}
+	return lines
+}

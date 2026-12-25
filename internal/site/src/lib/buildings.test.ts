@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { arrange, cleanName, locationOf, planRename, validName } from "./buildings"
+import { arrange, cleanName, layOut, locationOf, planRename, validName } from "./buildings"
 import { parseLocation } from "./snmp-location"
 
 const dev = (id: string, location: string) => ({ id, location })
@@ -48,4 +48,16 @@ test("renaming takes devices and places along", () => {
 	expect(plan.update).toEqual([{ ...places[0], area: "Hall 1" }])
 	const taken = [...places, { id: "p4", building: "RandviewDC", area: "Hall 1", placement: "Rack3" }]
 	expect(planRename(devices, taken, at, "area", "Hall 1").remove.map((p) => p.id)).toEqual(["p1"])
+})
+
+test("set out for paper", () => {
+	const area = (name: string, ...racks: number[]) => ({
+		name,
+		placements: racks.map((n, i) => ({ name: `R${i}`, devices: Array.from({ length: n }, (_, k) => k) })),
+	})
+	const lines = layOut([area("a", 1, 0), area("b", 2), area("big", 1, 1, 1, 1, 1), area("c"), area("long", 5)], 4, 2, (c) => c * 10, 40, 1)
+	expect(lines.map((l) => l.map((b) => `${b.name}${b.columns}`))).toEqual([["a2", "b1"], ["big4"], ["c1"], ["long3"]])
+	const long = lines[3][0].racks
+	expect(long.map((r) => [r.part, r.devices.length])).toEqual([[0, 2], [1, 2], [2, 1]])
+	expect(lines[0][0].racks[1].devices).toEqual([]) // an empty rack is drawn too
 })
