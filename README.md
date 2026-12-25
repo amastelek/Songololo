@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.34.6** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.35.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -171,6 +171,22 @@ has been measured. A probe's result holds until the next one; when no probe arri
 than two intervals, the time counts as down, also when it was the agent or hub that was off.
 Put the internet links you want measured in a monitor group named
 "Internet Probe" (or "Internet Probes").
+
+**Nodes ticker.** The hub compares each SNMP poll and each MAC table with the one before and
+keeps what changed for 7 days; the ticker shows the last 24 hours (spikes: 2 hours).
+
+- A reboot is an uptime lower than at the previous poll. The 497-day restart of the SNMP
+  uptime counter isn't one.
+- A spike is a port with more than twice its traffic of the previous poll and at least
+  10 Mbps, reported at most once per port every 10 minutes. Set `NODE_SPIKE_MIN_MBPS` in the
+  hub's environment to change the minimum.
+- A node (MAC address) is gone when it has been missing from every table for 15 minutes, as
+  switches forget quiet hosts after 5. More than five changes on one switch show as one event.
+
+**Vulnerability report.** The **Report** button on the Nodes page makes a PDF of the top five
+vulnerabilities per node with a short description and mitigation. The hub looks the CVE
+numbers up at `cveawg.mitre.org` (allow outbound HTTPS to it; `CVE_API_URL` sets a mirror) and
+keeps the answers for 60 days. Nothing about your network is sent.
 
 **Speed test** (off by default; the antenna-dial icon in the top bar) has each agent run an
 [Ookla speedtest CLI](https://www.speedtest.net/apps/cli) test once a day at a random time
@@ -594,6 +610,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.35.0 | A **Nodes ticker** below the sensor ticker, at 80% of its speed: reboots, SNMP devices going down, up, added or removed, nodes that are new, gone or back, traffic spikes and started scans. A **vulnerability report** (PDF) from the Nodes page. A scan of all nodes takes the ones never scanned first, then those scanned longest ago. The Nodes table shows how long a node has been seen instead of the date. The SNMP table always opens sorted by most traffic. |
 | 0.34.6 | **Connectivity SLA reworked.** Hour, day and month are now the last hour, 24 hours and 30 days, ending one probe interval (10 minutes) ago, so an unfinished period no longer reads as down. Uptime follows when each probe ran instead of counting probes per time slot, so staggered or late probes and agent restarts no longer cost uptime. The bars now cover the same period as the percentage. Raw probe results are kept for 26 hours. |
 | 0.34.5 | Sensor ticker: device names are coloured by reading (green environmental, blue cooling, orange power), arrows now update (it reloads every minute; before, changes never arrived), and uptime/CPU/memory are left out. Node names follow the hostname on each poll, including discovered names such as "Uninitialized-10.10.248.126" and after a failed poll; names you typed are kept. Speed test and node traffic charts and the speed test sparkline have their colours back. Duplicate switches: the row shown no longer alternates between IPs, the filter finds the other IPs and serials, filler serials are ignored, and MikroTik serials are read. |
 | 0.34.4 | The SNMP Nodes table no longer shows the same physical switch or router twice when it is polled at more than one IP: rows are folded together by chassis serial number (ENTITY-MIB) or base/bridge MAC (BRIDGE-MIB), keeping the freshest and listing the other IPs on hover. The serial and base MAC are also shown in the node documentation PDF. |

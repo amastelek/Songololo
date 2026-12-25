@@ -1,0 +1,134 @@
+//go:build testing
+
+package nodeevents
+
+import (
+	"testing"
+
+	"github.com/henrygd/beszel/internal/entities/snmp"
+	"github.com/stretchr/testify/require"
+)
+
+const mbit = 1_000_000 / 8
+
+type sim struct {
+	t    *testing.T
+	w    *Watcher
+	devs map[string]*device
+	now  int64
+	on   map[string]bool
+}
+
+func newSim(t *testing.T) *sim {
+	return &sim{t, NewWatcher(), map[string]*device{}, 1_798_000_000_000, map[string]bool{"a": true, "b": true}}
+}
+
+// poll advances a minute and returns the events as "kind name: text".
+func (s *sim) poll(nodes ...*snmp.Node) (out []string) {
+	s.now += 60_000
+	for _, n := range nodes {
+		if n.Status != snmp.StatusPending && n.Polled == 0 {
+			n.Polled = s.now
+		}
+	}
+	for _, e := range s.w.compare("sys", s.devs, nodes, s.now, func() map[string]bool { return s.on }) {
+		out = append(out, e.Kind+" "+e.Name+": "+e.Text)
+	}
+	return out
+}
+
+func node(id, status string, uptime uint64, ifs ...snmp.Interface) *snmp.Node {
+	return &snmp.Node{ID: id, Name: "sw-" + id, Host: "10.0.0.1", Status: status, Uptime: uptime, Interfaces: ifs}
+}
+
+func TestStatusAndReboot(t *testing.T) {
+	s := newSim(t)
+	require.Equal(t, []string{"added sw-a: added to SNMP polling"}, s.poll(node("a", "pending", 0)))
+	require.Empty(t, s.poll(node("a", "up", 86400*66)))
+	require.Empty(t, s.poll(node("a", "up", 86400*66+60)))
+	require.Equal(t, []string{"reboot sw-a: rebooted under a minute ago, was up 66 days"}, s.poll(node("a", "up", 20)))
+	require.Empty(t, s.poll(node("a", "up", 80)))
+	// an agent restart (pending) isn't a change
+	require.Empty(t, s.poll(node("a", "pending", 0)))
+	require.Empty(t, s.poll(node("a", "up", 200)))
+	require.Equal(t, []string{"down sw-a: went down (10.0.0.1)"}, s.poll(node("a", "down", 0)))
+	require.Empty(t, s.poll(node("a", "down", 0)))
+	require.Empty(t, s.poll(node("a", "pending", 0)))
+	require.Equal(t, []string{"up sw-a: is back up after 3 minutes"}, s.poll(node("a", "up", 440)))
+}
+
+func TestRebootWhileDown(t *testing.T) {
+	s := newSim(t)
+	s.poll(node("a", "up", 5000))
+	s.poll(node("a", "down", 0))
+	require.Equal(t, []string{"up sw-a: is back up after 1 minute", "reboot sw-a: rebooted under a minute ago, was up 83 minutes"}, s.poll(node("a", "up", 30)))
+}
+
+func TestUptimeCounterWrapIsNoReboot(t *testing.T) {
+	s := newSim(t)
+	s.poll(node("a", "up", 42949650)) // 22 s before the 497-day wrap
+	require.Empty(t, s.poll(node("a", "up", 37)))
+}
+
+func TestSamePollTwice(t *testing.T) {
+	s := newSim(t)
+	n := node("a", "up", 5000)
+	s.poll(n)
+	require.Empty(t, s.poll(n))
+}
+
+func TestAddedRemoved(t *testing.T) {
+	s := newSim(t)
+	a, b := node("a", "up", 1000), node("b", "up", 1000)
+	require.Len(t, s.poll(a, b), 2)
+	require.Empty(t, s.poll(a)) // b still configured: the agent may not have its list yet
+	s.on = map[string]bool{"a": true}
+	require.Equal(t, []string{"removed sw-b: removed from SNMP polling"}, s.poll(a))
+	require.Empty(t, s.poll(a))
+	require.Equal(t, []string{"added sw-b: is being polled again"}, s.poll(a, node("b", "up", 5000)))
+	s.on["b"] = true
+	var got []string
+	for range 12 {
+		got = append(got, s.poll(a)...)
+	}
+	require.Equal(t, []string{"removed sw-b: is missing from the poll"}, got)
+}
+
+func TestSpike(t *testing.T) {
+	s := newSim(t)
+	i := func(idx uint32, typ uint16, in, out uint64) snmp.Interface {
+		return snmp.Interface{Index: idx, Type: typ, Name: "Gi1/0/" + string(rune('0'+idx)), InBps: in * mbit, OutBps: out * mbit}
+	}
+	s.poll(node("a", "up", 1000, i(1, 6, 0, 0)))                      // no rates yet
+	require.Empty(t, s.poll(node("a", "up", 1060, i(1, 6, 100, 10)))) // first rates
+	require.Empty(t, s.poll(node("a", "up", 1120, i(1, 6, 190, 19)))) // not twice
+	require.Equal(t, []string{"spike sw-a: traffic spike on Gi1/0/1: 400.0 Mbps in, was 190.0 Mbps"},
+		s.poll(node("a", "up", 1180, i(1, 6, 400, 19), i(5, 53, 400, 19))))
+	require.Empty(t, s.poll(node("a", "up", 1240, i(1, 6, 100, 1), i(2, 6, 1, 1), i(3, 6, 1, 1), i(5, 53, 1, 1))))
+	// port 1 was just reported, the VLAN repeats its ports, port 2 stays under the minimum
+	require.Equal(t, []string{"spike sw-a: traffic spike on Gi1/0/3: 50.0 Mbps out, was 1.0 Mbps"},
+		s.poll(node("a", "up", 1300, i(1, 6, 900, 1), i(2, 6, 5, 1), i(3, 6, 1, 50), i(5, 53, 900, 1))))
+}
+
+func TestOneDeviceAtTwoAddresses(t *testing.T) {
+	s := newSim(t)
+	two := func(up uint64) []*snmp.Node {
+		a, b := node("a", "up", up), node("b", "up", up)
+		a.Serial, b.Serial = "FOC1943X0ZZ", "FOC1943X0ZZ"
+		return []*snmp.Node{a, b}
+	}
+	s.poll(two(5000)...)
+	require.Len(t, s.poll(two(10)...), 1)
+}
+
+func TestMacsSummary(t *testing.T) {
+	var many []Mac
+	for range 40 {
+		many = append(many, Mac{Mac: "m", Label: "x", Place: "SW1"})
+	}
+	many = append(many, Mac{Mac: "n", Label: "Dell 10.0.0.9", Place: "SW2", Port: "0/3", Away: 7200})
+	got := Macs("sys", Back, many)
+	require.Len(t, got, 2)
+	require.Equal(t, "40 nodes back on SW1", got[0].Name+" "+got[0].Text)
+	require.Equal(t, "Dell 10.0.0.9 is back on SW2 0/3 after 2 hours", got[1].Name+" "+got[1].Text)
+}

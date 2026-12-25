@@ -9,6 +9,7 @@ import {
 	type Row,
 	type Table as TableType,
 	useReactTable,
+	type SortingState,
 } from "@tanstack/react-table"
 import { LoaderCircleIcon, PlusIcon, RadarIcon } from "lucide-react"
 import { listenKeys } from "nanostores"
@@ -49,8 +50,10 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 		colsKey: "snmpCols",
 		sortKey: systemId ? "snmpSortModeSystem" : "snmpSortMode",
 		defaultSort: [{ id: systemId ? "name" : "system", desc: false }],
-		onSortingChange: resetPageIndex,
 	})
+	// always opens on the busiest devices: a changed sort isn't kept for the next visit.
+	// ("net" inverts its sorting, so ascending is the most traffic first)
+	const [sorting, setSorting] = useState<SortingState>([{ id: "net", desc: false }])
 
 	const fetchData = useCallback((forSystem?: string) => {
 		return pb
@@ -101,11 +104,14 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 		getPaginationRowModel: getPaginationRowModel(),
 		autoResetPageIndex: false,
 		onPaginationChange,
-		onSortingChange: tableSettings.onSortingChange,
+		onSortingChange: (updater) => {
+			setSorting(updater)
+			resetPageIndex()
+		},
 		onColumnVisibilityChange: tableSettings.onColumnVisibilityChange,
 		defaultColumn: { sortUndefined: "last", size: 100, minSize: 0 },
 		state: {
-			sorting: tableSettings.sorting,
+			sorting,
 			columnVisibility: tableSettings.columnVisibility,
 			globalFilter,
 			pagination,

@@ -59,6 +59,29 @@ func (s *nodeScans) batchState() scanBatch {
 	return b
 }
 
+type batchRow struct {
+	Id      string `db:"id"`
+	Mac     string `db:"mac"`
+	IP      string `db:"ip"`
+	System  string `db:"system"`
+	Scanned int64  `db:"scanned"` // last scan of the MAC or the address, 0 for never
+}
+
+// batchNodes lists the nodes to scan: those never scanned first, then the ones scanned
+// longest ago, so a run that is stopped halfway has done the most useful part.
+func (h *Hub) batchNodes(now time.Time) (rows []batchRow, err error) {
+	err = h.DB().NewQuery(`
+		SELECT n.id, n.mac, n.ip, n.system, MAX(
+			COALESCE((SELECT MAX(s.scanned) FROM node_scans s WHERE s.mac = n.mac), 0),
+			COALESCE((SELECT MAX(s.scanned) FROM node_scans s WHERE s.ip = n.ip AND s.system = n.system), 0)
+		) AS scanned
+		FROM network_nodes n
+		WHERE n.ip != '' AND n.system != '' AND n.last_seen >= {:since}
+		ORDER BY scanned, n.system, n.ip
+	`).Bind(dbx.Params{"since": now.Add(-batchSeen).UnixMilli()}).All(&rows)
+	return rows, err
+}
+
 // startBatch queues every node with an IP address. It returns once the scans are
 // queued; they run in the background.
 func (h *Hub) startBatch(trigger, by string) (scanBatch, error) {
@@ -73,15 +96,7 @@ func (h *Hub) startBatch(trigger, by string) (scanBatch, error) {
 	s.batch = b
 	s.mu.Unlock()
 
-	var rows []struct {
-		Id     string `db:"id"`
-		Mac    string `db:"mac"`
-		IP     string `db:"ip"`
-		System string `db:"system"`
-	}
-	err := h.DB().Select("id", "mac", "ip", "system").From("network_nodes").
-		Where(dbx.NewExp("ip != '' AND system != '' AND last_seen >= {:since}", dbx.Params{"since": time.Now().Add(-batchSeen).UnixMilli()})).
-		OrderBy("system", "ip").All(&rows)
+	rows, err := h.batchNodes(time.Now())
 	if err != nil {
 		s.mu.Lock()
 		b.Running, b.Finished = false, time.Now().UnixMilli()
@@ -90,6 +105,7 @@ func (h *Hub) startBatch(trigger, by string) (scanBatch, error) {
 	}
 
 	queues := map[string][]batchNode{}
+	unscanned := map[string]int{}
 	seenIP := map[string]bool{}
 	for _, r := range rows {
 		if seenIP[r.IP] {
@@ -97,6 +113,9 @@ func (h *Hub) startBatch(trigger, by string) (scanBatch, error) {
 		}
 		seenIP[r.IP] = true
 		queues[r.System] = append(queues[r.System], batchNode{r.Id, r.Mac, r.IP, r.System})
+		if r.Scanned == 0 {
+			unscanned[r.System]++
+		}
 	}
 
 	var wg sync.WaitGroup
@@ -119,6 +138,14 @@ func (h *Hub) startBatch(trigger, by string) (scanBatch, error) {
 			notes = append(notes, fmt.Sprintf("%s: %s (%d nodes skipped)", systemName(h, sysId), err.Error(), len(q)))
 			continue
 		}
+		text := fmt.Sprintf("scan of all nodes started: %d nodes", len(q))
+		if trigger == "schedule" {
+			text = fmt.Sprintf("scheduled scan of all nodes started: %d nodes", len(q))
+		}
+		if n := unscanned[sysId]; n > 0 && n < len(q) {
+			text += fmt.Sprintf(", %d never scanned before go first", n)
+		}
+		h.scanStarted(sysId, systemName(h, sysId), text)
 		work := make(chan batchNode, len(q))
 		for _, n := range q {
 			work <- n

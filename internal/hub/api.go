@@ -216,6 +216,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/features", h.featuresRoute)
 	apiAuth.GET("/sla", h.slaRoute)
 	apiAuth.GET("/inventory", h.inventoryRoute)
+	apiAuth.POST("/cve-info", h.cveInfoRoute) // vulnerability report (fork addition)
 	apiAuth.GET("/hubinfo", h.hubInfoRoute)
 	apiAuth.GET("/speedtest", h.speedtestRoute)
 	apiAuth.POST("/speedtest/run", h.speedtestRoute)

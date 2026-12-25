@@ -4,6 +4,7 @@ import {
 	ChevronDownIcon,
 	ChevronRightIcon,
 	CircleAlertIcon,
+	FileTextIcon,
 	OctagonAlertIcon,
 	LoaderCircleIcon,
 	RadarIcon,
@@ -26,7 +27,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { isReadOnlyUser, pb } from "@/lib/api"
-import { cn, formatNumber, formatRelativeTime } from "@/lib/utils"
+import { useToast } from "@/components/ui/use-toast"
+import { cn, formatNumber, formatRelativeTime, secondsToString } from "@/lib/utils"
 import type { NetworkNodeRecord } from "@/types"
 
 /**
@@ -344,6 +346,7 @@ const Page = memo(() => {
 									<span className="text-red-600 dark:text-red-400">
 										<Trans>{formatNumber(vulnerableCount)} with known vulnerabilities</Trans>
 									</span>
+									<VulnReportButton nodes={groups.flatMap(([, list]) => list)} filter={[vendor, filter.trim()].filter(Boolean).join(", ")} />
 								</>
 							)}
 							{batch && !batch.running && batch.finished ? (
@@ -416,7 +419,7 @@ const Page = memo(() => {
 											<Trans>Last seen</Trans>
 										</th>
 										<th>
-											<Trans>First seen</Trans>
+											<Trans>Seen for</Trans>
 										</th>
 									</tr>
 								</thead>
@@ -492,6 +495,50 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 	)
 }
 
+/** how long a node has been around: from when it was first seen to when it was last seen */
+function seenFor(n: NetworkNodeRecord) {
+	if (!n.first_seen) return ""
+	const s = Math.max(0, (n.last_seen || Date.now()) - n.first_seen) / 1000
+	return secondsToString(s, s >= 86400 ? "day" : s >= 3600 ? "hour" : "minute")
+}
+
+/** creates the PDF report of the listed nodes' vulnerabilities (fork addition) */
+function VulnReportButton({ nodes, filter }: { nodes: NetworkNodeRecord[]; filter: string }) {
+	const { t } = useLingui()
+	const { toast } = useToast()
+	const [busy, setBusy] = useState("")
+	const run = async () => {
+		setBusy("...")
+		try {
+			const { generateVulnReport } = await import("@/lib/vuln-report")
+			const warning = await generateVulnReport(nodes, setBusy, filter)
+			if (warning) toast({ title: t`Report created without some descriptions`, description: warning })
+		} catch (e) {
+			toast({ title: t`The report could not be created`, description: (e as Error)?.message, variant: "destructive" })
+		} finally {
+			setBusy("")
+		}
+	}
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<button
+					type="button"
+					onClick={run}
+					disabled={!!busy}
+					className="ms-2 inline-flex items-center gap-1 align-text-bottom rounded border px-1.5 py-0.5 text-xs text-foreground hover:bg-accent disabled:opacity-60"
+				>
+					{busy ? <LoaderCircleIcon className="size-3.5 animate-spin" /> : <FileTextIcon className="size-3.5" />}
+					{busy ? <span className="tabular-nums">{busy}</span> : <Trans>Report</Trans>}
+				</button>
+			</TooltipTrigger>
+			<TooltipContent>
+				<Trans>Download a PDF of the top vulnerabilities per node, with mitigations</Trans>
+			</TooltipContent>
+		</Tooltip>
+	)
+}
+
 /** red exclamation: known vulnerabilities; green dot: scanned, none known; grey: failed */
 function ScanMark({ scan, running }: { scan?: ScanSummary; running: boolean }) {
 	const { t } = useLingui()
@@ -551,6 +598,7 @@ function GroupRows({
 	scans: Record<string, ScanSummary>
 	scanning: Set<string>
 }) {
+	const { t } = useLingui()
 	const Chevron = open ? ChevronDownIcon : ChevronRightIcon
 	return (
 		<>
@@ -611,7 +659,12 @@ function GroupRows({
 					<td className="tabular-nums">{n.vlan || ""}</td>
 					<td className="tabular-nums text-end">{n.port_macs || ""}</td>
 					<td>{ago(n.last_seen)}</td>
-					<td className="text-muted-foreground">{n.first_seen ? new Date(n.first_seen).toLocaleDateString() : ""}</td>
+					<td
+						className="text-muted-foreground whitespace-nowrap"
+						title={n.first_seen ? t`First seen ${new Date(n.first_seen).toLocaleString()}` : undefined}
+					>
+						{seenFor(n)}
+					</td>
 				</tr>
 			))}
 			{onShowAll && (

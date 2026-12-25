@@ -17,6 +17,7 @@ import (
 	"github.com/henrygd/beszel/internal/hub/config"
 	"github.com/henrygd/beszel/internal/hub/heartbeat"
 	"github.com/henrygd/beszel/internal/hub/netnodes"
+	"github.com/henrygd/beszel/internal/hub/nodeevents"
 	"github.com/henrygd/beszel/internal/hub/systems"
 	"github.com/henrygd/beszel/internal/hub/utils"
 	"github.com/henrygd/beszel/internal/records"
@@ -112,6 +113,7 @@ func (h *Hub) StartHub() error {
 		h.loadFeatures() // feature switches (fork addition)
 		h.netNodes = netnodes.New(e.App)
 		systems.TablesHook = h.netNodes.Add
+		systems.NodesHook = nodeevents.NewWatcher().Poll // Nodes ticker (fork addition)
 		h.netNodes.Start()
 		stopScheduler := make(chan struct{})
 		go h.runScheduler(stopScheduler)          // weekly scan of all nodes (fork addition)

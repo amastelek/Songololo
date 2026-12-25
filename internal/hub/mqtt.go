@@ -120,6 +120,11 @@ func (h *Hub) startMqttScan(by, onlySystem, onlyIP string) (mqttScan, error) {
 		scan.Agents++
 		scan.Hosts += st.Total
 		fs.mu.Unlock()
+		what := fmt.Sprintf("%d addresses", st.Total)
+		if onlyIP != "" {
+			what = onlyIP
+		}
+		h.scanStarted(r.Id, r.Name, "MQTT"+" scan started: "+what)
 		wg.Add(1)
 		go func(id, name string, system *systems.System, total int) {
 			defer wg.Done()

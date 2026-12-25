@@ -13,6 +13,7 @@ import (
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
+	"github.com/henrygd/beszel/internal/hub/nodeevents"
 	"github.com/henrygd/beszel/internal/hub/systems"
 )
 
@@ -149,6 +150,11 @@ func (h *Hub) startNodeScan(e *core.RequestEvent) error {
 	if !st.Running {
 		return e.JSON(http.StatusOK, scanView{State: st})
 	}
+	name := ip
+	if v := rec.GetString("vendor"); v != "" {
+		name = v + " " + ip
+	}
+	h.scanStarted(sysId, name, "node scan started")
 	go h.followScan(rec.Id, rec.GetString("mac"), ip, sysId, st.Agent, e.Auth.GetString("email"), system)
 	return e.JSON(http.StatusOK, scanView{State: st})
 }
@@ -187,6 +193,11 @@ func (h *Hub) beginScan(nodeId, ip, sysId string, system *systems.System) (nodes
 	s.jobs[nodeId].state = st
 	s.mu.Unlock()
 	return st, nil
+}
+
+// scanStarted puts a started scan on the Nodes ticker (fork addition).
+func (h *Hub) scanStarted(systemId, name, text string) {
+	nodeevents.Save(h, nodeevents.Event{System: systemId, Kind: nodeevents.Scan, Name: name, Text: text})
 }
 
 func systemName(app core.App, id string) string {

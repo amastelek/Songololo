@@ -33,6 +33,7 @@ import (
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel/internal/entities/snmp"
+	"github.com/henrygd/beszel/internal/hub/nodeevents"
 	"github.com/henrygd/beszel/internal/oui"
 )
 
@@ -42,8 +43,11 @@ const (
 	staleTables = time.Hour
 	// last_seen is rewritten at most this often for a MAC whose place didn't change
 	touchEvery = 4 * time.Minute
-	maxIPs     = 8
-	maxSight   = 24
+	// a MAC missing from every table for this long is reported as gone: switches forget a
+	// quiet host after 5 minutes, so one table without it means little
+	goneAfter = 15 * time.Minute
+	maxIPs    = 8
+	maxSight  = 24
 )
 
 // Manager collects device tables and maintains network_nodes.
@@ -54,6 +58,7 @@ type Manager struct {
 	dirty     bool
 	retention time.Duration
 	lastPrune time.Time
+	started   time.Time
 	stop      chan struct{}
 	stopOnce  sync.Once
 }
@@ -71,7 +76,7 @@ func New(app core.App) *Manager {
 	if v, err := strconv.Atoi(os.Getenv("NODES_RETENTION_DAYS")); err == nil && v > 0 {
 		days = v
 	}
-	return &Manager{app: app, devs: map[string]*devTables{}, retention: time.Duration(days) * 24 * time.Hour, stop: make(chan struct{})}
+	return &Manager{app: app, devs: map[string]*devTables{}, started: time.Now(), retention: time.Duration(days) * 24 * time.Hour, stop: make(chan struct{})}
 }
 
 // Add takes the tables carried by an agent's SNMP nodes.
@@ -385,6 +390,22 @@ func (m *Manager) Rebuild(now time.Time) error {
 
 	nowMs := now.UnixMilli()
 	written := 0
+	// changes for the Nodes ticker, per kind and system
+	type change struct{ kind, system string }
+	changes := map[change][]nodeevents.Mac{}
+	note := func(kind string, rec *core.Record, away int64) {
+		k := change{kind, rec.GetString("system")}
+		name := or(rec.GetString("ip"), rec.GetString("mac"))
+		if v := rec.GetString("vendor"); v != "" {
+			name = v + " " + name
+		}
+		changes[k] = append(changes[k], nodeevents.Mac{Mac: rec.GetString("mac"), Label: name,
+			Place: rec.GetString("device_name"), Port: rec.GetString("port"), Away: away})
+	}
+	reporting := map[string]bool{} // systems with current tables
+	for _, d := range devs {
+		reporting[d.system] = true
+	}
 	err = m.app.RunInTransaction(func(tx core.App) error {
 		for mac := range macs {
 			p, ok := choose(sights[mac])
@@ -449,6 +470,16 @@ func (m *Manager) Rebuild(now time.Time) error {
 			if moved {
 				rec.Set("moved", nowMs)
 			}
+			// polled devices are reported from their SNMP status instead
+			if gone := int64(rec.GetInt("gone")); gone > 0 {
+				changed = true
+				rec.Set("gone", 0)
+				if infra[mac] == nil {
+					note(nodeevents.Back, rec, (nowMs-int64(rec.GetInt("last_seen")))/1000)
+				}
+			} else if isNew && infra[mac] == nil {
+				note(nodeevents.New, rec, 0)
+			}
 			if !changed && nowMs-int64(rec.GetInt("last_seen")) < touchEvery.Milliseconds() {
 				continue
 			}
@@ -457,6 +488,26 @@ func (m *Manager) Rebuild(now time.Time) error {
 				return err
 			}
 			written++
+		}
+		// after a hub start, wait until every device has sent its tables
+		if now.Sub(m.started) > goneAfter+5*time.Minute {
+			for mac, rec := range existing {
+				if macs[mac] || rec.GetInt("gone") > 0 || !reporting[rec.GetString("system")] ||
+					nowMs-int64(rec.GetInt("last_seen")) < goneAfter.Milliseconds() {
+					continue
+				}
+				rec.Set("gone", nowMs)
+				if err := tx.SaveNoValidate(rec); err != nil {
+					return err
+				}
+				if !rec.GetBool("infra") {
+					note(nodeevents.Gone, rec, 0)
+				}
+			}
+		}
+		for k, list := range changes {
+			sort.Slice(list, func(i, j int) bool { return list[i].Mac < list[j].Mac })
+			nodeevents.Save(tx, nodeevents.Macs(k.system, k.kind, list)...)
 		}
 		return nil
 	})

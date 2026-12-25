@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { pb } from "@/lib/api"
+import { $sensorTickerSpeed } from "@/lib/ticker-speed"
 import { foldSnmpDuplicates } from "@/lib/snmp-dedup"
 import { type SensorKind, isSensorReading, sensorKind } from "@/lib/sensor-kind"
 import { formatValue, snmpDeviceType } from "@/lib/snmp"
@@ -103,10 +104,17 @@ export function SensorTicker() {
 		return () => clearInterval(i)
 	}, [])
 
+	const seconds = Math.max(25, ticks.length * 4)
+	const track = useRef<HTMLDivElement>(null)
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the width follows the ticks
+	useEffect(() => {
+		// one loop moves the track by half its width; the Nodes ticker follows this speed
+		$sensorTickerSpeed.set(track.current ? track.current.offsetWidth / 2 / seconds : 0)
+	}, [ticks, seconds])
+
 	if (ticks.length === 0) return null
 
 	const items = [...ticks, ...ticks] // duplicate for a seamless loop
-	const seconds = Math.max(25, ticks.length * 4)
 
 	return (
 		<div className="mb-4 rounded-lg border bg-card overflow-hidden">
@@ -115,7 +123,7 @@ export function SensorTicker() {
 					Sensors
 				</div>
 				<div className="relative flex-1 overflow-hidden group">
-					<div className="flex w-max gap-8 whitespace-nowrap py-2 ps-4 ticker-track" style={{ animationDuration: `${seconds}s` }}>
+					<div ref={track} className="flex w-max gap-8 whitespace-nowrap py-2 ps-4 ticker-track" style={{ animationDuration: `${seconds}s` }}>
 						{items.map((tk, i) => (
 							<span key={`${tk.key}-${i}`} className="inline-flex items-center gap-1.5 text-sm tabular-nums">
 								<span className={tk.dir === 1 ? "text-red-500" : tk.dir === -1 ? "text-green-500" : "text-muted-foreground/60"}>

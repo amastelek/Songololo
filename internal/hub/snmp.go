@@ -163,6 +163,18 @@ func (h *Hub) snmpDiscovery(e *core.RequestEvent) error {
 		return agentError(e, err)
 	}
 	if body.Op == snmp.DiscoveryStart {
+		text := "SNMP discovery started"
+		if body.FromNodes {
+			text = fmt.Sprintf("SNMP discovery started: %d addresses from the Nodes table", len(body.Ranges))
+		} else if len(body.Ranges) > 0 {
+			text += ": " + strings.Join(body.Ranges[:min(3, len(body.Ranges))], ", ")
+			if n := len(body.Ranges) - 3; n > 0 {
+				text += fmt.Sprintf(" and %d more", n)
+			}
+		}
+		if _, running := h.discoveryFollow.Load(body.System); !running {
+			h.scanStarted(body.System, systemName(h, body.System), text)
+		}
 		go h.followDiscovery(body.System, system)
 	}
 	return e.JSON(http.StatusOK, state)

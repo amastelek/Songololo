@@ -48,6 +48,10 @@ func snmpEnergyId(systemId, deviceId, meter string, ymonth int) string {
 // Nodes app, set by the hub). It must not block.
 var TablesHook func(systemId string, nodes []*snmp.Node)
 
+// NodesHook sees an agent's nodes before they replace the stored snapshot, inside the
+// update transaction (the Nodes ticker, set by the hub).
+var NodesHook func(app core.App, systemId string, nodes []*snmp.Node)
+
 // firstLabel returns the first dot-separated label of a hostname (sw1.corp -> sw1),
 // matching how discovery names a device from its sysName. A sysName that is an IP
 // address is kept whole (10.10.1.4, not 10).
@@ -171,6 +175,9 @@ func createSnmpRecords(app core.App, nodes []*snmp.Node, systemId string) error 
 	applyDeviceNames(app, nodes, systemId) // keep names in step with device hostnames (fork addition)
 	if TablesHook != nil {
 		TablesHook(systemId, nodes)
+	}
+	if NodesHook != nil {
+		NodesHook(app, systemId, nodes)
 	}
 	if err := replaceSnmpNodeRecords(app, nodes, systemId); err != nil {
 		return err

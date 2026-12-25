@@ -189,6 +189,11 @@ func (h *Hub) startFieldScanOf(proto, by, onlySystem, onlyIP string) (fieldScan,
 		scan.Agents++
 		scan.Hosts += st.Total
 		fs.mu.Unlock()
+		what := fmt.Sprintf("%d addresses", st.Total)
+		if onlyIP != "" {
+			what = onlyIP
+		}
+		h.scanStarted(r.Id, r.Name, map[string]string{"bacnet": "BACnet", "modbus": "Modbus"}[proto]+" scan started: "+what)
 		wg.Add(1)
 		go func(id, name string, system *systems.System, total int) {
 			defer wg.Done()
