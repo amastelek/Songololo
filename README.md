@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.46.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.47.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -194,7 +194,11 @@ further dots belong to the placement. A device that is down keeps its last locat
 
 **Buildings.** The first icon in the menu. It is drawn from the devices' locations: placements are
 racks, with a device per unit showing its status colour, category and maker. Hover for the details,
-click to open the device. Devices without a usable location are at the bottom, under Not defined.
+click to open the device. The wires
+of that device light up, with the traffic at the last poll on them: down is to the device, up is
+from it. It is what the switch counts on that port, so it includes other gear behind the port. It is
+Unknown when neither end says which interface it is. With many wires close together, a label moves
+along its wire, or is left out when there is no room. Devices without a usable location are at the bottom, under Not defined.
 **Arrange** lets you add, rename and remove places and move devices: drag one, or click several
 (or find them and choose Select) and then "Put here" on the placement. A place with devices in it
 can't be removed. **PDF** downloads the whole diagram, whatever is typed in the search box, followed by
@@ -368,9 +372,21 @@ table, hop by hop, with a column per target.
 * Green: no loss. Amber: some, red: 10% or more. Many routers answer only some of the probes but
   pass everything on; loss that doesn't show further on isn't counted. A hop that never answers
   gets a ghost and is called Ghosting.
-* Hops that are SNMP devices or nodes with a comment are shown by name. Hover for the details.
+* Hops that are SNMP devices or nodes with a comment are shown by name. Hover for the details,
+  among them the AS number, name and prefix of a public address. For those the hub asks
+  [Team Cymru](https://www.team-cymru.com/ip-asn-mapping) over DNS, once a day per address; private
+  addresses are never sent. They show a few seconds after the first round.
 * When the target doesn't answer, the trace ends in a red cross behind the last router that did.
 * Read-only users can't start a trace.
+
+**Ping** pings one target every second from an agent, until **Stop**, 1000 pings, or two and a half
+minutes after the page is closed or out of reach (closing the page normally stops it at once). Each
+answer is a dot; hover for its time. The first five are grey and set the average. After that an
+answer at or below the average is green, up to 2% above it a lighter green, up to 5% amber, and
+slower than that red, darker the slower. A bomb is a ping without an answer within two seconds. If
+none of the first five is answered, the next five set the average. *Max* is the 95th percentile:
+95 of 100 answers were that fast or faster. The time is measured on the agent. On a LAN, where an
+answer takes a fraction of a millisecond, 5% is very little and many dots are red.
 
 The agent installer puts trippy next to the agent. An agent that was updated with **Update agent**
 gets it from the hub on its first trace. On Linux it needs `CAP_NET_RAW`, which the installer gives
@@ -814,6 +830,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.47.0 | **Ping** in Network tools: a continuous ping from any agent, a coloured dot per answer and a bomb per loss, with count, minimum, average and 95th percentile. Traceroute shows the **AS number** of a hop on hover, and its jitter is right when probes are lost. **Buildings**: the wires of the device under the mouse show their traffic. Update the agents too. |
 | 0.46.2 | Traceroute: a hop that never answers is a ghost, "Ghosting". When the hub can't be reached it says so and goes on once it is back, in place of "Something went wrong". The Network tools icon is now beside the theme switch. |
 | 0.46.1 | A device's details name the **upstream switch** and port; those of a switch or router name the ones it is connected to. The default targets of the traceroute are now a setting on the hub (**Settings > Network tools**). |
 | 0.46.0 | **Network tools**, a new app (the spanner in the menu). Its first tool is a live visual traceroute from any agent to up to three targets, with [trippy](https://trippy.rs). The hub hands trippy to Linux and Windows agents. **System information** says whether trippy is installed. The Connectivity SLA and speed test widgets show one site at a time, 20 seconds each. |

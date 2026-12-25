@@ -133,3 +133,6 @@ const Cameras WebSocketAction = 211
 
 // NetTrace traces a route with trippy (fork addition).
 const NetTrace WebSocketAction = 212
+
+// NetPing runs a continuous ping (fork addition).
+const NetPing WebSocketAction = 213

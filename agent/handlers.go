@@ -12,6 +12,7 @@ import (
 	cameraent "github.com/henrygd/beszel/internal/entities/camera"
 	fieldent "github.com/henrygd/beszel/internal/entities/field"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
+	"github.com/henrygd/beszel/internal/entities/netping"
 	traceent "github.com/henrygd/beszel/internal/entities/nettrace"
 	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
 	speedtestent "github.com/henrygd/beszel/internal/entities/speedtest"
@@ -91,6 +92,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.Cameras, &CamerasHandler{})
 	registry.Register(common.Speedtest, &SpeedtestHandler{})
 	registry.Register(common.NetTrace, &NetTraceHandler{})
+	registry.Register(common.NetPing, &NetPingHandler{})
 
 	return registry
 }
@@ -529,6 +531,21 @@ func (h *NetTraceHandler) Handle(hctx *HandlerContext) error {
 		return err
 	}
 	res, err := nettrace.Run(context.Background(), req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(res, hctx.RequestID)
+}
+
+// NetPingHandler starts, reads or stops a continuous ping (fork addition).
+type NetPingHandler struct{}
+
+func (h *NetPingHandler) Handle(hctx *HandlerContext) error {
+	var req netping.Request
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	res, err := hctx.Agent.netPinger.Handle(req)
 	if err != nil {
 		return err
 	}

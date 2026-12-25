@@ -7,6 +7,11 @@ export interface Wire {
 	how: "lldp" | "cdp" | "mac"
 	/** something that isn't polled can be in between */
 	near?: boolean
+	/** bytes per second from a to b and back, when one of the ends counts them */
+	ab?: number
+	ba?: number
+	/** bits per second */
+	speed?: number
 }
 
 export interface Box {
@@ -63,3 +68,34 @@ export function wireKind(w: Wire, a: WireEnd, b: WireEnd): WireKind {
 }
 
 export const toAccessPoint = (a: WireEnd, b: WireEnd) => a?.category === "ap" || b?.category === "ap"
+
+/** the traffic of a wire as seen from one of its ends */
+export function trafficOf(w: Wire, id: string) {
+	return w.a === id ? { out: w.ab, in: w.ba } : { out: w.ba, in: w.ab }
+}
+
+const overlap = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+/**
+ * Puts a label on each wire: halfway, or else as near to it as there is room, so that the
+ * labels don't cover each other. point gives the place at a share (0 to 1) of a wire.
+ */
+export function placeLabels(count: number, point: (wire: number, share: number) => { x: number; y: number }, size: { w: number; h: number }, avoid: Box[]) {
+	const taken = [...avoid]
+	const at = (i: number, share: number): Box & { x: number; y: number } => {
+		const { x, y } = point(i, share) // of an SVG point, which can't be spread
+		return { x, y, left: x - size.w / 2, right: x + size.w / 2, top: y - size.h / 2, bottom: y + size.h / 2 }
+	}
+	return Array.from({ length: count }, (_, i) => {
+		for (let away = 0; away <= 0.42; away += 0.03) {
+			for (const share of away ? [0.5 - away, 0.5 + away] : [0.5]) {
+				const box = at(i, share)
+				if (!taken.some((t) => overlap(t, box))) {
+					taken.push(box)
+					return { x: box.x, y: box.y }
+				}
+			}
+		}
+		return null // no room: better none than a heap
+	})
+}

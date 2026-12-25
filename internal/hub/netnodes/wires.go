@@ -23,6 +23,9 @@ type Wire struct {
 	// Near: the port has B behind it, but other gear too: something that isn't polled, or
 	// doesn't tell what it has on its ports, can be in between
 	Near bool `json:"near,omitempty"`
+	// the interfaces, 0 when not known
+	AIf uint32 `json:"-"`
+	BIf uint32 `json:"-"`
 }
 
 // Known is what the hub knows of a polled device besides its tables, which only network gear
@@ -72,7 +75,7 @@ func connections(devs []*devTables, device string) (out []Wire) {
 		case w.A:
 			out = append(out, w)
 		case w.B:
-			w.A, w.B, w.APort, w.BPort = w.B, w.A, w.BPort, w.APort
+			w.A, w.B, w.APort, w.BPort, w.AIf, w.BIf = w.B, w.A, w.BPort, w.APort, w.BIf, w.AIf
 			out = append(out, w)
 		}
 	}
@@ -442,7 +445,7 @@ func wires(devs []*devTables) []Wire {
 
 	out := make([]Wire, 0, len(edges))
 	for _, e := range edges {
-		out = append(out, Wire{A: e.a.id, B: e.b.id, APort: e.aPort, BPort: e.bPort, How: e.how, Near: e.near})
+		out = append(out, Wire{A: e.a.id, B: e.b.id, APort: e.aPort, BPort: e.bPort, How: e.how, Near: e.near, AIf: e.aIf, BIf: e.bIf})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]

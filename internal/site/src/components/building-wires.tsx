@@ -1,7 +1,9 @@
+import { Trans } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { atom } from "nanostores"
-import { useLayoutEffect, useMemo, useRef, useState } from "react"
-import { type Box, type Wire, type WireEnd, type WireKind, spread, toAccessPoint, wireKind, wirePath } from "@/lib/wires"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type Box, type Wire, type WireEnd, type WireKind, placeLabels, spread, toAccessPoint, trafficOf, wireKind, wirePath } from "@/lib/wires"
+import { formatBps } from "@/lib/snmp"
 import { cn } from "@/lib/utils"
 
 /**
@@ -18,6 +20,9 @@ const COLOR: Record<WireKind, string> = {
 	told: "stroke-sky-600 dark:stroke-sky-400",
 	mac: "stroke-amber-500 dark:stroke-amber-400",
 }
+
+/** room for a label with the traffic of a wire */
+const LABEL = { w: 146, h: 20 }
 
 interface Drawn {
 	wire: Wire
@@ -125,6 +130,32 @@ export function BuildingWires({
 			/>
 		)
 	}
+	// what goes through each wire, on the wire
+	const [labels, setLabels] = useState<({ x: number; y: number } | null)[]>([])
+	const paths = mine.map((d) => d.path).join("|")
+	useEffect(() => {
+		const el = svg.current?.parentElement
+		if (!el || !paths) return setLabels([])
+		const lines = paths.split("|").map((d) => {
+			const p = document.createElementNS("http://www.w3.org/2000/svg", "path")
+			p.setAttribute("d", d)
+			return { p, length: p.getTotalLength() }
+		})
+		const place = () => {
+			const origin = el.getBoundingClientRect()
+			const local = (e: Element) => {
+				const r = e.getBoundingClientRect()
+				return { left: r.left - origin.left - 4, right: r.right - origin.left + 4, top: r.top - origin.top - 4, bottom: r.bottom - origin.top + 4 }
+			}
+			// not under the details of the device, which open above it
+			const open = [...document.querySelectorAll("[data-radix-popper-content-wrapper]")].map(local)
+			setLabels(placeLabels(lines.length, (i, share) => lines[i].p.getPointAtLength(lines[i].length * share), LABEL, open))
+		}
+		place()
+		const later = [150, 400, 800].map((ms) => setTimeout(place, ms))
+		return () => later.forEach(clearTimeout)
+	}, [paths])
+
 	const layer = "pointer-events-none absolute inset-0"
 	return (
 		<>
@@ -151,6 +182,33 @@ export function BuildingWires({
 						)
 					})}
 				</svg>
+			)}
+			{mine.length > 0 && (
+				<div className={cn(layer, "z-[4]")} aria-hidden>
+					{mine.map((d, i) => {
+						const at = labels[i]
+						if (!at) return null
+						const t = trafficOf(d.wire, active)
+						return (
+							<div
+								key={i}
+								className="absolute flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full border bg-popover px-1.5 text-[0.65rem] font-medium tabular-nums leading-4 shadow-sm"
+								style={{ left: at.x, top: at.y, transform: "translate(-50%, -50%)" }}
+							>
+								{t.in === undefined || t.out === undefined ? (
+									<span className="text-muted-foreground">
+										<Trans>Unknown</Trans>
+									</span>
+								) : (
+									<>
+										<span className="text-blue-600 dark:text-sky-400">↓ {formatBps(t.in)}</span>
+										<span className="text-emerald-600 dark:text-emerald-400">↑ {formatBps(t.out)}</span>
+									</>
+								)}
+							</div>
+						)
+					})}
+				</div>
 			)}
 		</>
 	)

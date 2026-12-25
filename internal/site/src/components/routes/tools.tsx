@@ -3,14 +3,18 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
 import { GhostIcon, LoaderCircleIcon, PlayIcon, RouteIcon, ServerIcon, SquareIcon, TriangleAlertIcon, XIcon } from "lucide-react"
+import { atom } from "nanostores"
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { $router, Link } from "@/components/router"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
+import { AgentSelect, useAgent } from "@/components/tools/agent-select"
+import { PingTool } from "@/components/tools/ping-tool"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { isReadOnlyUser, pb } from "@/lib/api"
 import {
@@ -31,7 +35,7 @@ import {
 import { $allSystemsById } from "@/lib/stores"
 import { cn } from "@/lib/utils"
 
-/** Network tools (fork addition). The first one is a traceroute with trippy, run by an agent. */
+/** Network tools (fork addition), run by an agent: a traceroute with trippy, and a ping. */
 export default memo(function Tools() {
 	const { t } = useLingui()
 	useEffect(() => {
@@ -39,9 +43,23 @@ export default memo(function Tools() {
 	}, [t])
 	return (
 		<>
-			<div className="grid gap-4">
-				<TraceTool />
-			</div>
+			{/* the tools stay as they are, and go on, while another one is shown */}
+			<Tabs defaultValue="trace" className="grid gap-4">
+				<TabsList className="w-fit">
+					<TabsTrigger value="trace">
+						<Trans>Traceroute</Trans>
+					</TabsTrigger>
+					<TabsTrigger value="ping">
+						<Trans>Ping</Trans>
+					</TabsTrigger>
+				</TabsList>
+				<TabsContent value="trace" forceMount className="mt-0 data-[state=inactive]:hidden">
+					<TraceTool />
+				</TabsContent>
+				<TabsContent value="ping" forceMount className="mt-0 data-[state=inactive]:hidden">
+					<PingTool />
+				</TabsContent>
+			</Tabs>
 			<FooterRepoLink />
 		</>
 	)
@@ -54,6 +72,12 @@ interface Known {
 	vendor?: string
 	system: string
 }
+/** the network an address belongs to */
+interface Asn {
+	asn: string
+	name?: string
+	prefix?: string
+}
 interface Run {
 	target: string
 	trace?: Trace
@@ -61,6 +85,9 @@ interface Run {
 	/** the hub itself didn't answer: it is tried again */
 	away?: boolean
 }
+/** by address; what is learned in one trace is good for the next */
+const $asn = atom<Record<string, Asn>>({})
+
 type Protocol = "icmp" | "udp" | "tcp"
 
 const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-4)"]
@@ -79,10 +106,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function TraceTool() {
 	const { t } = useLingui()
-	const systems = useStore($allSystemsById)
-	const agents = useMemo(() => Object.values(systems).sort((a, b) => a.name.localeCompare(b.name)), [systems])
+	const { agents, systems, system, setChosen } = useAgent()
 	const [text, setText] = useState("")
-	const [chosen, setChosen] = useState("")
 	const [protocol, setProtocol] = useState<Protocol>("icmp")
 	const [port, setPort] = useState("")
 	const [problem, setProblem] = useState("")
@@ -92,7 +117,6 @@ function TraceTool() {
 	const [from, setFrom] = useState("")
 	const [active, setActive] = useState(0)
 	const session = useRef(0)
-	const system = chosen || (agents.find((a) => a.status === "up") ?? agents[0])?.id || ""
 
 	// the targets to start with are a setting of the hub
 	useEffect(() => {
@@ -141,7 +165,7 @@ function TraceTool() {
 						continue
 					}
 					try {
-						const r = await pb.send<{ result: TraceResult; known: Record<string, Known> }>("/api/beszel/tools/trace", {
+						const r = await pb.send<{ result: TraceResult; known: Record<string, Known>; asn?: Record<string, Asn> }>("/api/beszel/tools/trace", {
 							method: "POST",
 							body: { ...body, target, rounds },
 							requestKey: null,
@@ -150,6 +174,7 @@ function TraceTool() {
 						failures = 0
 						rounds = ROUNDS
 						setKnown((k) => ({ ...k, ...r.known }))
+						$asn.set({ ...$asn.get(), ...r.asn })
 						update((x) => ({ ...x, error: undefined, away: false, trace: addReport(x.trace, r.result) }))
 					} catch (e) {
 						if (session.current !== me) return
@@ -210,18 +235,7 @@ function TraceTool() {
 					spellCheck={false}
 					autoCapitalize="none"
 				/>
-				<Select value={system} onValueChange={setChosen}>
-					<SelectTrigger className="h-9 w-48" aria-label={t`Agent`}>
-						<SelectValue placeholder={t`Agent`} />
-					</SelectTrigger>
-					<SelectContent>
-						{agents.map((a) => (
-							<SelectItem key={a.id} value={a.id} disabled={a.status !== "up"}>
-								{a.name}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
+				<AgentSelect agents={agents} system={system} setChosen={setChosen} />
 				<Select value={protocol} onValueChange={(v) => setProtocol(v as Protocol)}>
 					<SelectTrigger className="h-9 w-24" aria-label={t`Protocol`}>
 						<SelectValue />
@@ -499,16 +513,19 @@ function NodeShell({ above, dot, title, sub, extra, faint, beside }: { above?: s
 /** every address that answered at a hop */
 function Hosts({ hop, known }: { hop: Hop; known: Record<string, Known> }) {
 	const systems = useStore($allSystemsById)
+	const asns = useStore($asn)
 	return (
 		<div className="grid gap-0.5">
 			{hop.hosts.map((x) => {
 				const k = known[x.ip]
+				const net = asns[x.ip]
 				return (
 					<div key={x.ip}>
 						<div className="font-medium">
 							{[k?.name, x.ip].filter(Boolean).join(" · ")}
 							{x.name && <span className="font-normal text-muted-foreground"> · {x.name}</span>}
 						</div>
+						{net && <div className="text-xs">{[`AS${net.asn}`, net.name, net.prefix].filter(Boolean).join(" · ")}</div>}
 						{k && <div className="text-xs text-muted-foreground">{t`Known from ${systems[k.system]?.name ?? ""}`}</div>}
 					</div>
 				)
@@ -522,9 +539,14 @@ function Numbers({ hop, health }: { hop: Hop; health: Health }) {
 	return (
 		<span>
 			<Trans>
-				{formatMs(hop.avg)} ms on average, {formatMs(hop.best)} to {formatMs(hop.worst)}, jitter {formatMs(hop.jitter)} · {loss.toFixed(0)}% loss
-				({hop.recv} of {hop.sent})
+				{formatMs(hop.avg)} ms on average, {formatMs(hop.best)} to {formatMs(hop.worst)} · {loss.toFixed(0)}% loss ({hop.recv} of {hop.sent})
 			</Trans>
+			{hop.jitterOf > 1 && (
+				<>
+					{" · "}
+					<Trans>jitter {formatMs(hop.jitter)} ms</Trans>
+				</>
+			)}
 			{loss > 0 && health === "good" && (
 				<>
 					<br />

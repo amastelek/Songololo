@@ -29,6 +29,8 @@ export interface TraceResult {
 /** a hop over all the rounds so far; series has the average of each report, null when all were lost */
 export interface Hop extends TraceHop {
 	series: (number | null)[]
+	/** the answers that the jitter is of */
+	jitterOf: number
 }
 export interface Trace {
 	target: string
@@ -49,6 +51,9 @@ export function parseTargets(text: string) {
 	]
 }
 
+/** trippy counts a lost probe as one of 0 ms for the jitter, so only a report without loss has it right */
+const steady = (h: TraceHop) => (h.recv && h.recv === h.sent ? h.recv : 0)
+
 /** adds a report to what there is; a target that now has another address starts again */
 export function addReport(trace: Trace | undefined, r: TraceResult): Trace {
 	const old = trace?.ip === r.ip ? trace.hops : []
@@ -64,7 +69,7 @@ export function addReport(trace: Trace | undefined, r: TraceResult): Trace {
 		}
 		const point = b.recv ? b.avg : null
 		if (!a) {
-			hops.push({ ...b, series: [point] })
+			hops.push({ ...b, series: [point], jitterOf: steady(b) })
 			continue
 		}
 		const recv = a.recv + b.recv
@@ -77,7 +82,8 @@ export function addReport(trace: Trace | undefined, r: TraceResult): Trace {
 			recv,
 			last: b.recv ? b.last : a.last,
 			avg: recv ? (a.avg * a.recv + b.avg * b.recv) / recv : 0,
-			jitter: recv ? (a.jitter * a.recv + b.jitter * b.recv) / recv : 0,
+			jitter: a.jitterOf + steady(b) ? (a.jitter * a.jitterOf + b.jitter * steady(b)) / (a.jitterOf + steady(b)) : 0,
+			jitterOf: a.jitterOf + steady(b),
 			best: !a.recv ? b.best : b.recv ? Math.min(a.best, b.best) : a.best,
 			worst: Math.max(a.worst, b.worst),
 			series: [...a.series, point].slice(-KEEP),

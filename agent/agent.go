@@ -72,6 +72,7 @@ type Agent struct {
 	systemdManager            *systemdManager                                       // Manages systemd services
 	monitorManager            *MonitorManager                                       // Manages network monitors
 	storagePoolManager        *StoragePoolManager                                   // Manages storage pool and dataset data
+	netPinger                 *netPinger                                            // Continuous pings for Network tools (fork addition)
 	packageUpdates            *packageUpdatesManager                                // Checks for pending package updates
 	lastHubRequest            atomic.Int64                                          // Wall clock Unix nanoseconds of the last hub stats request
 }
@@ -139,6 +140,7 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	agent.proxmoxManager = newProxmoxManager()
 
 	// initialize SNMP poller; it stays idle until the hub syncs targets
+	agent.netPinger = newNetPinger()
 	agent.snmpManager = newSnmpManager()
 	agent.snmpManager.idle = func() bool { return agent.hubIdleFor(monitorIdleTimeout) }
 	agent.fieldDevices = field.NewManager()

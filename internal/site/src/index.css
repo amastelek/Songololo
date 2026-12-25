@@ -263,3 +263,13 @@
 		animation: none;
 	}
 }
+
+/* a ping that has just come in */
+@keyframes trace-new {
+	from {
+		transform: scale(0);
+	}
+}
+.trace-new {
+	animation: trace-new 0.25s ease-out;
+}

@@ -113,7 +113,7 @@ func TestConnections(t *testing.T) {
 	devs := func() []*devTables {
 		return []*devTables{gear("core", map[uint32][]string{1: {"access", "pdu"}}), gear("access", map[uint32][]string{1: {"core"}, 5: {"pdu"}}), pdu, pdu2}
 	}
-	want := []Wire{{A: "pdu", B: "access", BPort: "p5", How: "mac"}}
+	want := []Wire{{A: "pdu", B: "access", BPort: "p5", How: "mac", BIf: 5}}
 	require.Equal(t, want, connections(devs(), "pdu"))
 	require.Equal(t, want, connections(devs(), "pdu2"))
 	require.Len(t, connections(devs(), "access"), 2)

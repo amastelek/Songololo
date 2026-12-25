@@ -18,6 +18,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/entities/hostif"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
+	"github.com/henrygd/beszel/internal/entities/netping"
 	"github.com/henrygd/beszel/internal/entities/nettrace"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
 	"github.com/henrygd/beszel/internal/entities/snmp"
@@ -699,6 +700,20 @@ func (sys *System) Trace(req nettrace.Request) (nettrace.Result, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 	defer cancel()
 	err := sys.request(ctx, common.NetTrace, req, &out)
+	return out, err
+}
+
+// SupportsPing says whether the agent has the continuous ping (fork addition).
+func (sys *System) SupportsPing() bool {
+	return !sys.getAgentVersion().LT(beszel.MinVersionPing)
+}
+
+// Ping starts, reads or stops a continuous ping on the agent (fork addition).
+func (sys *System) Ping(req netping.Request) (netping.Response, error) {
+	var out netping.Response
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.NetPing, req, &out)
 	return out, err
 }
 

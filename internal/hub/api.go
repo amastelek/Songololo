@@ -227,6 +227,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/hubinfo", h.hubInfoRoute)
 	apiAuth.GET("/speedtest", h.speedtestRoute)
 	apiAuth.POST("/tools/trace", h.traceRoute) // Network tools (fork addition)
+	apiAuth.POST("/tools/ping", h.pingRoute)
 	apiAuth.GET("/tools/settings", h.toolSettingsRoute)
 	apiAuth.PUT("/tools/settings", h.toolSettingsRoute)
 	apiAuth.POST("/speedtest/run", h.speedtestRoute)

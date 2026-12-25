@@ -6,6 +6,7 @@ package hub
 import (
 	"encoding/json"
 	"ganigeorgiev.com/pocketbase/dbx"
+	"github.com/henrygd/beszel/internal/entities/snmp"
 	"net/http"
 	"slices"
 	"sort"
@@ -117,9 +118,57 @@ func (h *Hub) knownDevices() ([]knownDevice, []netnodes.Known, error) {
 	return rows, known, nil
 }
 
+// trafficWire is a wire with what goes through it, in bytes per second at the last poll.
+type trafficWire struct {
+	netnodes.Wire
+	AtoB  *uint64 `json:"ab,omitempty"`
+	BtoA  *uint64 `json:"ba,omitempty"`
+	Speed uint64  `json:"speed,omitempty"` // bits per second
+}
+
+// addTraffic takes the traffic from the interface at one of the ends. Most devices that aren't
+// network gear are only known by the port of the switch.
+func (h *Hub) addTraffic(wires []trafficWire) {
+	var ids []any
+	for _, w := range wires {
+		ids = append(ids, w.A, w.B)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	var rows []struct {
+		Device     string `db:"device"`
+		Interfaces string `db:"interfaces"`
+	}
+	if h.DB().Select("device", "COALESCE(interfaces, '') AS interfaces").From("snmp_nodes").
+		Where(dbx.And(dbx.In("device", ids...), dbx.HashExp{"status": "up"})).All(&rows) != nil {
+		return
+	}
+	ports := make(map[string]map[uint32]snmp.Interface, len(rows))
+	for _, r := range rows {
+		var list []snmp.Interface
+		if json.Unmarshal([]byte(r.Interfaces), &list) != nil {
+			continue
+		}
+		m := make(map[uint32]snmp.Interface, len(list))
+		for _, i := range list {
+			m[i.Index] = i
+		}
+		ports[r.Device] = m
+	}
+	for i := range wires {
+		w := &wires[i]
+		if p, ok := ports[w.A][w.AIf]; ok && w.AIf != 0 {
+			w.AtoB, w.BtoA, w.Speed = &p.OutBps, &p.InBps, p.Speed
+		} else if p, ok := ports[w.B][w.BIf]; ok && w.BIf != 0 {
+			w.AtoB, w.BtoA, w.Speed = &p.InBps, &p.OutBps, p.Speed
+		}
+	}
+}
+
 // GET /api/beszel/wires: how the polled devices are connected, for the Buildings page.
 func (h *Hub) listWires(e *core.RequestEvent) error {
-	out := []netnodes.Wire{}
+	out := []trafficWire{}
 	if h.netNodes == nil {
 		return e.JSON(http.StatusOK, out)
 	}
@@ -134,9 +183,10 @@ func (h *Hub) listWires(e *core.RequestEvent) error {
 	}
 	for _, w := range h.netNodes.Wires(known) {
 		if seen[w.A] && seen[w.B] {
-			out = append(out, w)
+			out = append(out, trafficWire{Wire: w})
 		}
 	}
+	h.addTraffic(out)
 	return e.JSON(http.StatusOK, out)
 }
 

@@ -10,6 +10,7 @@ import (
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel"
+	"github.com/henrygd/beszel/internal/entities/netping"
 	"github.com/henrygd/beszel/internal/entities/nettrace"
 )
 
@@ -56,7 +57,52 @@ func (h *Hub) traceRoute(e *core.RequestEvent) error {
 	if err != nil {
 		return agentError(e, err)
 	}
-	return e.JSON(http.StatusOK, map[string]any{"result": res, "known": h.knownHosts(e.Auth, body.System, res)})
+	var ips []string
+	for _, hop := range res.Hops {
+		for _, host := range hop.Hosts {
+			ips = append(ips, host.IP)
+		}
+	}
+	return e.JSON(http.StatusOK, map[string]any{"result": res, "known": h.knownHosts(e.Auth, body.System, res), "asn": h.asns.get(ips)})
+}
+
+// pingRoute handles POST /api/beszel/tools/ping: start, state or stop.
+func (h *Hub) pingRoute(e *core.RequestEvent) error {
+	if e.Auth == nil || e.Auth.GetString("role") == "readonly" {
+		return e.ForbiddenError("Read-only users can't run network tools", nil)
+	}
+	var body struct {
+		System string `json:"system"`
+		netping.Request
+	}
+	if err := e.BindBody(&body); err != nil {
+		return e.BadRequestError("Invalid request", err)
+	}
+	if body.Op == netping.Start {
+		target, err := nettrace.CheckTarget(body.Target)
+		if err != nil {
+			return e.BadRequestError(err.Error(), err)
+		}
+		body.Target = target
+	}
+	system, err := h.snmpSystem(e, body.System)
+	if err != nil {
+		return err
+	}
+	if !system.HasVersion() {
+		return e.BadRequestError("The agent hasn't reported to the hub yet, try again in a minute", nil)
+	}
+	if !system.SupportsPing() {
+		return e.BadRequestError("This agent is older than "+beszel.MinVersionPing.String()+"; use Update agent in its menu", nil)
+	}
+	res, err := system.Ping(body.Request)
+	if err != nil {
+		return agentError(e, err)
+	}
+	if res.Results == nil {
+		res.Results = []int32{}
+	}
+	return e.JSON(http.StatusOK, res)
 }
 
 // toolSums returns the sha256 of a tool per platform the hub has it for.

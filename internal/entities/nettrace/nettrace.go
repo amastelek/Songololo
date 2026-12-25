@@ -53,16 +53,24 @@ type Result struct {
 
 var hostRe = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*\.?$`)
 
+// CheckTarget cleans up what was typed as a target: an address or a host name.
+func CheckTarget(target string) (string, error) {
+	target = strings.TrimSpace(target)
+	target = strings.TrimSuffix(strings.TrimPrefix(target, "["), "]")
+	if target == "" {
+		return "", errors.New("no target")
+	}
+	if net.ParseIP(target) == nil && (len(target) > 253 || !hostRe.MatchString(target)) {
+		return "", errors.New(target + " is not an address or a host name")
+	}
+	return target, nil
+}
+
 // Check cleans up a request and says what is wrong with it. The target ends up on a command
 // line, so it is only ever an address or a host name.
-func (r *Request) Check() error {
-	r.Target = strings.TrimSpace(r.Target)
-	r.Target = strings.TrimSuffix(strings.TrimPrefix(r.Target, "["), "]")
-	if r.Target == "" {
-		return errors.New("no target")
-	}
-	if net.ParseIP(r.Target) == nil && (len(r.Target) > 253 || !hostRe.MatchString(r.Target)) {
-		return errors.New(r.Target + " is not an address or a host name")
+func (r *Request) Check() (err error) {
+	if r.Target, err = CheckTarget(r.Target); err != nil {
+		return err
 	}
 	r.Rounds = min(max(r.Rounds, 1), MaxRounds)
 	switch r.Protocol = strings.ToLower(r.Protocol); r.Protocol {
