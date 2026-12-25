@@ -1,7 +1,7 @@
 import { useStore } from "@nanostores/react"
 import { atom } from "nanostores"
 import { useLayoutEffect, useMemo, useRef, useState } from "react"
-import { type Box, type Wire, spread, wirePath } from "@/lib/wires"
+import { type Box, type Wire, type WireEnd, type WireKind, spread, toAccessPoint, wireKind, wirePath } from "@/lib/wires"
 import { cn } from "@/lib/utils"
 
 /**
@@ -12,13 +12,28 @@ import { cn } from "@/lib/utils"
 /** the snmp_devices id under the mouse or the keyboard focus */
 export const $wiredDevice = atom("")
 
+const COLOR: Record<WireKind, string> = {
+	loose: "stroke-violet-600 dark:stroke-violet-400",
+	switches: "stroke-emerald-600 dark:stroke-emerald-400",
+	told: "stroke-sky-600 dark:stroke-sky-400",
+	mac: "stroke-amber-500 dark:stroke-amber-400",
+}
+
 interface Drawn {
 	wire: Wire
 	path: string
 }
 
 /** fills the element it is in, which holds the diagram */
-export function BuildingWires({ wires, shown }: { wires: Wire[]; shown: (id: string) => boolean }) {
+export function BuildingWires({
+	wires,
+	shown,
+	end,
+}: {
+	wires: Wire[]
+	shown: (id: string) => boolean
+	end: (id: string) => WireEnd
+}) {
 	const svg = useRef<SVGSVGElement>(null)
 	const active = useStore($wiredDevice)
 	const [boxes, setBoxes] = useState<Map<string, Box>>(new Map())
@@ -91,18 +106,25 @@ export function BuildingWires({ wires, shown }: { wires: Wire[]; shown: (id: str
 
 	const mine = active ? drawn.filter((d) => d.wire.a === active || d.wire.b === active) : []
 	const far = [...new Set(mine.map((d) => (d.wire.a === active ? d.wire.b : d.wire.a)))]
-	const line = (d: Drawn, i: number, front: boolean) => (
-		<path
-			key={i}
-			d={d.path}
-			fill="none"
-			strokeWidth={front ? 2.25 : 1.4}
-			strokeDasharray={d.wire.near ? "4 4" : undefined}
-			strokeLinecap="round"
-			className={cn(d.wire.how === "mac" ? "stroke-amber-500 dark:stroke-amber-400" : "stroke-sky-600 dark:stroke-sky-400")}
-			opacity={front ? 1 : shown(d.wire.a) || shown(d.wire.b) ? (active ? 0.15 : 0.6) : 0.07}
-		/>
-	)
+	const line = (d: Drawn, i: number, front: boolean) => {
+		const [a, b] = [end(d.wire.a), end(d.wire.b)]
+		const kind = wireKind(d.wire, a, b)
+		const dotted = toAccessPoint(a, b)
+		const width = (front ? 2.25 : 1.4) + (kind === "switches" ? 0.8 : 0) + (dotted ? 0.8 : 0)
+		return (
+			<path
+				key={i}
+				d={d.path}
+				fill="none"
+				strokeWidth={width}
+				// no length and a round end make a dot
+				strokeDasharray={dotted ? `0 ${width * 2.4}` : d.wire.near ? "6 5" : undefined}
+				strokeLinecap="round"
+				className={COLOR[kind]}
+				opacity={front ? 1 : shown(d.wire.a) || shown(d.wire.b) ? (active ? 0.15 : 0.6) : 0.07}
+			/>
+		)
+	}
 	const layer = "pointer-events-none absolute inset-0"
 	return (
 		<>

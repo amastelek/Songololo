@@ -1,6 +1,9 @@
 package nodeevents
 
 import (
+	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,10 +19,13 @@ type Probes struct {
 }
 
 type probe struct {
-	device  bool // pings an SNMP device: its own events say when it is down
-	failing bool
-	since   int64
-	flap    flap
+	device   bool // pings an SNMP device: its own events say when it is down
+	camera   bool // told of only when it did answer before, and after two lost pings
+	lost     int
+	answered bool // a camera, at some time
+	failing  bool
+	since    int64
+	flap     flap
 }
 
 func NewProbes() *Probes { return &Probes{state: map[string]*probe{}} }
@@ -29,6 +35,7 @@ func (ps *Probes) Results(app core.App, systemId string, results map[string]moni
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	now := time.Now().UnixMilli()
+	cameras := map[string][]Event{}
 	for id, r := range results {
 		if r.TotalCount <= 0 {
 			continue
@@ -48,18 +55,33 @@ func (ps *Probes) Results(app core.App, systemId string, results map[string]moni
 			var n int
 			_ = app.DB().NewQuery("SELECT COUNT(*) FROM snmp_devices WHERE LTRIM(ping, '-') = {:id}").Bind(dbx.Params{"id": id}).Row(&n)
 			p.device = n > 0
+			_ = app.DB().NewQuery("SELECT COUNT(*) FROM camera_pings WHERE LTRIM(ping, '-') = {:id}").Bind(dbx.Params{"id": id}).Row(&n)
+			if p.camera = n > 0 && !p.device; p.camera && !p.failing {
+				_ = app.DB().NewQuery("SELECT COUNT(*) FROM network_monitor_stats WHERE monitor = {:id} AND success_count > 0").Bind(dbx.Params{"id": id}).Row(&n)
+				p.answered = n > 0
+			}
 			ps.state[id] = p
 		}
 		if p.device {
 			continue
 		}
 		failing := r.SuccessCount == 0
+		if p.camera {
+			if !failing {
+				p.answered, p.lost = true, 0
+			} else if p.lost++; !p.failing && (!p.answered || p.lost < 2) {
+				continue
+			}
+		}
 		if failing == p.failing {
 			continue
 		}
 		kind, text := ProbeDown, "probe gets no answer"
 		if !failing {
 			kind, text = ProbeUp, "probe is answered again after "+duration((now-p.since)/1000)
+		}
+		if p.camera {
+			text = strings.Replace(strings.Replace(text, "probe gets no answer", "camera doesn't answer pings", 1), "probe is answered", "camera answers", 1)
 		}
 		p.failing, p.since = failing, now
 		switch p.flap.change(now) {
@@ -79,6 +101,30 @@ func (ps *Probes) Results(app core.App, systemId string, results map[string]moni
 		} else if m.Target != "" && m.Target != name {
 			text += " (" + m.Target + ")"
 		}
+		if p.camera {
+			cameras[kind] = append(cameras[kind], Event{systemId, kind, id, name, text})
+			continue
+		}
 		Save(app, Event{systemId, kind, id, name, text})
+	}
+	// a switch that fails takes many along: one event for them
+	for kind, list := range cameras {
+		if len(list) <= 3 {
+			Save(app, list...)
+			continue
+		}
+		text := "don't answer pings"
+		if kind == ProbeUp {
+			text = "answer pings again"
+		}
+		names := make([]string, 0, len(list))
+		for _, e := range list {
+			names = append(names, e.Name)
+		}
+		slices.Sort(names)
+		if len(names) > 5 {
+			names = append(names[:5], fmt.Sprintf("and %d more", len(list)-5))
+		}
+		Save(app, Event{systemId, kind, "", fmt.Sprintf("%d cameras", len(list)), text + ": " + strings.Join(names, ", ")})
 	}
 }

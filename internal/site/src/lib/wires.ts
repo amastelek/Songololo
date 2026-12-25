@@ -49,3 +49,17 @@ export function spread(count: number, top: number, bottom: number): number[] {
 	const step = count > 1 ? Math.min(3, (bottom - top - 6) / (count - 1)) : 0
 	return Array.from({ length: count }, (_, i) => mid + (i - (count - 1) / 2) * step)
 }
+
+/** what decides the colour of a wire, the first that applies */
+export type WireKind = "loose" | "switches" | "told" | "mac"
+
+/** the ends as they are on the page: their category, and whether they have a place */
+export type WireEnd = { category: string; placed: boolean } | undefined
+
+export function wireKind(w: Wire, a: WireEnd, b: WireEnd): WireKind {
+	if (!a?.placed || !b?.placed) return "loose"
+	if (a.category === "switch" && b.category === "switch") return "switches"
+	return w.how === "mac" ? "mac" : "told"
+}
+
+export const toAccessPoint = (a: WireEnd, b: WireEnd) => a?.category === "ap" || b?.category === "ap"

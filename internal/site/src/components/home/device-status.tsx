@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro"
 import { CircleHelpIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pb } from "@/lib/api"
@@ -46,6 +47,8 @@ export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 			<div className="text-muted-foreground">{[d.host, ...d.alts].join(", ")}</div>
 			<div className={cn("font-medium", TEXT[d.rag])}>{d.reasons?.join(". ") || t`Up`}</div>
 			{d.status === "up" && d.uptime > 0 && <div>{t`Uptime ${uptime(d.uptime)}`}</div>}
+			{/* a camera: the switch port it is on */}
+			{d.devType === "camera" && !d.device && d.location && <div>{d.location}</div>}
 			{p?.never ? (
 				<div className="text-muted-foreground">{t`Doesn't answer pings`}</div>
 			) : p ? (
@@ -58,8 +61,7 @@ export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 	)
 }
 
-function Category({ c }: { c: StatusCategory }) {
-	const label = deviceTypeLabels[c.type]?.() ?? t`Other`
+function Category({ c, icon, label = deviceTypeLabels[c.type]?.() ?? t`Other` }: { c: StatusCategory; icon?: React.ReactNode; label?: string }) {
 	const count = (r: Rag) => c.devices.filter((d) => d.rag === r).length
 	const parts = (
 		[
@@ -73,8 +75,8 @@ function Category({ c }: { c: StatusCategory }) {
 		<div className="flex items-center gap-1">
 			<Tooltip>
 				<TooltipTrigger asChild>
-					<span className={cn("inline-flex [&_svg]:text-current", TEXT[c.rag])} role="img" aria-label={label}>
-						{c.type === "other" ? <CircleHelpIcon className="size-3.5" /> : <DeviceTypeIcon type={c.type} className="size-3.5" />}
+					<span className={cn("inline-flex items-center gap-1 [&_svg]:text-current [&>*]:pointer-events-none", TEXT[c.rag])} role="img" aria-label={label}>
+						{icon ?? (c.type === "other" ? <CircleHelpIcon className="size-3.5" /> : <DeviceTypeIcon type={c.type} className="size-3.5" />)}
 					</span>
 				</TooltipTrigger>
 				<TooltipContent>
@@ -108,30 +110,67 @@ function Category({ c }: { c: StatusCategory }) {
 	)
 }
 
-export function DeviceStatusBar() {
-	const [list, setList] = useState<DeviceStatus[] | null>(null)
+/** the devices of an address, again every half minute */
+function useStatuses(path: string) {
+	const [list, setList] = useState<DeviceStatus[]>([])
 	useEffect(() => {
 		const load = () =>
 			pb
-				.send<DeviceStatus[]>("/api/beszel/device-status", { requestKey: "device-status" })
+				.send<DeviceStatus[]>(path, { requestKey: path })
 				.then(setList)
 				.catch(() => {})
 		load()
 		const i = setInterval(load, 30_000)
 		return () => clearInterval(i)
-	}, [])
-	const categories = useMemo(() => statusCategories(list ?? [], Object.keys(deviceTypeLabels), snmpDeviceType), [list])
-	if (categories.length === 0) return null
+	}, [path])
+	return list
+}
+
+function StatusRow({ label, children }: { label: string; children: React.ReactNode }) {
 	return (
 		<div className="mb-4 rounded-lg border bg-card overflow-hidden flex items-stretch">
-			<div className="flex items-center justify-center min-w-[5.3rem] px-3 py-2 bg-muted/50 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground shrink-0 border-e">
-				RAG
+			<div className="flex items-center justify-center min-w-[6.5rem] whitespace-nowrap px-3 py-2 bg-muted/50 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground shrink-0 border-e">
+				{label}
 			</div>
-			<div className="flex flex-1 min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 py-2">
-				{categories.map((c) => (
-					<Category key={c.type} c={c} />
-				))}
-			</div>
+			<div className="flex flex-1 min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 py-2">{children}</div>
 		</div>
+	)
+}
+
+export function DeviceStatusBar() {
+	const list = useStatuses("/api/beszel/device-status")
+	const categories = useMemo(() => statusCategories(list, Object.keys(deviceTypeLabels), snmpDeviceType), [list])
+	if (categories.length === 0) return null
+	return (
+		<StatusRow label="RAG INFRA">
+			{categories.map((c) => (
+				<Category key={c.type} c={c} />
+			))}
+		</StatusRow>
+	)
+}
+
+/** the same for the cameras among the nodes, by maker, from their pings */
+export function IotStatusBar() {
+	const list = useStatuses("/api/beszel/iot-status")
+	const icons = useVendorIcons()
+	const makers = useMemo(() => statusCategories(list, [...new Set(list.map((d) => d.vendor))].sort(), (d) => d.vendor), [list])
+	if (makers.length === 0) return null
+	return (
+		<StatusRow label="RAG IOT">
+			{makers.map((c) => (
+				<Category
+					key={c.type}
+					c={c}
+					label={`${c.type} · ${deviceTypeLabels.camera?.() ?? ""}`}
+					icon={
+						<>
+							<DeviceTypeIcon type="camera" className="size-3.5" />
+							<VendorIcon vendor={c.type} code={c.devices[0]?.icon} icons={icons} />
+						</>
+					}
+				/>
+			))}
+		</StatusRow>
 	)
 }

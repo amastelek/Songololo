@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.41.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.42.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -190,7 +190,9 @@ a table of all devices.
 **Wires.** The Buildings page draws how the devices are connected; the Wires button hides them. Hover
 a device to bring its wires to the front and to see each port. Blue is what a device reports over
 LLDP or CDP. Amber is worked out from the MAC tables: a device is connected to the switch port that
-has learned its MAC address, unless another polled switch is in between. Dashed means the port has
+has learned its MAC address, unless another polled switch is in between. Green and thicker is from
+switch to switch, and violet goes to a device under Not defined, whichever way they are known.
+Dotted goes to an access point. Dashed means the port has
 more devices behind it, so something that isn't polled can be in between. A device stays without a
 wire when no polled switch has its MAC address on a port. The tables are read every 10 minutes, so
 after a hub start it takes that long before every wire is there.
@@ -254,6 +256,18 @@ adding them. The status below the tickers is worked out from the SNMP poll and t
   device restarted in the last hour, or it reports a critical alarm.
 - Green: all is well. A device that never answers pings is judged on SNMP alone.
 - Grey: no poll in the last 15 minutes.
+
+**Camera pings (RAG IOT).** Nodes made by Hikvision or Dahua get a ping monitor every 5 minutes in
+the group Cameras, from the agent whose switches see them. The monitor has the name of your comment
+on the node, or else the maker and address, and follows the camera to another address. Delete a
+monitor and that camera stays away. `DEVICE_PINGS=false` stops these too.
+
+- Red: the last two pings weren't answered.
+- Amber: the last ping wasn't answered, or a quarter of the last hour's.
+- Grey: no recent ping, or it has never answered one.
+
+To keep the Nodes ticker quiet, a camera is only reported after two lost pings and when it has
+answered before, and more than three at once are one event.
 
 **Vulnerability report.** The **Report** button on the Nodes page makes a PDF of the top five
 vulnerabilities per node with a short description and mitigation. The hub looks the CVE
@@ -682,6 +696,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.42.0 | **RAG IOT**: every Hikvision and Dahua camera among the nodes gets a ping every 5 minutes, in the network monitor group Cameras, and a red, amber or green in a line of its own. The existing line is now called RAG INFRA. On the Buildings page, wires from switch to switch are green, to devices that are not defined violet, and to access points dotted. Only the hub changed. |
 | 0.41.0 | **Wires** on the Buildings page: how the SNMP devices are connected, from LLDP, CDP and the switches' MAC tables, with the ports on hover and a table in the PDF. Square D and APC are one vendor, APC. "Other" in the Node inventory widget looks like the logos beside it. Only the hub changed. |
 | 0.40.1 | The Buildings page has a PDF button: the diagram on A4, then every device in a table with address, model, serial number and status. Only the hub changed. |
 | 0.40.0 | **Buildings** page: the SNMP devices drawn in their buildings, areas and placements, with category, maker and status. Add places and drag devices into them. The location of a device can be **overridden** in its settings. All Containers moved to after Network Monitors. Only the hub changed. |

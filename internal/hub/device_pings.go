@@ -64,6 +64,9 @@ func (h *Hub) runDevicePings(stop <-chan struct{}) {
 			if features.On(features.SNMP) {
 				h.syncDevicePings(stop)
 			}
+			if features.On(features.Nodes) {
+				h.syncCameraPings(stop)
+			}
 		}
 	}
 }
@@ -155,20 +158,7 @@ func syncDevicePing(app core.App, d pingDevice) (bool, error) {
 			if err != nil {
 				return err
 			}
-			col, err := tx.FindCachedCollectionByNameOrId("network_monitors")
-			if err != nil {
-				return err
-			}
-			rec := core.NewRecord(col)
-			rec.Id = id
-			rec.Set("system", d.System)
-			rec.Set("name", freeMonitorName(tx, d, id))
-			rec.Set("target", host)
-			rec.Set("protocol", "icmp")
-			rec.Set("interval", devicePingInterval)
-			rec.Set("enabled", true)
-			rec.Set("group", group)
-			if err := tx.Save(rec); err != nil {
+			if _, err := newPingMonitor(tx, d, id, group, devicePingInterval); err != nil {
 				return err
 			}
 			added = true
@@ -178,6 +168,23 @@ func syncDevicePing(app core.App, d pingDevice) (bool, error) {
 		return err
 	})
 	return added && err == nil, err
+}
+
+func newPingMonitor(app core.App, d pingDevice, id, group string, interval int) (*core.Record, error) {
+	col, err := app.FindCachedCollectionByNameOrId("network_monitors")
+	if err != nil {
+		return nil, err
+	}
+	rec := core.NewRecord(col)
+	rec.Id = id
+	rec.Set("system", d.System)
+	rec.Set("name", freeMonitorName(app, d, id))
+	rec.Set("target", strings.TrimSpace(d.Host))
+	rec.Set("protocol", "icmp")
+	rec.Set("interval", interval)
+	rec.Set("enabled", true)
+	rec.Set("group", group)
+	return rec, app.Save(rec)
 }
 
 func updateDevicePing(app core.App, rec *core.Record, d pingDevice) error {
@@ -277,7 +284,7 @@ type deviceStatus struct {
 	Device   string `json:"device" db:"device"`
 	Location string `json:"location" db:"location"`
 	Placed   bool   `json:"placed,omitempty" db:"placed"` // location given by hand
-	Icon     string `json:"icon,omitempty" db:"-"`        // of the vendor
+	Icon     string `json:"icon,omitempty" db:"icon"`     // of the vendor
 
 	Rag     string   `json:"rag" db:"-"`
 	Reasons []string `json:"reasons,omitempty" db:"-"`
@@ -381,67 +388,14 @@ func deviceStatuses(app core.App, now time.Time) ([]*deviceStatus, error) {
 			FROM sensor_alarms WHERE cleared = 0 AND severity = 'critical' GROUP BY system, device) a ON a.device = n.device AND a.system = n.system`).All(&list); err != nil {
 		return nil, err
 	}
-	const pinged = "monitor IN (SELECT LTRIM(ping, '-') FROM snmp_devices WHERE COALESCE(ping, '') != '')"
-	var sums []struct {
-		Monitor string `db:"monitor"`
-		Type    string `db:"type"`
-		OK      int64  `db:"ok"`
-		Total   int64  `db:"total"`
-		Us      int64  `db:"us"`
-	}
-	if err := app.DB().NewQuery(`
-		SELECT monitor, type, SUM(success_count) AS ok, SUM(total_count) AS total, CAST(SUM(res_sum) AS INTEGER) AS us
-		FROM network_monitor_stats
-		WHERE ` + pinged + ` AND (type IN ('20m', '480m') OR (type = '1m' AND created > {:hour}))
-		GROUP BY monitor, type`).Bind(dbx.Params{"hour": now.Add(-time.Hour).UnixMilli()}).All(&sums); err != nil {
+	pings, err := pingHistories(app, "SELECT LTRIM(ping, '-') FROM snmp_devices WHERE COALESCE(ping, '') != ''", now)
+	if err != nil {
 		return nil, err
-	}
-	var lasts []struct {
-		Monitor string `db:"monitor"`
-		OK      int64  `db:"ok"`
-		At      int64  `db:"at"`
-	}
-	// with MAX, SQLite takes the other columns from the row that has it
-	if err := app.DB().NewQuery(`SELECT monitor, success_count AS ok, MAX(created) AS at FROM network_monitor_stats
-		WHERE ` + pinged + ` AND type = '1m' GROUP BY monitor`).All(&lasts); err != nil {
-		return nil, err
-	}
-
-	pings := map[string]*pingUp{}
-	at := map[string]int64{}
-	for _, l := range lasts {
-		pings[l.Monitor], at[l.Monitor] = &pingUp{Ok: l.OK > 0}, l.At
-	}
-	answered, sent := map[string]int64{}, map[string]int64{}
-	for _, r := range sums {
-		p := pings[r.Monitor]
-		if p == nil || r.Total <= 0 {
-			continue
-		}
-		answered[r.Monitor] += r.OK
-		percent := float64(r.OK) / float64(r.Total) * 100
-		switch r.Type {
-		case "1m":
-			sent[r.Monitor], p.Hour = r.Total, &percent
-			if r.OK > 0 {
-				p.Us = r.Us / r.OK
-			}
-		case "20m":
-			p.Day = &percent
-		case "480m":
-			p.Month = &percent
-		}
 	}
 	for _, d := range list {
-		if p := pings[d.Monitor]; p != nil && now.UnixMilli()-at[d.Monitor] < max(5*60, 3*d.Every)*1000 {
-			p.Never = answered[d.Monitor] == 0 && sent[d.Monitor] >= pingsToGiveUpOn
-			// a longer period says nothing while the monitor is younger than the shorter one
-			if age := now.Unix() - d.Since; age < 3600 {
-				p.Day, p.Month = nil, nil
-			} else if age < 24*3600 {
-				p.Month = nil
-			}
-			d.Ping = p
+		if p := pings.of(d, now); p != nil {
+			p.up.Never = p.answered == 0 && p.hourly >= pingsToGiveUpOn
+			d.Ping = p.up
 		}
 		d.rate(now)
 	}

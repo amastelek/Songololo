@@ -218,6 +218,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/sla", h.slaRoute)
 	apiAuth.GET("/inventory", h.inventoryRoute)
 	apiAuth.GET("/device-status", h.deviceStatusRoute) // red/amber/green per SNMP device (fork addition)
+	apiAuth.GET("/iot-status", h.iotStatusRoute)       // the same for cameras (fork addition)
 	apiAuth.POST("/cve-info", h.cveInfoRoute)          // vulnerability report (fork addition)
 	apiAuth.GET("/hubinfo", h.hubInfoRoute)
 	apiAuth.GET("/speedtest", h.speedtestRoute)

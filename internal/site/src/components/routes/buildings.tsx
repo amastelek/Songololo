@@ -19,7 +19,7 @@ import { type DeviceStatus, type Rag, type StatusCategory, order, statusCategori
 import { deviceTypeLabels, snmpDeviceType } from "@/lib/snmp"
 import type { LocationLevel, SnmpLocation } from "@/lib/snmp-location"
 import { cn } from "@/lib/utils"
-import { type Wire, wiresOf } from "@/lib/wires"
+import { type Wire, type WireKind, toAccessPoint, wireKind, wiresOf } from "@/lib/wires"
 import type { SnmpNodeRecord } from "@/types"
 
 /**
@@ -444,6 +444,7 @@ function writeWired(on: boolean) {
 }
 
 function Legend({ color, n, label }: { color: string; n: number; label: string }) {
+	if (n === 0) return null
 	return (
 		<span className="inline-flex items-center gap-1.5">
 			<span className={cn("h-0.5 w-4 rounded", color)} />
@@ -610,6 +611,13 @@ export default memo(() => {
 
 	const byHand = devices.some((d) => selected.has(d.id) && d.placed)
 	const matching = devices.filter(page.shown)
+	const loose = new Set(unplaced.map((d) => d.device))
+	const end = (id: string) => {
+		const d = byDevice.get(id)
+		return d && { category: d.category, placed: !loose.has(id) }
+	}
+	const kinds = wires.map((w) => wireKind(w, end(w.a), end(w.b)))
+	const count = (kind: WireKind) => kinds.filter((k) => k === kind).length
 	const unwired = devices.length - new Set(wires.flatMap((w) => [w.a, w.b])).size
 
 	return (
@@ -639,8 +647,11 @@ export default memo(() => {
 								<Trans>Where the SNMP devices are, from their location or placed by hand.</Trans>
 								{wired && !arranging && status && (
 									<span className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-										<Legend color="bg-sky-600 dark:bg-sky-400" n={wires.filter((w) => w.how !== "mac").length} label="LLDP / CDP" />
-										<Legend color="bg-amber-500 dark:bg-amber-400" n={wires.filter((w) => w.how === "mac").length} label={t`MAC tables`} />
+										<Legend color="bg-emerald-600 dark:bg-emerald-400" n={count("switches")} label={t`switch to switch`} />
+										<Legend color="bg-sky-600 dark:bg-sky-400" n={count("told")} label="LLDP / CDP" />
+										<Legend color="bg-amber-500 dark:bg-amber-400" n={count("mac")} label={t`MAC tables`} />
+										<Legend color="bg-violet-600 dark:bg-violet-400" n={count("loose")} label={t`to devices not defined`} />
+										{wires.some((w) => toAccessPoint(end(w.a), end(w.b))) && <span>{t`Dotted: access point`}</span>}
 										{wires.some((w) => w.near) && <span>{t`Dashed: maybe through another device`}</span>}
 										{unwired > 0 && <span>{t`${unwired} without a connection`}</span>}
 									</span>
@@ -694,6 +705,7 @@ export default memo(() => {
 				{wired && !arranging && (
 					<BuildingWires
 						wires={wires}
+						end={end}
 						shown={(id) => {
 							const d = byDevice.get(id)
 							return !!d && page.shown(d)

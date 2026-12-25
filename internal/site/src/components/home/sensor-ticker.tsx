@@ -170,7 +170,7 @@ export function SensorTicker() {
 	return (
 		<div className="mb-4 rounded-lg border bg-card overflow-hidden">
 			<div className="flex items-stretch">
-				<div className="flex items-center gap-1.5 px-3 py-2 bg-muted/50 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground justify-center min-w-[5.3rem] shrink-0 border-e">
+				<div className="flex items-center gap-1.5 px-3 py-2 bg-muted/50 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground justify-center min-w-[6.5rem] whitespace-nowrap shrink-0 border-e">
 					Sensors
 				</div>
 				<div className="relative flex-1 overflow-hidden group">
