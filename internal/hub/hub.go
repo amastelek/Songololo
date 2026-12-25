@@ -14,6 +14,7 @@ import (
 
 	"github.com/henrygd/beszel/internal/alerts"
 	"github.com/henrygd/beszel/internal/email"
+	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/hub/config"
 	"github.com/henrygd/beszel/internal/hub/heartbeat"
 	"github.com/henrygd/beszel/internal/hub/netnodes"
@@ -116,7 +117,11 @@ func (h *Hub) StartHub() error {
 		// Nodes ticker (fork addition)
 		watcher := nodeevents.NewWatcher()
 		watcher.Facing = h.netNodes.Facing
-		systems.NodesHook = watcher.Poll
+		alarms := nodeevents.NewAlarms(h.sendSensorAlarm)
+		systems.NodesHook = func(app core.App, systemId string, nodes []*snmp.Node) {
+			watcher.Poll(app, systemId, nodes)
+			alarms.Poll(app, systemId, nodes)
+		}
 		systems.MonitorHook = nodeevents.NewProbes().Results
 		h.netNodes.Start()
 		stopScheduler := make(chan struct{})

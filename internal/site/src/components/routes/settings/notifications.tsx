@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro"
 import { BellIcon, LoaderCircleIcon, PlusIcon, SaveIcon, Trash2Icon } from "lucide-react"
 import { type ChangeEventHandler, useEffect, useState } from "react"
 import * as v from "valibot"
+import { FeatureSwitch } from "@/components/feature-switch"
 import { prependBasePath } from "@/components/router"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -159,6 +160,19 @@ const SettingsNotificationsPage = ({ userSettings }: { userSettings: UserSetting
 							))}
 						</div>
 					)}
+				</div>
+				<Separator />
+				<div>
+					<h3 className="mb-1 text-lg font-medium flex items-center gap-3">
+						<Trans>Sensor alarms</Trans>
+						<FeatureSwitch name="sensoralerts" />
+					</h3>
+					<p className="text-sm text-muted-foreground leading-relaxed">
+						<Trans>
+							Critical alarms of SNMP devices, such as fire, water, power supplies, batteries and high temperatures, go to
+							everyone with access to the system. This switch is for all users.
+						</Trans>
+					</p>
 				</div>
 				<Separator />
 				<div className="space-y-3">

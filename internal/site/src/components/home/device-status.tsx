@@ -123,10 +123,15 @@ export function DeviceStatusBar() {
 	const categories = useMemo(() => statusCategories(list ?? [], Object.keys(deviceTypeLabels), snmpDeviceType), [list])
 	if (categories.length === 0) return null
 	return (
-		<div className="mb-4 rounded-lg border bg-card flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 py-2">
-			{categories.map((c) => (
-				<Category key={c.type} c={c} />
-			))}
+		<div className="mb-4 rounded-lg border bg-card overflow-hidden flex items-stretch">
+			<div className="flex items-center justify-center min-w-[5.3rem] px-3 py-2 bg-muted/50 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground shrink-0 border-e">
+				RAG
+			</div>
+			<div className="flex flex-1 min-w-0 flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 py-2">
+				{categories.map((c) => (
+					<Category key={c.type} c={c} />
+				))}
+			</div>
 		</div>
 	)
 }

@@ -17,10 +17,12 @@ const (
 	Bacnet    = "bacnet" // BACnet field scanning/reading (cooling and power)
 	MQTT      = "mqtt"
 	Speedtest = "speedtest" // Ookla internet speed tests
+	// SensorAlerts sends critical sensor alarms as notifications
+	SensorAlerts = "sensoralerts"
 )
 
 // All lists the switches in display order.
-var All = []string{SNMP, LLDP, Nodes, Energy, Cooling, Modbus, Bacnet, MQTT, Speedtest}
+var All = []string{SNMP, LLDP, Nodes, Energy, Cooling, Modbus, Bacnet, MQTT, Speedtest, SensorAlerts}
 
 // defaultOff lists the switches that are off until the operator turns them on.
 var defaultOff = map[string]bool{MQTT: true, Speedtest: true}

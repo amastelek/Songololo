@@ -172,6 +172,7 @@ func candidates(n *snmp.Node) []string {
 	if strings.HasPrefix(so, "1.3.6.1.4.1.14988.") || reMikroTik.MatchString(txt) {
 		c = append(c, "mikrotik")
 	}
+	c = append(c, "ups")     // the standard UPS-MIB or APC's
 	c = append(c, "printer") // one GETNEXT into the Printer MIB, any vendor
 	if strings.HasPrefix(so, "1.3.6.1.4.1.9.") {
 		c = append(c, "cisco-env")

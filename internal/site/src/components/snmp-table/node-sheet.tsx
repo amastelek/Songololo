@@ -325,7 +325,7 @@ function MetricSections({ node }: { node: SnmpNodeRecord }) {
 								</span>
 								<span className="text-nowrap">
 									{m.t || formatValue(m.v, m.u)}
-									{m.s && <span className={cn("ms-1.5 text-xs", sensorStatusClass(m.s))}>{m.s}</span>}
+									{m.s && !(m.t && m.s === "Normal") && <span className={cn("ms-1.5 text-xs", sensorStatusClass(m.s))}>{m.s}</span>}
 								</span>
 							</div>
 						))}

@@ -1,6 +1,10 @@
 package snmppoll
 
-import "github.com/henrygd/beszel/internal/entities/snmp"
+import (
+	"regexp"
+
+	"github.com/henrygd/beszel/internal/entities/snmp"
+)
 
 // AKCP environment monitors (SPX+, securityProbe, sensorProbe; enterprise 3854) expose an
 // "intelligent sensor array" under 3854.3.5.1.1, one row per sensor keyed by a multi-part
@@ -27,6 +31,9 @@ var akcpStatus = map[float64]string{
 	6: "Low critical",
 	7: "Sensor error",
 }
+
+// reSafety matches contacts that watch for fire, smoke and water.
+var reSafety = regexp.MustCompile(`(?i)\b(vesda|fire|smoke|flood|leak|water)`)
 
 // akcpNA is the value AKCP returns for a sensor slot that has no reading.
 const akcpNA = 2147483647
@@ -77,6 +84,9 @@ func akcpSensors(r *result, names, vals, units, status, online table) {
 		default:
 			// switch, dry-contact and alarm sensors (Vesda, buzzer, ...): no unit, the
 			// state is the reading
+			if st == "" && v != nil && *v != 0 && reSafety.MatchString(name) {
+				st = "Critical" // a status code not known here mustn't hide a fire or a flood
+			}
 			r.mStatus(snmp.CatHealth, "ak.s."+idx, name, v, "", st)
 		}
 	}

@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -280,8 +281,10 @@ type deviceStatus struct {
 	Polled   int64  `json:"-" db:"polled"`
 	Interval int64  `json:"-" db:"interval"`
 	Monitor  string `json:"-" db:"monitor"`
-	Every    int64  `json:"-" db:"every"` // seconds between pings
-	Since    int64  `json:"-" db:"since"` // when the monitor was made, unix seconds
+	Every    int64  `json:"-" db:"every"`  // seconds between pings
+	Since    int64  `json:"-" db:"since"`  // when the monitor was made, unix seconds
+	Alarms   int    `json:"-" db:"alarms"` // critical sensor alarms
+	Alarm    string `json:"-" db:"alarm"`  // one of them
 }
 
 // pingUp is how a device answers its pings.
@@ -320,6 +323,11 @@ func (d *deviceStatus) rate(now time.Time) {
 	if d.Snmp == snmp.StatusUp && d.Uptime > 0 && d.Uptime < rebootAmber {
 		d.Reasons = append(d.Reasons, "Restarted in the last hour")
 	}
+	if d.Alarms == 1 {
+		d.Reasons = append(d.Reasons, d.Alarm)
+	} else if d.Alarms > 1 {
+		d.Reasons = append(d.Reasons, fmt.Sprintf("%d critical sensor alarms", d.Alarms))
+	}
 	d.Rag = statusGreen
 	if len(d.Reasons) > 0 {
 		d.Rag = statusAmber
@@ -355,10 +363,13 @@ func deviceStatuses(app core.App, now time.Time) ([]*deviceStatus, error) {
 		SELECT n.id, n.system, n.name, n.host, n.status, n.devType, n.profiles, n.vendor, n.model, n.sysDescr,
 			COALESCE(n.serial, '') AS serial, COALESCE(n.base_mac, '') AS base_mac, CAST(n.uptime AS INTEGER) AS uptime,
 			n.polled, COALESCE(d.interval, 0) AS interval, COALESCE(m.id, '') AS monitor, COALESCE(m.interval, 0) AS every,
-			COALESCE(CAST(strftime('%s', substr(m.created, 1, 19)) AS INTEGER), 0) AS since
+			COALESCE(CAST(strftime('%s', substr(m.created, 1, 19)) AS INTEGER), 0) AS since,
+			COALESCE(a.alarms, 0) AS alarms, COALESCE(a.alarm, '') AS alarm
 		FROM snmp_nodes n
 		LEFT JOIN snmp_devices d ON d.id = n.device
-		LEFT JOIN network_monitors m ON m.id = LTRIM(COALESCE(d.ping, ''), '-') AND m.enabled`).All(&list); err != nil {
+		LEFT JOIN network_monitors m ON m.id = LTRIM(COALESCE(d.ping, ''), '-') AND m.enabled
+		LEFT JOIN (SELECT system, device, COUNT(*) AS alarms, MIN(label || ': ' || status) AS alarm
+			FROM sensor_alarms WHERE cleared = 0 AND severity = 'critical' GROUP BY system, device) a ON a.device = n.device AND a.system = n.system`).All(&list); err != nil {
 		return nil, err
 	}
 	const pinged = "monitor IN (SELECT LTRIM(ping, '-') FROM snmp_devices WHERE COALESCE(ping, '') != '')"

@@ -116,6 +116,9 @@ func deviceType(n *snmp.Node, c capabilities) string {
 	if isAP(n) {
 		return TypeAP
 	}
+	if contains(n.Profiles, "ups") {
+		return TypeUPS // answers a UPS MIB; other gear with a built-in UPS card matched above
+	}
 	switch {
 	case c.bridge >= 4 && n.IfTotal >= 8:
 		return TypeSwitch

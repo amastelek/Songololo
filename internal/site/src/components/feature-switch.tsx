@@ -28,6 +28,8 @@ function featureLabel(name: FeatureName) {
 			return t`BACnet scanning`
 		case "speedtest":
 			return t`internet speed tests`
+		case "sensoralerts":
+			return t`notifications of critical sensor alarms`
 		case "mqtt":
 			return t`MQTT discovery`
 	}
@@ -88,7 +90,9 @@ export function FeatureSwitch({ name, what }: { name: FeatureName; what?: ReactN
 				{!st.canEdit
 					? t`Only users who can edit can switch this`
 					: on
-						? t`Switch off ${featureLabel(name)}: the work behind this table stops`
+						? name === "sensoralerts"
+							? t`Switch off ${featureLabel(name)}`
+							: t`Switch off ${featureLabel(name)}: the work behind this table stops`
 						: t`Switch on ${featureLabel(name)}`}
 			</TooltipContent>
 		</Tooltip>
