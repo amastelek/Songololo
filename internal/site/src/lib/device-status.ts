@@ -24,6 +24,8 @@ export interface DeviceStatus {
 	placed?: boolean
 	/** built-in icon code of the vendor */
 	icon?: string
+	/** a camera the IOT app can read */
+	readable?: boolean
 	rag: Rag
 	reasons?: string[]
 	ping?: { ok: boolean; never?: boolean; us?: number; hour?: number; day?: number; month?: number }

@@ -1,7 +1,9 @@
 import { t } from "@lingui/core/macro"
-import { CircleHelpIcon } from "lucide-react"
+import { getPagePath } from "@nanostores/router"
+import { CctvIcon, CircleHelpIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
+import { $router, Link } from "@/components/router"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pb } from "@/lib/api"
@@ -34,6 +36,26 @@ function uptime(s: number) {
 	return secondsToString(s, s >= 2 * 86400 ? "day" : s >= 2 * 3600 ? "hour" : "minute")
 }
 
+/** green, and a link to the camera in the IOT app, when that can read it; else grey */
+function CameraLink({ d }: { d: DeviceStatus }) {
+	if (!d.readable) {
+		return (
+			<span className="shrink-0 text-muted-foreground/60" role="img" aria-label={t`Not readable in the IOT app`}>
+				<CctvIcon className="size-4" />
+			</span>
+		)
+	}
+	return (
+		<Link
+			href={`${getPagePath($router, "iot")}?camera=${encodeURIComponent(d.base_mac)}`}
+			className={cn("shrink-0 -m-1 p-1 rounded hover:bg-accent", TEXT.green)}
+			aria-label={t`Open in the IOT app`}
+		>
+			<CctvIcon className="size-4" />
+		</Link>
+	)
+}
+
 export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 	const p = d.ping
 	const answered = p && !p.never && [
@@ -43,7 +65,10 @@ export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 	].filter(Boolean)
 	return (
 		<div className="text-xs leading-relaxed">
-			<div className="font-semibold text-sm">{d.name}</div>
+			<div className="flex items-center justify-between gap-3">
+				<div className="font-semibold text-sm">{d.name}</div>
+				{d.devType === "camera" && !d.device && <CameraLink d={d} />}
+			</div>
 			<div className="text-muted-foreground">{[d.host, ...d.alts].join(", ")}</div>
 			<div className={cn("font-medium", TEXT[d.rag])}>{d.reasons?.join(". ") || t`Up`}</div>
 			{d.status === "up" && d.uptime > 0 && <div>{t`Uptime ${uptime(d.uptime)}`}</div>}
@@ -100,7 +125,8 @@ function Category({ c, icon, label = deviceTypeLabels[c.type]?.() ?? t`Other` }:
 								<span className={cn("block size-2.5 rounded-[2.5px]", DOT[d.rag])} />
 							</span>
 						</TooltipTrigger>
-						<TooltipContent>
+						{/* without a label the content, link and all, is there a second time for screen readers */}
+						<TooltipContent aria-label={[d.name, d.host, d.reasons?.join(". ") || t`Up`].join(", ")}>
 							<DeviceDetails d={d} />
 						</TooltipContent>
 					</Tooltip>

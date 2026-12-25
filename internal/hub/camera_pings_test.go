@@ -101,12 +101,15 @@ func TestCameraStatus(t *testing.T) {
 	cam("losing", 1, 0, 1, 0, 1, 0, 1, 1)
 	cam("silent", 0, 0, 0, 0)
 	cam("new")
+	ins("iot_devices", dbx.Params{"id": "i1", "mac": "fine", "system": camSys, "status": "ok"})
+	ins("iot_devices", dbx.Params{"id": "i2", "mac": "down", "system": camSys, "status": "offline"})
 	list, err := cameraStatuses(app, now)
 	require.NoError(t, err)
 	got := map[string]string{}
 	for _, d := range list {
 		got[d.Name] = d.Rag
 		require.Equal(t, "SW1 7", d.Location)
+		require.Equal(t, d.Name == "fine", d.Readable, d.Name)
 	}
 	require.Equal(t, map[string]string{"fine": "green", "missed": "amber", "down": "red", "losing": "amber", "silent": "none", "new": "none"}, got)
 }

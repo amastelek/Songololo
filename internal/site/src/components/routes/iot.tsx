@@ -1,7 +1,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro"
 import { getPagePath } from "@nanostores/router"
 import { ArrowDownIcon, ArrowUpIcon, CctvIcon, KeyRoundIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react"
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { DeviceWebLink } from "@/components/device-web-link"
 import { FeatureGate, FeatureSwitch } from "@/components/feature-switch"
 import { FooterRepoLink } from "@/components/footer-repo-link"
@@ -269,6 +269,9 @@ function CameraTable() {
 	const [filter, setFilter] = useState<CameraFilter>("all")
 	const [sort, setSort] = useState<{ by: CameraSort; down: boolean }>({ by: "name", down: false })
 	const [openId, setOpenId] = useState("")
+	// a link from the home page: /iot?camera=<mac> opens that camera and marks its row
+	const [linked] = useState(() => new URLSearchParams(window.location.search).get("camera") ?? "")
+	const linkedRow = useRef<HTMLTableRowElement>(null)
 
 	const load = useCallback(async () => {
 		try {
@@ -278,6 +281,17 @@ function CameraTable() {
 			setError((e as Error).message)
 		}
 	}, [])
+
+	const loaded = !!data
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once, when the list is there
+	useEffect(() => {
+		const camera = linked && data?.devices.find((c) => c.mac === linked)
+		if (!camera) return
+		linkedRow.current?.scrollIntoView({ block: "center" })
+		setOpenId(camera.id)
+		// a reload shouldn't open it again
+		window.history.replaceState(null, "", window.location.pathname)
+	}, [loaded])
 
 	const running = !!data?.total
 	useEffect(() => {
@@ -443,7 +457,11 @@ function CameraTable() {
 								const main = i?.streams?.find((s) => s.main) ?? i?.streams?.[0]
 								const down = channelsDown(c)
 								return (
-									<TableRow key={c.id} className="cursor-pointer text-sm" onClick={() => setOpenId(c.id)}>
+									<TableRow
+										key={c.id}
+										ref={c.mac === linked ? linkedRow : undefined}
+										className={cn("cursor-pointer text-sm", c.mac === linked && "bg-accent/60")}
+										onClick={() => setOpenId(c.id)}>
 										<TableCell className="px-3 py-1.5 leading-tight">
 											<div className="max-w-52 truncate">{cameraName(c) || <Unknown />}</div>
 											<DeviceWebLink host={c.ip} className="text-xs text-muted-foreground" />

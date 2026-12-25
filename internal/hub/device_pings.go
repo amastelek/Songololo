@@ -283,8 +283,9 @@ type deviceStatus struct {
 	Uptime   int64  `json:"uptime" db:"uptime"` // seconds, of the last poll
 	Device   string `json:"device" db:"device"`
 	Location string `json:"location" db:"location"`
-	Placed   bool   `json:"placed,omitempty" db:"placed"` // location given by hand
-	Icon     string `json:"icon,omitempty" db:"icon"`     // of the vendor
+	Placed   bool   `json:"placed,omitempty" db:"placed"`     // location given by hand
+	Icon     string `json:"icon,omitempty" db:"icon"`         // of the vendor
+	Readable bool   `json:"readable,omitempty" db:"readable"` // a camera the IOT app can read
 
 	Rag     string   `json:"rag" db:"-"`
 	Reasons []string `json:"reasons,omitempty" db:"-"`

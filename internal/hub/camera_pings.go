@@ -10,6 +10,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/snmp"
+	"github.com/henrygd/beszel/internal/hub/features"
 	"github.com/henrygd/beszel/internal/oui"
 )
 
@@ -206,6 +207,7 @@ func cameraStatuses(app core.App, now time.Time) ([]*deviceStatus, error) {
 	var list []*deviceStatus
 	if err := app.DB().NewQuery(`
 		SELECT c.id, m.system, m.name, m.target AS host, n.vendor, n.mac AS base_mac, n.icon,
+			EXISTS (SELECT 1 FROM iot_devices i WHERE i.mac = n.mac AND i.status = 'ok') AS readable,
 			TRIM(COALESCE(n.device_name, '') || ' ' || COALESCE(n.port, '')) AS location,
 			m.id AS monitor, m.interval AS every,
 			COALESCE(CAST(strftime('%s', substr(m.created, 1, 19)) AS INTEGER), 0) AS since
@@ -221,6 +223,7 @@ func cameraStatuses(app core.App, now time.Time) ([]*deviceStatus, error) {
 	}
 	for _, d := range list {
 		d.Snmp, d.Type = snmp.StatusUp, "camera"
+		d.Readable = d.Readable && features.On(features.IOT)
 		d.rateCamera(pings.of(d, now))
 	}
 	return list, nil
