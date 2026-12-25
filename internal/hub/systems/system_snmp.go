@@ -558,18 +558,17 @@ func SnmpTargetFromRecord(r *core.Record) snmp.Target {
 	return t
 }
 
-// GetSnmpTargetsForSystem returns the enabled SNMP devices assigned to a system.
+// GetSnmpTargetsForSystem returns the SNMP devices a system's agent polls: its own, less those
+// another agent polls, and those of the systems it stands in for (pollers.go).
 func (sm *SystemManager) GetSnmpTargetsForSystem(systemId string) ([]snmp.Target, error) {
-	if !features.On(features.SNMP) {
-		return []snmp.Target{}, nil // switched off: the agent stops polling
-	}
-	records, err := sm.hub.FindAllRecords("snmp_devices", dbx.HashExp{"system": systemId, "enabled": true})
-	if err != nil {
-		return nil, err
-	}
-	targets := make([]snmp.Target, 0, len(records))
-	for _, r := range records {
-		targets = append(targets, SnmpTargetFromRecord(r))
+	owners := append([]string{systemId}, sm.covering(systemId)...)
+	targets := []snmp.Target{}
+	for _, id := range owners {
+		own, err := sm.ownSnmpTargets(id)
+		if err != nil {
+			return nil, err
+		}
+		targets = append(targets, own...)
 	}
 	return targets, nil
 }

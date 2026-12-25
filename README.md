@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.44.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.45.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -171,7 +171,9 @@ days. It runs one probe interval (10 minutes by default) behind, so it only show
 has been measured. A probe's result holds until the next one; when no probe arrives for more
 than two intervals, the time counts as down, also when it was the agent or hub that was off.
 Put the internet links you want measured in a monitor group named
-"Internet Probe" (or "Internet Probes").
+"Internet Probe" (or "Internet Probes"). Every system has its own SLA, because agents can be at
+different sites with an internet line each; a paused system is left out. The speed test beside it
+is per system too.
 
 **Locations.** Set the SNMP location (`sysLocation`) of a device to `Building.Area.Placement`,
 such as `RandviewDC.CarrierHotel.JanitorRack`. The pin by the device's name in the SNMP table shows
@@ -341,6 +343,35 @@ For a broker that needs credentials, open it and add the username and password u
 **Credentials**; they are stored for that broker only (hidden from the API, like SNMP
 credentials) and used on every re-read. Saved brokers are re-read every 15 minutes to keep
 the overview fresh. The probe speaks MQTT 3.1.1, which nearly every broker accepts.
+
+### Several agents
+
+An SNMP device is polled by one agent. If more than one system has it in its list, the system
+that was added first polls it, and the others are its backup: **SNMP devices** shows
+*backup for ...* by those. Agents can be at different sites with the same private addresses,
+so an address alone doesn't count. A device that is added on a second system is polled there
+until it has answered once, and is then compared by serial number, MAC address or, if it has
+neither, by its description and the time it started. A backup that never got an answer is only
+matched by address when the two agents are known to share another device.
+
+When a system is down for a little over three minutes, another agent stands in for it. It needs
+no device list of its own: it gets the devices of the one that is down, and its monitors in the
+groups for device categories (Switches, Cameras and so on). What it finds is saved under the
+same devices and monitors, so graphs, energy, the status display and alarms go on. Agents known
+to be on the same network are tried first, then the oldest. An agent that doesn't find any of
+the devices within four minutes, because it is at another site, is passed over; nothing it saw
+is saved. When the first agent is back it takes over again. Both moments are in the Nodes
+ticker, and the agent icon in the SNMP table turns amber and names the stand-in.
+
+* A device the stand-in can't reach isn't reported as down; it goes grey after 15 minutes.
+* Monitors in **Internet Probe** and in groups of your own stay with their agent. Monitors you
+  add to a category group yourself are only shared between agents that are known to be on one
+  network, or when they have a public address.
+* The hourly camera readings of the IOT app, node scans, Modbus and BACnet aren't taken over.
+* A stand-in is sent the credentials of the devices, and only agents that no other user can see
+  are used. Pause a system to leave it out altogether.
+* It needs 0.45.0 on the agent that is replaced: from that version it stops polling when it
+  can't reach the hub, so a device isn't polled twice.
 
 ### Discovery
 
@@ -663,13 +694,27 @@ SVG, WebP, JPEG and GIF up to 512 KB are served; logos about 16 px high look bes
 **System information** in a system's menu (the three dots) shows the host the agent runs on:
 [fastfetch](https://github.com/fastfetch-cli/fastfetch)'s output with its logo and colours,
 as it looks in a terminal, and the agent's own summary (host name, OS, host model, kernel,
-uptime, CPU, memory, swap, root disk, local IPs, architecture, agent version). **Copy as text**
-copies it without the colours. fastfetch runs with its defaults (`--config none`), so every
+uptime, CPU, memory, swap, root disk, local IPs, architecture, agent version). **Tools** at the top
+says whether fastfetch, Ookla's speedtest and nmap are installed, and which version (agent 0.45.0).
+**Copy as text** copies it without the colours. fastfetch runs with its defaults (`--config none`), so every
 host shows the same details.
 
 On Windows the hub supplies fastfetch 2.72.0. On Linux the agent installer installs it where the
 system's package manager has it (newer releases do, some older ones don't; add `--no-fastfetch` to skip). Without it the view shows
 the agent's summary. Needs agent 0.25.0 or later.
+
+## Windows services and updates
+
+For a Windows agent (0.45.0), **Services** counts the services that run and those that start with
+Windows. One that starts with Windows but stopped with an error counts as failed. Services that
+start on demand, or on an event, and aren't running are left out. The list is read every ten
+minutes. Memory and CPU are shown for services with a process of their own.
+
+**Updates** asks the Windows Update Agent for software updates that aren't installed, so it goes
+by Windows Update or your WSUS server, whichever the computer is set to. It asks online every 12
+hours and uses what Windows has cached for the hourly checks in between. Defender definitions are
+left out, as they install themselves. Nothing is downloaded or installed.
+`PACKAGE_UPDATES_INTERVAL=0` in the agent's settings turns it off.
 
 ## Host interfaces
 
@@ -735,6 +780,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.45.0 | **One agent per device.** An SNMP device that several agents have is polled by the system added first; the others are its backup. When that agent is down for about three minutes, a connected one takes over its SNMP devices and the monitors in the category groups, with the history, status and alarms going on under the same devices ([more](#several-agents)). **Connectivity SLA and speed tests per site**: each system has its own. **Windows agents** report services and pending Windows updates. **System information** says whether fastfetch, speedtest and nmap are installed; fixed: on Linux its fastfetch window was squashed to a few lines. Update the agents too. |
 | 0.44.1 | Fixed: after adding a system, the Connectivity SLA counted the hours before its probes were there as downtime. The right figures are back after the update. Windows agents get [fastfetch](https://github.com/fastfetch-cli/fastfetch) (System information) and Ookla's speedtest from the hub, and use nmap when it is installed. On a Windows computer that has the agent, run the install command again. |
 | 0.44.0 | **Windows agents.** Add System has **Copy Windows command**: the agent comes from the hub and runs as a Windows service. **Update agent** works for them too. Update the hub with `install-hub.sh`, which now also puts the Windows agent in place. |
 | 0.43.1 | RAG IOT: the hover of a camera has a camera icon: green, and a link to the camera in the IOT app, when that can read it, else grey. Only the hub changed. |

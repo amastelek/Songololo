@@ -17,7 +17,6 @@ import (
 
 	"github.com/henrygd/beszel"
 
-	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/store"
 	"github.com/blang/semver"
@@ -58,6 +57,7 @@ type SystemManager struct {
 	realtimeSends       sync.Map                              // Realtime sends in flight, keyed by realtimeSend
 	ctx                 context.Context                       // Cancelled when the app terminates
 	cancel              context.CancelFunc                    // Cancels ctx and all child system contexts
+	pollers             pollers                               // Which agent polls what (fork addition)
 }
 
 // hubLike defines the interface requirements for the hub dependency.
@@ -386,13 +386,19 @@ func (sm *SystemManager) resetFailedSmartFetchState(systemID string) {
 	}
 }
 
-// GetMonitorConfigsForSystem returns all enabled monitor configs for a system.
+// GetMonitorConfigsForSystem returns the monitors a system's agent probes: its own enabled
+// ones, less those another agent probes, and those of the systems it stands in for (pollers.go).
 func (sm *SystemManager) GetMonitorConfigsForSystem(systemID string) ([]monitor.Config, error) {
-	var configs []monitor.Config
-	err := sm.hub.DB().
-		NewQuery("SELECT id, target, protocol, port, interval, server, skipTlsVerify, ipVersion, statusCodes FROM network_monitors WHERE system = {:system} AND enabled = true").
-		Bind(dbx.Params{"system": systemID}).
-		All(&configs)
+	covering := sm.covering(systemID)
+	configs, err := sm.ownMonitorConfigs(systemID, false)
+	for _, id := range covering {
+		if err != nil {
+			break
+		}
+		var more []monitor.Config
+		more, err = sm.ownMonitorConfigs(id, true)
+		configs = append(configs, more...)
+	}
 	return configs, err
 }
 

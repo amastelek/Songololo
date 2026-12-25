@@ -20,6 +20,7 @@ type snmpManager struct {
 	started bool
 	sem     chan struct{}
 	now     func() time.Time
+	idle    func() bool // the hub is gone: another agent may poll the devices now
 	// discovery scans address ranges for SNMP devices on request from the hub
 	discovery snmppoll.Discovery
 }
@@ -119,6 +120,9 @@ func (m *snmpManager) loop() {
 }
 
 func (m *snmpManager) dispatchDue() {
+	if m.idle != nil && m.idle() {
+		return // the targets are due at once when the hub is back
+	}
 	m.mu.Lock()
 	now := m.now()
 	var due []*snmpTarget

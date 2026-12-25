@@ -11,14 +11,18 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/henrygd/beszel/agent/nodescan"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/entities/sysinfo"
+	"github.com/shirou/gopsutil/v4/host"
 )
 
 // maxOutput caps fastfetch's output: a few KB normally.
@@ -36,6 +40,7 @@ func Collect(ctx context.Context, agentVersion string) sysinfo.Response {
 		}
 	}
 	r.Tuptime = runTuptime(ctx)
+	r.Tools = tools(ctx)
 	r.Facts = facts(agentVersion)
 	return r
 }
@@ -66,6 +71,44 @@ func runTuptime(ctx context.Context) string {
 		s = s[:8<<10]
 	}
 	return s
+}
+
+// tools reports whether the programs the agent makes use of are installed.
+func tools(ctx context.Context) []sysinfo.Tool {
+	list := []sysinfo.Tool{
+		{Name: "fastfetch", Path: findFastfetch()},
+		{Name: "speedtest", Path: utils.FindTool("speedtest")},
+		{Name: "nmap", Path: nodescan.FindNmap()},
+	}
+	var wg sync.WaitGroup
+	for i := range list {
+		t := &list[i]
+		if t.Path == "" {
+			continue
+		}
+		wg.Go(func() {
+			c, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			out, err := exec.CommandContext(c, t.Path, "--version").CombinedOutput()
+			t.Version, t.Problem = toolVersion(t.Name, string(out))
+			if err != nil && t.Version == "" {
+				t.Problem = "doesn't start: " + err.Error()
+			}
+		})
+	}
+	wg.Wait()
+	return list
+}
+
+var versionRe = regexp.MustCompile(`\d+(\.\d+)+[\w.-]*`)
+
+// toolVersion reads the version from what a tool prints for --version.
+func toolVersion(name, out string) (version, problem string) {
+	if name == "speedtest" && !strings.Contains(out, "Ookla") && strings.TrimSpace(out) != "" {
+		// speedtest-cli goes by the same name
+		problem = "not Ookla's speedtest, which the speed tests need"
+	}
+	return versionRe.FindString(out), problem
 }
 
 func findFastfetch() string {
@@ -151,6 +194,9 @@ func facts(agentVersion string) []sysinfo.Fact {
 
 func osName() string {
 	if runtime.GOOS != "linux" {
+		if platform, _, version, err := host.PlatformInformation(); err == nil && platform != "" {
+			return strings.TrimSpace(platform + " " + version)
+		}
 		return runtime.GOOS
 	}
 	vals := map[string]string{}
@@ -302,6 +348,9 @@ func swap() string {
 	m := meminfo()
 	total, free := m["SwapTotal"], m["SwapFree"]
 	if total == 0 {
+		if runtime.GOOS != "linux" {
+			return "" // not known
+		}
 		return "Disabled"
 	}
 	return usage(total-min(free, total), total)

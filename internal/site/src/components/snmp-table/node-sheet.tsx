@@ -35,6 +35,7 @@ import {
 import { deviceSample, recordTime } from "@/lib/snmp-history"
 import { $allSystemsById } from "@/lib/stores"
 import { cn, secondsToUptimeString } from "@/lib/utils"
+import { useStandIn } from "@/lib/pollers"
 import type { SnmpDeviceRecord, SnmpEnergyRecord, SnmpNodeRecord, SnmpStatsRecord } from "@/types"
 import { SnmpDeviceDialog } from "./device-dialog"
 import { PortSections } from "./node-ports"
@@ -72,6 +73,7 @@ export function SnmpNodeSheet({
 	const { toast } = useToast()
 	const base = activeNode.current
 	const [node, setNode] = useState<SnmpNodeRecord | null>(null)
+	const standInId = useStandIn(base?.system ?? "")
 	const [energy, setEnergy] = useState<SnmpEnergyRecord[]>([])
 	const [device, setDevice] = useState<SnmpDeviceRecord | null>(null)
 	const [editOpen, setEditOpen] = useState(false)
@@ -120,6 +122,7 @@ export function SnmpNodeSheet({
 	const n = node ?? base
 	if (!n) return null
 	const system = $allSystemsById.get()[n.system]
+	const standIn = standInId ? $allSystemsById.get()[standInId]?.name : ""
 	const s = n.summary ?? {}
 
 	const reported = device?.reported || t`Not defined`
@@ -138,7 +141,7 @@ export function SnmpNodeSheet({
 							deviceTypeLabels[snmpDeviceType(n)]?.(),
 							snmpKind(n),
 							n.model,
-							system ? t`polled by ${system.name}` : "",
+							system ? (standIn ? t`polled by ${standIn} while ${system.name} is down` : t`polled by ${system.name}`) : "",
 						]
 							.filter(Boolean)
 							.map((x) => ` · ${x}`)

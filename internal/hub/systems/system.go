@@ -280,6 +280,21 @@ func (sys *System) createRecords(data *system.CombinedData) (*core.Record, error
 	defer sys.recordsMu.Unlock()
 
 	hub := sys.manager.hub
+	// what it polled for others is saved apart (fork addition)
+	var nodes []*snmp.Node
+	if data.SnmpUpdated {
+		nodes = append([]*snmp.Node{}, data.Snmp...)
+	}
+	nodes, monitors, covered := sys.manager.splitCovered(sys.Id, nodes, data.Monitors)
+	data.Monitors = monitors
+	if data.SnmpUpdated {
+		data.Snmp, data.Info.Snmp = nodes, snmp.Counts(nodes)
+	}
+	for _, c := range covered {
+		if err := sys.saveCovered(c); err != nil {
+			hub.Logger().Error("Standing in", "system", c.system, "by", sys.Id, "err", err)
+		}
+	}
 	var systemRecord *core.Record
 	var rebooted bool
 	savedMonitorProbes := make(map[string]int64)

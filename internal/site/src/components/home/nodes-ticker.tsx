@@ -15,6 +15,7 @@ import {
 	RadarIcon,
 	RefreshCwIcon,
 	RotateCcwIcon,
+	ServerCogIcon,
 	TriangleAlertIcon,
 	Undo2Icon,
 	UnplugIcon,
@@ -66,12 +67,13 @@ const KINDS: Record<string, { icon: typeof PlusIcon; className: string }> = {
 	probedown: { icon: GlobeIcon, className: "text-red-600 dark:text-red-400" },
 	probeup: { icon: GlobeIcon, className: "text-green-600 dark:text-green-400" },
 	summary: { icon: ClipboardListIcon, className: "text-sky-600 dark:text-sky-400" },
+	standin: { icon: ServerCogIcon, className: "text-amber-600 dark:text-amber-400" },
 	speedtest: { icon: GaugeIcon, className: "text-indigo-600 dark:text-indigo-400" },
 }
 
 // Fetched apart, so frequent events don't push out the ones that matter
 const GROUPS = [
-	{ kinds: ["reboot", "down", "up", "added", "removed", "conflict", "change", "probedown", "probeup"], hours: 24, max: 30 },
+	{ kinds: ["reboot", "down", "up", "added", "removed", "conflict", "change", "probedown", "probeup", "standin"], hours: 24, max: 30 },
 	{ kinds: ["portdown", "portup"], hours: 24, max: 15 },
 	{ kinds: ["scan"], hours: 24, max: 8 },
 	{ kinds: ["errors"], hours: 24, max: 8 },

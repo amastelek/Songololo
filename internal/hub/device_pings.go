@@ -92,6 +92,7 @@ func (h *Hub) syncDevicePings(stop <-chan struct{}) {
 		slog.Error("Device pings", "err", err)
 		return
 	}
+	h.removeStandbyPings()
 	added := 0
 	for _, d := range devs {
 		select {

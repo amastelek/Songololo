@@ -40,6 +40,9 @@ func (sys *System) SyncNetworkMonitors(configs []monitor.Config) error {
 
 // UpsertNetworkMonitor sends a single monitor configuration change to the agent.
 func (sys *System) UpsertNetworkMonitor(config monitor.Config, runNow bool) (*monitor.Result, error) {
+	if sys.manager.monitorIdle(config.ID) {
+		return nil, nil // another agent probes it (pollers.go)
+	}
 	resp, err := sys.syncNetworkMonitors(monitor.SyncRequest{
 		Action: monitor.SyncActionUpsert,
 		Config: config,

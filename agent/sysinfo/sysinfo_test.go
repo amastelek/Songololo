@@ -18,3 +18,16 @@ func TestFacts(t *testing.T) {
 	}
 	t.Logf("%+v fastfetch=%v err=%s", r.Facts, r.Fastfetch, r.Error)
 }
+
+func TestToolVersion(t *testing.T) {
+	for _, c := range [][4]string{
+		{"fastfetch", "fastfetch 2.72.0 (x86_64)\n", "2.72.0", ""},
+		{"nmap", "Nmap version 7.95 ( https://nmap.org )\nPlatform: i686-pc-windows-windows", "7.95", ""},
+		{"speedtest", "Speedtest by Ookla 1.2.0.84 (ea6b6773cf) Linux/x86_64-linux-musl", "1.2.0.84", ""},
+		{"speedtest", "speedtest-cli 2.1.3\nPython 3.11.2", "2.1.3", "not Ookla's speedtest, which the speed tests need"},
+	} {
+		if v, p := toolVersion(c[0], c[1]); v != c[2] || p != c[3] {
+			t.Errorf("%s: %q %q", c[1], v, p)
+		}
+	}
+}

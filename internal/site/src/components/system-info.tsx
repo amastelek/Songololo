@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro"
-import { CheckIcon, CopyIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -19,6 +19,56 @@ interface SysInfo {
 	facts: { k: string; v: string }[] | null
 	error?: string
 	tuptime?: string
+	tools?: SysTool[]
+}
+
+interface SysTool {
+	name: string
+	path?: string
+	version?: string
+	problem?: string
+}
+
+/** Whether the programs the agent makes use of are on the host. */
+function ToolsPanel({ tools }: { tools: SysTool[] }) {
+	const { t } = useLingui()
+	const uses: Record<string, string> = {
+		fastfetch: t`this page`,
+		speedtest: t`speed tests`,
+		nmap: t`node scans`,
+	}
+	return (
+		<div className="mb-6">
+			<h3 className="font-medium mb-2">
+				<Trans>Tools</Trans>
+			</h3>
+			<dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
+				{tools.map((x) => (
+					<div key={x.name} className="contents">
+						<dt className="text-muted-foreground whitespace-nowrap">{x.name}</dt>
+						<dd className="flex items-start gap-1.5">
+							{x.path && !x.problem ? (
+								<CheckIcon className="size-4 shrink-0 mt-0.5 text-green-600 dark:text-green-500" />
+							) : x.path ? (
+								<TriangleAlertIcon className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-500" />
+							) : (
+								<XIcon className="size-4 shrink-0 mt-0.5 text-red-600 dark:text-red-500" />
+							)}
+							<span className="break-all">
+								{x.path ? <Trans>Installed</Trans> : <Trans>Not installed</Trans>}
+								{x.version && ` · ${x.version}`}
+								{x.problem && ` · ${x.problem}`}
+								<span className="text-muted-foreground">
+									{" · "}
+									{x.path || <Trans>needed for {uses[x.name] ?? x.name}</Trans>}
+								</span>
+							</span>
+						</dd>
+					</div>
+				))}
+			</dl>
+		</div>
+	)
 }
 
 /** Render `tuptime` output as a pretty label/value grid (falls back to monospace). */
@@ -155,9 +205,11 @@ export function SystemInfoSheet({
 				)}
 				{!info && !error && <LoaderCircleIcon className="animate-spin size-6 opacity-60 mx-auto my-10" />}
 
+				{info?.tools && info.tools.length > 0 && <ToolsPanel tools={info.tools} />}
+
 				{rows.length > 0 && (
 					// a terminal: always dark, whatever the theme, so fastfetch's colours read as meant
-					<div className="rounded-lg bg-[#1e1e1e] text-[#e5e5e5] p-5 overflow-x-auto mb-4 shadow-inner">
+					<div className="shrink-0 rounded-lg bg-[#1e1e1e] text-[#e5e5e5] p-5 overflow-x-auto mb-4 shadow-inner">
 						<pre className="font-mono text-[0.95rem] leading-[1.4] w-max">
 							{rows.map((line, i) => (
 								<div key={i} className="min-h-[1.4em] whitespace-pre">

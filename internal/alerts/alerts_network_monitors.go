@@ -105,7 +105,7 @@ func (am *AlertManager) HandleNetworkMonitorAlerts(systemRecord *core.Record, re
 			break
 		}
 	}
-	if systemRecord.GetString("status") != "up" {
+	if !monitored(systemRecord) {
 		return nil
 	}
 	alerts := am.alertsCache.GetSystemAlerts(systemRecord.Id)
@@ -164,6 +164,14 @@ func networkMonitorTransitionPending(alerts []CachedAlertData, monitors map[stri
 	return false
 }
 
+// Covered tells whether another agent does the monitoring of a system that is down (fork
+// addition, set by the hub).
+var Covered func(systemID string) bool
+
+func monitored(system *core.Record) bool {
+	return system.GetString("status") == "up" || Covered != nil && Covered(system.Id)
+}
+
 func (am *AlertManager) evaluateNetworkMonitorAlerts(app core.App, systemID string, results map[string]monitor.Result) error {
 	var messages []AlertMessageData
 	err := app.RunInTransaction(func(tx core.App) error {
@@ -213,7 +221,7 @@ func (am *AlertManager) evaluateNetworkMonitorAlerts(app core.App, systemID stri
 					changed = true
 				}
 			}
-			if system.GetString("status") == "up" {
+			if monitored(system) {
 				name, threshold := alert.GetString("name"), alert.GetFloat("value")
 				for _, m := range monitors {
 					var obs monitorObservation

@@ -3,6 +3,7 @@ package hub
 import (
 	"math"
 	"net/http"
+	"slices"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -24,7 +25,7 @@ import (
 //     success rate, less any probes missing from the number its interval should give.
 //   - Time before a monitor was added is unknown, not downtime, also where a rollup covers it.
 //
-// The SLA is the average over time and over the monitors.
+// The SLA of a site (a system) is the average over time and over its monitors.
 
 // slaGroupMatch matches the Internet-probes group by name (the seeded default is
 // "Internet Probe"; the operator may have named it "Internet Probes").
@@ -187,50 +188,77 @@ func slaCompute(monitors []slaMonitor, from, to, nowMs int64) slaPeriod {
 	return out
 }
 
-// slaRoute answers GET /api/beszel/sla with the SLA of the last hour, 24 hours and 30 days.
-func (h *Hub) slaRoute(e *core.RequestEvent) error {
-	const inGroup = "JOIN network_monitor_groups g ON g.id = m.`group` WHERE m.enabled AND lower(g.name) LIKE {:name}"
+type slaSite struct {
+	System   string    `json:"system"`
+	Name     string    `json:"name"`
+	Monitors int       `json:"monitors"`
+	Hour     slaPeriod `json:"hour"`
+	Day      slaPeriod `json:"day"`
+	Month    slaPeriod `json:"month"`
+}
+
+// slaSites works out the SLA of every system with internet probes, the oldest first. Each
+// agent is taken to be at a site with an internet line of its own. A paused system doesn't
+// probe, so it has none.
+func slaSites(app core.App, now int64) ([]slaSite, error) {
+	const from = ` FROM network_monitors m JOIN network_monitor_groups g ON g.id = m.[[group]]
+		JOIN systems y ON y.id = m.system AND y.status != 'paused' `
+	const where = " WHERE m.enabled AND lower(g.name) LIKE {:name} "
 	name := dbx.Params{"name": slaGroupMatch}
 	var mons []struct {
 		Id       string `db:"id"`
+		System   string `db:"system"`
+		Name     string `db:"name"`
 		Interval int64  `db:"interval"`
 		Created  int64  `db:"created"`
 	}
-	if err := h.DB().NewQuery("SELECT m.id, m.interval, COALESCE(CAST(strftime('%s', substr(m.created, 1, 19)) AS INTEGER), 0) * 1000 AS created FROM network_monitors m " + inGroup).Bind(name).All(&mons); err != nil {
-		return e.InternalServerError("", err)
+	if err := app.DB().NewQuery("SELECT m.id, m.system, y.name, m.interval, COALESCE(CAST(strftime('%s', substr(m.created, 1, 19)) AS INTEGER), 0) * 1000 AS created" +
+		from + where + "ORDER BY y.created, y.id, m.id").Bind(name).All(&mons); err != nil {
+		return nil, err
 	}
 	var stats []slaStat
-	if err := h.DB().NewQuery(`
-		SELECT s.monitor, s.type, s.created, s.success_count AS sc, s.total_count AS tc
-		FROM network_monitor_stats s JOIN network_monitors m ON m.id = s.monitor ` + inGroup + `
-		AND s.type IN ('1m', '20m', '120m', '480m') ORDER BY s.created
-	`).Bind(name).All(&stats); err != nil {
-		return e.InternalServerError("", err)
+	if err := app.DB().NewQuery("SELECT s.monitor, s.type, s.created, s.success_count AS sc, s.total_count AS tc" + from +
+		"JOIN network_monitor_stats s ON s.monitor = m.id" + where + "AND s.type IN ('1m', '20m', '120m', '480m') ORDER BY s.created").Bind(name).All(&stats); err != nil {
+		return nil, err
 	}
 	byMonitor := map[string][]slaStat{}
 	for _, s := range stats {
 		byMonitor[s.Monitor] = append(byMonitor[s.Monitor], s)
 	}
-	monitors := make([]slaMonitor, 0, len(mons))
-	delay := int64(0)
-	for _, m := range mons {
-		iv := m.Interval * 1000
-		if iv <= 0 {
-			iv = defaultProbeMs
+	sites := []slaSite{}
+	for i := 0; i < len(mons); {
+		site := slaSite{System: mons[i].System, Name: mons[i].Name}
+		var monitors []slaMonitor
+		delay := int64(0)
+		for ; i < len(mons) && mons[i].System == site.System; i++ {
+			m := mons[i]
+			iv := m.Interval * 1000
+			if iv <= 0 {
+				iv = defaultProbeMs
+			}
+			delay = max(delay, iv)
+			monitors = append(monitors, slaMonitor{iv, byMonitor[m.Id], m.Created})
 		}
-		delay = max(delay, iv)
-		monitors = append(monitors, slaMonitor{iv, byMonitor[m.Id], m.Created})
-	}
-	now := time.Now().UnixMilli()
-	// stay one probe interval behind, so the newest stretch has been measured
-	to := now - min(delay, time.Hour.Milliseconds())
-	period := func(d time.Duration) slaPeriod { return slaCompute(monitors, to-d.Milliseconds(), to, now) }
-
-	return e.JSON(http.StatusOK, map[string]any{
-		"monitors": len(mons),
-		"hour":     period(time.Hour),
-		"day":      period(24 * time.Hour),
+		// stay one probe interval behind, so the newest stretch has been measured
+		to := now - min(delay, time.Hour.Milliseconds())
+		site.Monitors = len(monitors)
+		site.Hour = slaCompute(monitors, to-time.Hour.Milliseconds(), to, now)
+		site.Day = slaCompute(monitors, to-24*time.Hour.Milliseconds(), to, now)
 		// rollups are kept for 30 days: end the window there rather than an interval past it
-		"month": slaCompute(monitors, now-30*24*time.Hour.Milliseconds(), to, now),
-	})
+		site.Month = slaCompute(monitors, now-30*24*time.Hour.Milliseconds(), to, now)
+		sites = append(sites, site)
+	}
+	return sites, nil
+}
+
+// slaRoute answers GET /api/beszel/sla with the SLA of the last hour, 24 hours and 30 days
+// of each site the user can see.
+func (h *Hub) slaRoute(e *core.RequestEvent) error {
+	sites, err := slaSites(h, time.Now().UnixMilli())
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+	mine := h.ownSystems(e.Auth)
+	sites = slices.DeleteFunc(sites, func(s slaSite) bool { return !mine(s.System) })
+	return e.JSON(http.StatusOK, map[string]any{"sites": sites})
 }

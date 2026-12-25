@@ -19,6 +19,10 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
+// Covered returns the systems that are down while another agent does their monitoring (fork
+// addition, set by the hub).
+var Covered func() []string
+
 type RecordManager struct {
 	app core.App
 }
@@ -109,6 +113,15 @@ func (rm *RecordManager) CreateLongerRecords() {
 
 		if err := db.NewQuery("SELECT id FROM systems WHERE status='up'").All(&systems); err != nil {
 			return err
+		}
+		if Covered != nil {
+			for _, id := range Covered() {
+				var down RecordIds
+				if err := db.NewQuery("SELECT id FROM systems WHERE id = {:id} AND status != 'up'").Bind(dbx.Params{"id": id}).All(&down); err != nil {
+					return err
+				}
+				systems = append(systems, down...)
+			}
 		}
 
 		// loop through all active systems, time periods, and collections

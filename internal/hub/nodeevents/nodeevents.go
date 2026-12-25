@@ -35,6 +35,7 @@ const (
 	Scan    = "scan"
 	Poll    = "poll" // one record per agent, updated with every completed round
 	Speed   = "speedtest"
+	StandIn = "standin" // an agent polls for one that is down, or no longer
 
 	PortDown  = "portdown"
 	PortUp    = "portup"
@@ -138,6 +139,8 @@ type Watcher struct {
 	reported map[string]reported
 	// Facing names the network gear a device's port leads to, "" for an access port
 	Facing func(device string, ifIndex uint32) string
+	// Standby tells whether a device is left to another agent
+	Standby func(device string) bool
 }
 
 func NewWatcher() *Watcher {
@@ -355,6 +358,10 @@ func (w *Watcher) compare(systemId string, devs map[string]*device, nodes []*snm
 	var on map[string]bool
 	for id, d := range devs {
 		if seen[id] || d.removed {
+			continue
+		}
+		if w.Standby != nil && w.Standby(id) {
+			delete(devs, id) // not gone
 			continue
 		}
 		if on == nil {

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/components/ui/use-toast"
 import { isReadOnlyUser, pb } from "@/lib/api"
+import { $pollers } from "@/lib/pollers"
 import { $allSystemsById } from "@/lib/stores"
 import type { SnmpDeviceRecord } from "@/types"
 import { SnmpDeviceDialog } from "./device-dialog"
@@ -22,6 +23,7 @@ export default function SnmpDevicesList() {
 	const { t } = useLingui()
 	const { toast } = useToast()
 	const systems = useStore($allSystemsById)
+	const { standby } = useStore($pollers)
 	const [devices, setDevices] = useState<SnmpDeviceRecord[] | undefined>()
 	const [filter, setFilter] = useState("")
 	const [edit, setEdit] = useState<SnmpDeviceRecord | null>(null)
@@ -79,7 +81,7 @@ export default function SnmpDevicesList() {
 							<Trans>SNMP Devices</Trans>
 						</CardTitle>
 						<CardDescription>
-							<Trans>Poll targets and the agent that polls each one.</Trans>
+							<Trans>Poll targets and the agent that polls each one. A device that several agents have is polled by the first, the others are its backup.</Trans>
 						</CardDescription>
 					</div>
 					<div className="flex flex-wrap gap-2 ms-auto w-full md:w-auto">
@@ -155,7 +157,12 @@ export default function SnmpDevicesList() {
 									<DeviceWebLink host={d.host} />
 									{d.port ? `:${d.port}` : ""}
 								</td>
-								<td className="px-3 py-2">{systems[d.system]?.name ?? d.system}</td>
+								<td className="px-3 py-2">
+									{systems[d.system]?.name ?? d.system}
+									{d.enabled && standby[d.id] && (
+										<span className="text-muted-foreground"> · {t`backup for ${systems[standby[d.id]]?.name ?? ""}`}</span>
+									)}
+								</td>
 								<td className="px-3 py-2">{d.version === "modbus" ? "Modbus TCP" : `v${d.version}`}</td>
 								<td className="px-3 py-2">{d.interval || 60}s</td>
 								<td className="px-3 py-2 max-w-64 truncate text-muted-foreground" title={d.notes}>

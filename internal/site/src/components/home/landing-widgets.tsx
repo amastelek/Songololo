@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
 import { ArrowDownIcon, ArrowUpIcon, CircleHelpIcon, GaugeIcon, MonitorIcon, NetworkIcon, RouterIcon } from "lucide-react"
+import { useStore } from "@nanostores/react"
 import { useEffect, useMemo, useState } from "react"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
@@ -8,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pb } from "@/lib/api"
 import { deviceTypeLabels, snmpDeviceType } from "@/lib/snmp"
+import { $allSystemsById } from "@/lib/stores"
 import { cn } from "@/lib/utils"
 import type { SnmpNodeRecord, SpeedtestRecord } from "@/types"
 
@@ -68,11 +70,17 @@ interface SlaPeriod {
 	success: number
 	series: number[] | null
 }
-interface SlaResponse {
+/** each agent is at a site with an internet line of its own */
+interface SlaSite {
+	system: string
+	name: string
 	monitors: number
 	hour: SlaPeriod
 	day: SlaPeriod
 	month: SlaPeriod
+}
+interface SlaResponse {
+	sites: SlaSite[]
 }
 
 /** colour for an uptime percentage */
@@ -99,6 +107,30 @@ function SlaRow({ label, p }: { label: React.ReactNode; p: SlaPeriod }) {
 	)
 }
 
+/** a period of one of several sites */
+function SlaCell({ label, p }: { label: React.ReactNode; p: SlaPeriod }) {
+	return (
+		<div className="min-w-0">
+			<LedBars series={halve(p.series)} frac={slaFrac} max={24} segments={8} className="h-7" />
+			<div className="flex items-baseline justify-between gap-1 mt-0.5">
+				<span className="text-[0.6rem] uppercase tracking-wide text-muted-foreground">{label}</span>
+				<span className={cn("text-sm font-bold tabular-nums leading-tight", slaClass(p.sla))}>
+					{p.sla === null ? "—" : `${p.sla.toFixed(2)}%`}
+				</span>
+			</div>
+		</div>
+	)
+}
+
+/** half as many columns, the worse of each two, so a short outage still shows */
+function halve(series: number[] | null) {
+	const out: number[] = []
+	for (let i = (series?.length ?? 0) - 1; series && i >= 0; i -= 2) {
+		out.unshift(Math.min(series[i], series[i - 1] ?? series[i]))
+	}
+	return out
+}
+
 function SlaWidget() {
 	const [sla, setSla] = useState<SlaResponse | null>(null)
 	useEffect(() => {
@@ -107,21 +139,42 @@ function SlaWidget() {
 		const i = setInterval(load, 60_000)
 		return () => clearInterval(i)
 	}, [])
-	if (!sla || sla.monitors === 0) return null
+	const sites = sla?.sites ?? []
+	if (!sites.length) return null
+	const probes = sites.reduce((n, s) => n + s.monitors, 0)
 	return (
 		<Card className="px-4 py-3 flex-1 min-w-[16rem] basis-[20rem]">
 			<div className="flex items-center justify-between mb-2">
 				<span className="font-semibold text-sm">
 					<Trans>Connectivity SLA</Trans>
 				</span>
-				<span className="text-[0.65rem] text-muted-foreground">
-					<Trans>uptime · {sla.monitors} probes</Trans>
+				<span className="text-[0.65rem] text-muted-foreground truncate ps-2">
+					{sites.length === 1 ? sites[0].name : <Trans>{sites.length} sites</Trans>}
+					{" · "}
+					<Trans>{probes} probes</Trans>
 				</span>
 			</div>
-			<div className="flex flex-col gap-1.5" title={t`Last hour, 24 hours and 30 days, up to the latest completed probe`}>
-				<SlaRow label={<Trans>Hour</Trans>} p={sla.hour} />
-				<SlaRow label={<Trans>Day</Trans>} p={sla.day} />
-				<SlaRow label={<Trans>Month</Trans>} p={sla.month} />
+			<div title={t`Last hour, 24 hours and 30 days, up to the latest completed probe`}>
+				{sites.length === 1 ? (
+					<div className="flex flex-col gap-1.5">
+						<SlaRow label={<Trans>Hour</Trans>} p={sites[0].hour} />
+						<SlaRow label={<Trans>Day</Trans>} p={sites[0].day} />
+						<SlaRow label={<Trans>Month</Trans>} p={sites[0].month} />
+					</div>
+				) : (
+					<div className="flex flex-col gap-2 max-h-52 overflow-y-auto">
+						{sites.map((s) => (
+							<div key={s.system}>
+								<div className="text-xs font-medium truncate mb-1">{s.name}</div>
+								<div className="grid grid-cols-3 gap-3">
+									<SlaCell label={<Trans>Hour</Trans>} p={s.hour} />
+									<SlaCell label={<Trans>Day</Trans>} p={s.day} />
+									<SlaCell label={<Trans>Month</Trans>} p={s.month} />
+								</div>
+							</div>
+						))}
+					</div>
+				)}
 			</div>
 		</Card>
 	)
@@ -151,17 +204,29 @@ function SpeedtestWidget() {
 		return () => unsub?.()
 	}, [])
 
-	const latest = useMemo(() => (rows ?? []).find((r) => !r.error), [rows])
-	// this system's results oldest→newest, for the sparkline
-	const series = useMemo(() => {
-		if (!latest) return [] as SpeedtestRecord[]
-		return [...(rows ?? [])].filter((r) => r.system === latest.system && !r.error).reverse()
-	}, [rows, latest])
-	const dl = useMemo(() => series.map((r) => r.download), [series])
-	const ul = useMemo(() => series.map((r) => r.upload), [series])
-	const ping = useMemo(() => series.map((r) => r.ping), [series])
+	const systems = useStore($allSystemsById)
+	// every agent's results oldest→newest: each is at a site with an internet line of its own
+	const sites = useMemo(() => {
+		const bySystem = new Map<string, SpeedtestRecord[]>()
+		for (const r of rows ?? []) {
+			if (r.error) continue
+			const list = bySystem.get(r.system)
+			if (list) list.unshift(r)
+			else bySystem.set(r.system, [r])
+		}
+		return [...bySystem]
+			.map(([system, series]) => ({ system, name: systems[system]?.name ?? "", series }))
+			.sort((a, b) => a.name.localeCompare(b.name))
+	}, [rows, systems])
 
-	if (!rows || !latest) return null
+	if (!sites.length) return null
+	if (sites.length > 1) return <SpeedtestSites sites={sites} />
+	const series = sites[0].series
+	const latest = series[series.length - 1]
+	const dl = series.map((r) => r.download)
+	const ul = series.map((r) => r.upload)
+	const ping = series.map((r) => r.ping)
+
 
 	return (
 		<Card className="px-4 py-3 flex-1 min-w-[16rem] basis-[20rem]">
@@ -212,6 +277,63 @@ function SpeedtestWidget() {
 				)}
 			</div>
 		</Card>
+	)
+}
+
+/** the latest speed test of each of several sites, with its own history */
+function SpeedtestSites({ sites }: { sites: { system: string; name: string; series: SpeedtestRecord[] }[] }) {
+	return (
+		<Card className="px-4 py-3 flex-1 min-w-[16rem] basis-[20rem]">
+			<div className="flex items-center justify-between mb-2">
+				<span className="font-semibold text-sm">
+					<Trans>Latest speed test</Trans>
+				</span>
+				<span className="text-[0.65rem] text-muted-foreground">
+					<Trans>{sites.length} sites</Trans>
+				</span>
+			</div>
+			<div className="flex flex-col gap-2 max-h-52 overflow-y-auto">
+				{sites.map(({ system, name, series }) => {
+					const last = series[series.length - 1]
+					return (
+						<div key={system}>
+							<div className="flex items-baseline justify-between gap-2 mb-0.5">
+								<span className="text-xs font-medium truncate">{name}</span>
+								<span className="text-[0.65rem] text-muted-foreground shrink-0">{new Date(last.timestamp).toLocaleDateString()}</span>
+							</div>
+							<div className="flex items-center justify-between gap-3">
+								<div className="flex gap-3">
+									<SpeedValue icon={ArrowDownIcon} label={t`Down`} value={mbps(last.download)} unit="Mbps" color="var(--chart-1)" />
+									<SpeedValue icon={ArrowUpIcon} label={t`Up`} value={mbps(last.upload)} unit="Mbps" color="var(--chart-2)" />
+									<SpeedValue icon={GaugeIcon} label={t`Ping`} value={last.ping.toFixed(last.ping < 10 ? 1 : 0)} unit="ms" color="var(--chart-4)" />
+								</div>
+								{series.length > 1 && (
+									<div className="flex flex-col">
+										<SpeedSparkline dl={series.map((r) => r.download)} ul={series.map((r) => r.upload)} w={104} h={28} />
+										<PingSparkline ping={series.map((r) => r.ping)} w={104} h={14} />
+									</div>
+								)}
+							</div>
+						</div>
+					)
+				})}
+			</div>
+		</Card>
+	)
+}
+
+function SpeedValue({ icon: Icon, label, value, unit, color }: { icon: typeof GaugeIcon; label: string; value: string; unit: string; color: string }) {
+	return (
+		<div className="flex flex-col">
+			<span className="text-[0.65rem] text-muted-foreground flex items-center gap-0.5">
+				<Icon className="size-3" />
+				{label}
+			</span>
+			<span className="text-lg font-bold tabular-nums leading-tight" style={{ color }}>
+				{value}
+				<span className="text-[0.65rem] font-normal text-muted-foreground ms-0.5">{unit}</span>
+			</span>
+		</div>
 	)
 }
 

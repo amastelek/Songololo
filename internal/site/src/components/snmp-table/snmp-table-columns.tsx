@@ -27,6 +27,7 @@ import { NodeTrafficDialog } from "@/components/snmp-table/node-traffic-dialog"
 import { DeviceWebLink } from "@/components/device-web-link"
 import { sortableHeader } from "@/components/ui/data-table-settings"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useStandIn } from "@/lib/pollers"
 import { deviceTypeLabels, formatBps, formatKwh, formatWatts, snmpDeviceType, snmpKind } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
 import { cn, decimalString, hourWithSeconds, secondsToUptimeString } from "@/lib/utils"
@@ -69,6 +70,8 @@ const notAvailable = <span className="ms-1.5 text-muted-foreground">-</span>
 function NameCell({ node }: { node: SnmpNodeRecord }) {
 	const allSystems = useStore($allSystemsById)
 	const agentName = allSystems[node.system]?.name ?? ""
+	const standIn = useStandIn(node.system)
+	const standInName = standIn ? (allSystems[standIn]?.name ?? "") : ""
 	const [busy, setBusy] = useState(false)
 	const makeDoc = async (e: React.MouseEvent) => {
 		e.stopPropagation()
@@ -85,12 +88,21 @@ function NameCell({ node }: { node: SnmpNodeRecord }) {
 		<div className="ms-1 flex items-center gap-1.5 min-w-0">
 			<Tooltip>
 				<TooltipTrigger asChild>
-					<span className="text-muted-foreground shrink-0 cursor-default" aria-label={agentName}>
+					<span
+						className={cn("shrink-0 cursor-default", standInName ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}
+						aria-label={standInName || agentName}
+					>
 						<ServerIcon className="size-4" />
 					</span>
 				</TooltipTrigger>
 				<TooltipContent>
-					<Trans>Polled by {agentName}</Trans>
+					{standInName ? (
+						<Trans>
+							Polled by {standInName} while {agentName} is down
+						</Trans>
+					) : (
+						<Trans>Polled by {agentName}</Trans>
+					)}
 				</TooltipContent>
 			</Tooltip>
 			<Tooltip>

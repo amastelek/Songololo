@@ -119,6 +119,7 @@ func (h *Hub) StartHub() error {
 		// Nodes ticker (fork addition)
 		watcher := nodeevents.NewWatcher()
 		watcher.Facing = h.netNodes.Facing
+		watcher.Standby = h.sm.OnStandby
 		alarms := nodeevents.NewAlarms(h.sendSensorAlarm)
 		systems.NodesHook = func(app core.App, systemId string, nodes []*snmp.Node) {
 			watcher.Poll(app, systemId, nodes)
@@ -127,6 +128,7 @@ func (h *Hub) StartHub() error {
 		systems.MonitorHook = nodeevents.NewProbes().Results
 		h.netNodes.Start()
 		stopScheduler := make(chan struct{})
+		h.startPollers(stopScheduler)                    // who polls what (fork addition)
 		go h.runScheduler(stopScheduler)                 // weekly scan of all nodes (fork addition)
 		go h.runHostNeighbours(stopScheduler)            // agent hosts' neighbour tables (fork addition)
 		go h.runFieldChecks(stopScheduler)               // Modbus and BACnet readings (fork addition)

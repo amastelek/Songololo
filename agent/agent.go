@@ -140,6 +140,7 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 
 	// initialize SNMP poller; it stays idle until the hub syncs targets
 	agent.snmpManager = newSnmpManager()
+	agent.snmpManager.idle = func() bool { return agent.hubIdleFor(monitorIdleTimeout) }
 	agent.fieldDevices = field.NewManager()
 	agent.mqttDevices = mqttagent.NewManager()
 	agent.cameras = cameraagent.NewManager()

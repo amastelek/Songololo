@@ -140,7 +140,7 @@ func Scan(ctx context.Context, addr netip.Addr, ping PingFunc) (*nodescan.Result
 		return res, nil
 	}
 
-	nmap := findNmap()
+	nmap := FindNmap()
 	if nmap == "" {
 		res.Notes = append(res.Notes, "nmap is not installed on this agent's host; install it (or re-run the agent installer) to scan ports and vulnerabilities")
 		return res, errors.New("nmap not found")
@@ -319,7 +319,8 @@ func round2(v float64) float64 {
 
 // ---------------------------------------------------------------- nmap
 
-func findNmap() string {
+// FindNmap returns the path of nmap, "" when it isn't installed.
+func FindNmap() string {
 	places := []string{"/usr/bin/nmap", "/usr/local/bin/nmap", "/usr/sbin/nmap", "/opt/homebrew/bin/nmap"}
 	// where nmap's own installer puts it; a service may not have it in its PATH
 	for _, v := range []string{"ProgramFiles(x86)", "ProgramFiles"} {
