@@ -1,7 +1,8 @@
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
-import { ArrowDownIcon, ArrowUpIcon, CircleHelpIcon, GaugeIcon, NetworkIcon, RouterIcon, ShieldAlertIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, CircleHelpIcon, GaugeIcon, MonitorIcon, NetworkIcon, RouterIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
+import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { Card } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -158,6 +159,7 @@ function SpeedtestWidget() {
 	}, [rows, latest])
 	const dl = useMemo(() => series.map((r) => r.download), [series])
 	const ul = useMemo(() => series.map((r) => r.upload), [series])
+	const ping = useMemo(() => series.map((r) => r.ping), [series])
 
 	if (!rows || !latest) return null
 
@@ -196,15 +198,41 @@ function SpeedtestWidget() {
 							<GaugeIcon className="size-3" />
 							<Trans>Ping</Trans>
 						</span>
-						<span className="text-xl font-bold tabular-nums">
-							{latest.ping.toFixed(0)}
+						<span className="text-xl font-bold tabular-nums" style={{ color: "var(--chart-4)" }}>
+							{latest.ping.toFixed(latest.ping < 10 ? 1 : 0)}
 							<span className="text-xs font-normal text-muted-foreground ms-0.5">ms</span>
 						</span>
 					</div>
 				</div>
-				{dl.length > 1 && <SpeedSparkline dl={dl} ul={ul} />}
+				{dl.length > 1 && (
+					<div className="flex flex-col gap-1">
+						<SpeedSparkline dl={dl} ul={ul} />
+						<PingSparkline ping={ping} />
+					</div>
+				)}
 			</div>
 		</Card>
+	)
+}
+
+/** the ping of the same tests, on a scale of its own */
+function PingSparkline({ ping, w = 168, h = 22 }: { ping: number[]; w?: number; h?: number }) {
+	const pad = 3
+	const max = Math.max(...ping) || 1
+	const at = ping.map((v, i) => [pad + (i / (ping.length - 1)) * (w - pad * 2), h - pad - (v / max) * (h - pad * 2)])
+	const [lastX, lastY] = at[at.length - 1]
+	return (
+		<svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="flex-none overflow-visible" aria-hidden>
+			<polyline
+				points={at.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")}
+				fill="none"
+				stroke="var(--chart-4)"
+				strokeWidth={1.5}
+				strokeLinejoin="round"
+				strokeLinecap="round"
+			/>
+			<circle cx={lastX} cy={lastY} r={2} fill="var(--chart-4)" />
+		</svg>
 	)
 }
 
@@ -253,6 +281,8 @@ interface InventoryResponse {
 	vendors: number
 	withIp: number
 	withVulns: number
+	/** makers with the most nodes */
+	top?: { vendor: string; icon: string; count: number }[]
 }
 
 function InventoryStat({ value, label, className }: { value: number; label: React.ReactNode; className?: string }) {
@@ -267,6 +297,7 @@ function InventoryStat({ value, label, className }: { value: number; label: Reac
 /** Node-inventory roll-up: MACs, vendors, addressed hosts and vulnerable hosts (fork addition). */
 function InventoryWidget() {
 	const [inv, setInv] = useState<InventoryResponse | null>(null)
+	const icons = useVendorIcons()
 	useEffect(() => {
 		const load = () => pb.send<InventoryResponse>("/api/beszel/inventory", {}).then(setInv).catch(() => {})
 		load()
@@ -282,10 +313,10 @@ function InventoryWidget() {
 					<Trans>Node inventory</Trans>
 				</span>
 			</div>
-			<div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+			<div className="flex flex-wrap items-start gap-x-5 gap-y-3 mb-2.5">
 				<InventoryStat value={inv.macs} label={<Trans>MAC addresses</Trans>} />
 				<InventoryStat value={inv.vendors} label={<Trans>vendors</Trans>} />
-				<InventoryStat value={inv.withIp} label={<Trans>with an IP address</Trans>} />
+				<InventoryStat value={inv.withIp} label={<Trans>with an IP</Trans>} />
 				<div className="flex flex-col">
 					<span
 						className={cn(
@@ -293,14 +324,24 @@ function InventoryWidget() {
 							inv.withVulns > 0 ? "text-red-600 dark:text-red-500" : ""
 						)}
 					>
-						{inv.withVulns > 0 && <ShieldAlertIcon className="size-4" />}
+						<MonitorIcon className="size-4" />
 						{inv.withVulns.toLocaleString()}
 					</span>
 					<span className="text-[0.7rem] text-muted-foreground mt-0.5">
-						<Trans>with known vulnerabilities</Trans>
+						<Trans>Known Vulns</Trans>
 					</span>
 				</div>
 			</div>
+			{!!inv.top?.length && (
+				<div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 border-t pt-2.5">
+					{inv.top.map((v) => (
+						<span key={v.vendor} className="inline-flex items-center gap-1" title={v.vendor}>
+							<VendorIcon vendor={v.vendor} code={v.icon} icons={icons} />
+							<span className="text-base font-bold tabular-nums leading-tight">{v.count.toLocaleString()}</span>
+						</span>
+					))}
+				</div>
+			)}
 		</Card>
 	)
 }
@@ -350,7 +391,7 @@ function SnmpWidget() {
 			</div>
 			<div className="flex items-center gap-x-6 gap-y-3 mb-2.5">
 				<InventoryStat value={c.total} label={<Trans>devices</Trans>} />
-				<InventoryStat value={c.up} label={<Trans>up</Trans>} className={c.up === c.total ? "text-green-600 dark:text-green-500" : ""} />
+				<InventoryStat value={c.up} label={<Trans>up</Trans>} className={c.up === c.total ? "text-green-600 dark:text-green-500" : "text-amber-600 dark:text-amber-400"} />
 			</div>
 			<div className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t pt-2.5">
 				{/* the categories and icons of the status display below */}

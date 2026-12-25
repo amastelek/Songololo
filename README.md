@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.39.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.39.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -660,6 +660,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.39.2 | The Node inventory widget shows the logos of the five vendors with the most nodes, with their counts (random and unknown MAC addresses are left out). In the SNMP devices widget the number of devices up turns amber when some are not. The speed test widget has a line for the ping. Only the hub changed. |
 | 0.39.1 | The SNMP devices widget shows the same categories and icons as the red, amber, green status, without names (hover for them). Only the hub changed. |
 | 0.39.0 | **Locations** in the SNMP table: set a device's SNMP location to `Building.Area.Placement` and a pin by its name shows it on hover. The pin in the filter box lists the buildings, areas and placements found, to filter by. A device that is down keeps its last known location. Sensor alarms now move along in the Sensors ticker, coming back between the readings; the fixed box in front and its pop-up are gone. Speed tests show download in blue and upload in green, numbers and lines alike. Only the hub changed. |
 | 0.38.0 | **Sensor alarms**: critical and warning states of SNMP devices show grouped in the Sensors ticker, and critical ones are sent as **notifications**. New: active Liebert alarms, UPS battery state (UPS-MIB and APC), rack PDU and breaker overload, Cisco and MikroTik power supply, fan and temperature states, and a warning for sensors that stop reporting. The ticker shows contacts as OK or their status, adds Modbus and BACnet readings, leaves out set points and thresholds, and colours arrows by whether the change is good or bad. A critical alarm turns the device amber in the status display. **Update the agents too.** |
