@@ -89,7 +89,13 @@ func deleteOldSystemStats(app core.App) error {
 		query := db.Delete(collection, dbx.NewExp("type={:type} AND created<{:created}"))
 		for _, rd := range recordData {
 			if collection == "network_monitor_stats" && rd.recordType == "1m" {
-				rd.retention = 26 * time.Hour // the Connectivity SLA works from the raw probes (fork addition)
+				// the Connectivity SLA works from the raw internet probes (fork addition)
+				if _, err := db.NewQuery(`DELETE FROM network_monitor_stats WHERE type = '1m' AND created < {:hour} AND (created < {:day} OR monitor NOT IN (
+					SELECT m.id FROM network_monitors m JOIN network_monitor_groups g ON g.id = m.` + "`group`" + ` WHERE lower(g.name) LIKE 'internet prob%'))`).
+					Bind(dbx.Params{"hour": now.Add(-rd.retention).UnixMilli(), "day": now.Add(-26 * time.Hour).UnixMilli()}).Execute(); err != nil {
+					return fmt.Errorf("failed to delete from %s: %v", collection, err)
+				}
+				continue
 			}
 			if _, err := query.Bind(dbx.Params{
 				"type":    rd.recordType,

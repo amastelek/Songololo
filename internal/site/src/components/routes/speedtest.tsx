@@ -42,7 +42,10 @@ function Result({ r, latest }: { r: SpeedtestRecord; latest: boolean }) {
 	return (
 		<div className={cn("rounded-lg border p-4 min-w-0", latest ? "bg-muted/40" : "opacity-85")}>
 			<div className="flex items-center justify-between gap-2 mb-3 text-xs text-muted-foreground">
-				<span className="tabular-nums">{new Date(r.timestamp).toLocaleString()}</span>
+				<span className="tabular-nums">
+					{r.number ? `#${r.number} · ` : ""}
+					{new Date(r.timestamp).toLocaleString()}
+				</span>
 				{latest && (
 					<span className="font-medium text-foreground">
 						<Trans>Latest</Trans>

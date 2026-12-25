@@ -140,13 +140,17 @@ func (h *Hub) saveSpeedtest(systemId string, res speedtestent.Result) error {
 	rec.Set("result_url", res.ResultURL)
 	rec.Set("reason", res.Reason)
 	rec.Set("error", res.Err)
+	var number int
+	_ = h.DB().NewQuery("SELECT CAST(COALESCE(MAX(number), 0) AS INTEGER) FROM speedtest_results WHERE system = {:s}").Bind(dbx.Params{"s": systemId}).Row(&number)
+	number++
+	rec.Set("number", number)
 	if err := h.SaveNoValidate(rec); err != nil {
 		return err
 	}
 	// Nodes ticker
-	text := fmt.Sprintf("speed test: %.0f Mbps down, %.0f Mbps up, ping %.1f ms", res.Download, res.Upload, res.Ping)
+	text := fmt.Sprintf("speed test #%d: %.0f Mbps down, %.0f Mbps up, ping %.1f ms", number, res.Download, res.Upload, res.Ping)
 	if res.Err != "" {
-		text = "speed test failed: " + res.Err
+		text = fmt.Sprintf("speed test #%d failed: %s", number, res.Err)
 		if len(text) > 160 {
 			text = strings.ToValidUTF8(text[:160], "") + "..."
 		}

@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.36.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.37.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -194,6 +194,18 @@ keeps what changed for 7 days; the ticker shows the last 24 hours (spikes: 2 hou
 - The daily summary comes at 07:00 in the hub's time zone.
 - A node (MAC address) is gone when it has been missing from every table for 15 minutes, as
   switches forget quiet hosts after 5. More than five changes on one switch show as one event.
+
+**Device pings and status.** The hub gives every SNMP device a ping monitor, every minute, in
+a group for its type (Switches, Access points, ...), once its first poll shows the type. A
+device you ping already keeps its own monitor. Delete a device's monitor and it stays away;
+delete the device and its monitor goes too. `DEVICE_PINGS=false` in the hub's environment stops
+adding them. The status below the tickers is worked out from the SNMP poll and the ping:
+
+- Red: no answer to either.
+- Amber: only one of the two is answered, 5% or more of the last hour's pings are lost, or the
+  device restarted in the last hour.
+- Green: all is well. A device that never answers pings is judged on SNMP alone.
+- Grey: no poll in the last 15 minutes.
 
 **Vulnerability report.** The **Report** button on the Nodes page makes a PDF of the top five
 vulnerabilities per node with a short description and mitigation. The hub looks the CVE
@@ -622,6 +634,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.37.0 | A compact **red, amber, green status** of every SNMP device per category below the tickers, with name, uptime and pings on hover. Every SNMP device gets a **ping monitor** (every minute) in a network monitor group for its type. Speed tests are numbered. The SNMP devices widget shows every category, biggest first, so none are left out. In the SNMP table, CPU, memory, temperature, power and PoE come after the ports. |
 | 0.36.0 | The Nodes ticker also reports: links to other network gear going down, coming up or changing speed; scans finishing, with how many nodes are newly vulnerable; nodes that move to another port; IP addresses used by two devices; ports that collect errors; firmware changes; internet probes failing and recovering; and a daily summary. |
 | 0.35.4 | The Nodes table shows nodes that only have an IPv6 address in amber. A node with many IPv6 addresses no longer loses its IPv4 address, and a 169.254.x.x address is only shown when there is no better one. |
 | 0.35.3 | The Nodes ticker shows each completed SNMP poll round with its number, how many devices are up and the slowest one, and the result of each speed test. |

@@ -166,3 +166,18 @@ func TestCPUShare(t *testing.T) {
 		t.Fatalf("after wrap %v", *wrapped)
 	}
 }
+
+// virtual appliances, as run in GNS3: FortiGate's description is empty unless one is set
+func TestVirtualAppliances(t *testing.T) {
+	for name, c := range map[string]struct {
+		n    snmp.Node
+		want string
+	}{
+		"FortiGate-VM": {snmp.Node{Vendor: vendorName("1.3.6.1.4.1.12356.101.1.60", "", nil), IfTotal: 4}, TypeFirewall},
+		"MikroTik CHR": {snmp.Node{Vendor: vendorName("1.3.6.1.4.1.14988.1", "RouterOS CHR", nil), SysDescr: "RouterOS CHR", IfTotal: 4}, TypeRouter},
+	} {
+		if got := deviceType(&c.n, capabilities{services: 78, forwarding: true}); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}

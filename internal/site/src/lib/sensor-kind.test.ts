@@ -18,4 +18,5 @@ test("fold keeps a stable row and ignores filler serials", () => {
 	expect(out.map((x) => [x.id, x._altHosts])).toEqual([["1", ["10.0.0.2"]], ["3", undefined], ["4", undefined]])
 	expect(foldSnmpDuplicates([n("1", "a", "FOC1943", "", "down"), n("2", "b", "FOC1943")])[0].id).toBe("2")
 	expect(foldSnmpDuplicates([n("1", "a", "FOC1943"), n("2", "b", "FOC1943", "", "up", "b")]).length).toBe(2)
+	expect(foldSnmpDuplicates([n("1", "a", "FGVM1V0000000000"), n("2", "b", "FGVM1V0000000000")]).length).toBe(2)
 })

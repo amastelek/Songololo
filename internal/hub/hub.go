@@ -124,6 +124,7 @@ func (h *Hub) StartHub() error {
 		go h.runHostNeighbours(stopScheduler)            // agent hosts' neighbour tables (fork addition)
 		go h.runFieldChecks(stopScheduler)               // Modbus and BACnet readings (fork addition)
 		go h.runMqttChecks(stopScheduler)                // MQTT broker overview refresh (fork addition)
+		go h.runDevicePings(stopScheduler)               // ping monitors for SNMP devices (fork addition)
 		go nodeevents.RunSummaries(e.App, stopScheduler) // Nodes ticker (fork addition)
 		go h.runSpeedtestScheduler(stopScheduler)        // daily internet speed tests (fork addition)
 		// stop both before the database closes

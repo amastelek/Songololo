@@ -211,6 +211,30 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 		},
 	},
 	{
+		id: "net",
+		accessorFn: (record) => (record.netIn || 0) + (record.netOut || 0),
+		invertSorting: true,
+		meta: { label: () => t`Traffic`, Icon: ArrowDownUpIcon },
+		header: sortableHeader,
+		cell: ({ row }) => <TrafficCell node={row.original} />,
+	},
+	{
+		id: "ports",
+		accessorFn: (record) => record.ifUp,
+		invertSorting: true,
+		meta: { label: () => t`Ports up`, Icon: NetworkIcon },
+		header: sortableHeader,
+		cell: ({ row }) =>
+			row.original.ifTotal ? (
+				<span className="ms-1 tabular-nums">
+					{row.original.ifUp}
+					<span className="text-muted-foreground"> / {row.original.ifTotal}</span>
+				</span>
+			) : (
+				notAvailable
+			),
+	},
+	{
 		id: "cpu",
 		accessorFn: (record) => record.summary?.cpu,
 		invertSorting: true,
@@ -270,30 +294,6 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 				</span>
 			)
 		},
-	},
-	{
-		id: "net",
-		accessorFn: (record) => (record.netIn || 0) + (record.netOut || 0),
-		invertSorting: true,
-		meta: { label: () => t`Traffic`, Icon: ArrowDownUpIcon },
-		header: sortableHeader,
-		cell: ({ row }) => <TrafficCell node={row.original} />,
-	},
-	{
-		id: "ports",
-		accessorFn: (record) => record.ifUp,
-		invertSorting: true,
-		meta: { label: () => t`Ports up`, Icon: NetworkIcon },
-		header: sortableHeader,
-		cell: ({ row }) =>
-			row.original.ifTotal ? (
-				<span className="ms-1 tabular-nums">
-					{row.original.ifUp}
-					<span className="text-muted-foreground"> / {row.original.ifTotal}</span>
-				</span>
-			) : (
-				notAvailable
-			),
 	},
 	{
 		id: "clients",

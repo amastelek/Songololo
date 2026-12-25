@@ -1107,6 +1107,8 @@ export interface NetworkNodeRecord {
 }
 
 export interface SpeedtestRecord {
+	/** counts the agent's tests */
+	number?: number
 	id: string
 	system: string
 	timestamp: number

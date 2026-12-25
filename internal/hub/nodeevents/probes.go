@@ -16,6 +16,7 @@ type Probes struct {
 }
 
 type probe struct {
+	device  bool // pings an SNMP device: its own events say when it is down
 	failing bool
 	since   int64
 	flap    flap
@@ -44,7 +45,13 @@ func (ps *Probes) Results(app core.App, systemId string, results map[string]moni
 				Where(dbx.And(dbx.HashExp{"device": id}, dbx.In("kind", ProbeDown, ProbeUp))).OrderBy("at DESC").Limit(1).One(&last) == nil && last.Kind == ProbeDown {
 				p.failing, p.since = true, last.At
 			}
+			var n int
+			_ = app.DB().NewQuery("SELECT COUNT(*) FROM snmp_devices WHERE LTRIM(ping, '-') = {:id}").Bind(dbx.Params{"id": id}).Row(&n)
+			p.device = n > 0
 			ps.state[id] = p
+		}
+		if p.device {
+			continue
 		}
 		failing := r.SuccessCount == 0
 		if failing == p.failing {

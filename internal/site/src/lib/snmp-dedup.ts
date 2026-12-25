@@ -3,7 +3,8 @@ import type { SnmpNodeRecord } from "@/types"
 /** a serial that really identifies a chassis, not a filler like "0", "N/A" or "None" */
 function realSerial(s?: string) {
 	const v = (s ?? "").trim()
-	return v.length >= 5 && /[1-9]/.test(v) ? v.toUpperCase() : ""
+	// nor the placeholder unlicensed virtual appliances share, like FGVM0000000000
+	return v.length >= 5 && /[1-9]/.test(v) && !/0{8}/.test(v) ? v.toUpperCase() : ""
 }
 
 /**

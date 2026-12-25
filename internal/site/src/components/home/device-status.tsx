@@ -1,0 +1,132 @@
+import { t } from "@lingui/core/macro"
+import { CircleHelpIcon } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { pb } from "@/lib/api"
+import { type DeviceStatus, type Rag, type StatusCategory, statusCategories } from "@/lib/device-status"
+import { deviceTypeLabels, snmpDeviceType } from "@/lib/snmp"
+import { cn, secondsToString } from "@/lib/utils"
+
+/**
+ * Red, amber or green for every SNMP device, per category, as small as it can be read (fork
+ * addition). The colour comes from the SNMP poll and the device's ping together.
+ */
+
+const DOT: Record<Rag, string> = {
+	red: "bg-red-500 ring-1 ring-red-500/50 ring-offset-1 ring-offset-card",
+	amber: "bg-amber-500",
+	green: "bg-green-600 dark:bg-green-500",
+	none: "bg-muted-foreground/30",
+}
+const TEXT: Record<Rag, string> = {
+	red: "text-red-600 dark:text-red-400",
+	amber: "text-amber-600 dark:text-amber-400",
+	green: "text-green-600 dark:text-green-500",
+	none: "text-muted-foreground",
+}
+
+const percent = (v: number) => `${v >= 99.995 ? "100" : v.toFixed(2)}%`
+const ms = (us: number) => `${(us / 1000).toFixed(us < 10_000 ? 1 : 0)} ms`
+
+function uptime(s: number) {
+	return secondsToString(s, s >= 2 * 86400 ? "day" : s >= 2 * 3600 ? "hour" : "minute")
+}
+
+function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
+	const p = d.ping
+	const answered = p && !p.never && [
+		p.hour !== undefined && `${t`1 h`} ${percent(p.hour)}`,
+		p.day !== undefined && `${t`24 h`} ${percent(p.day)}`,
+		p.month !== undefined && `${t`30 d`} ${percent(p.month)}`,
+	].filter(Boolean)
+	return (
+		<div className="text-xs leading-relaxed">
+			<div className="font-semibold text-sm">{d.name}</div>
+			<div className="text-muted-foreground">{[d.host, ...d.alts].join(", ")}</div>
+			<div className={cn("font-medium", TEXT[d.rag])}>{d.reasons?.join(". ") || t`Up`}</div>
+			{d.status === "up" && d.uptime > 0 && <div>{t`Uptime ${uptime(d.uptime)}`}</div>}
+			{p?.never ? (
+				<div className="text-muted-foreground">{t`Doesn't answer pings`}</div>
+			) : p ? (
+				<>
+					<div>{p.ok ? (p.us ? t`Ping ${ms(p.us)}` : t`Ping answered`) : t`Ping not answered`}</div>
+					{answered && answered.length > 0 && <div>{t`Pings answered: ${answered.join(" · ")}`}</div>}
+				</>
+			) : null}
+		</div>
+	)
+}
+
+function Category({ c }: { c: StatusCategory }) {
+	const label = deviceTypeLabels[c.type]?.() ?? t`Other`
+	const count = (r: Rag) => c.devices.filter((d) => d.rag === r).length
+	const parts = (
+		[
+			["red", t`red`],
+			["amber", t`amber`],
+			["green", t`green`],
+			["none", t`no data`],
+		] as const
+	).filter(([r]) => count(r) > 0)
+	return (
+		<div className="flex items-center gap-1">
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<span className={cn("inline-flex [&_svg]:text-current", TEXT[c.rag])} role="img" aria-label={label}>
+						{c.type === "other" ? <CircleHelpIcon className="size-3.5" /> : <DeviceTypeIcon type={c.type} className="size-3.5" />}
+					</span>
+				</TooltipTrigger>
+				<TooltipContent>
+					<span className="font-semibold">{label}</span> ({c.devices.length}):{" "}
+					{parts.map(([r, name], i) => (
+						<span key={r}>
+							{i > 0 && ", "}
+							<span className={TEXT[r]}>
+								{count(r)} {name}
+							</span>
+						</span>
+					))}
+				</TooltipContent>
+			</Tooltip>
+			<div className="flex flex-wrap gap-[3px]">
+				{c.devices.map((d) => (
+					<Tooltip key={d.id}>
+						<TooltipTrigger asChild>
+							{/* the padding gives a small dot a larger area to hover */}
+							<span className="-m-[1.5px] p-[1.5px]" role="img" aria-label={`${d.name}: ${d.rag}`}>
+								<span className={cn("block size-2.5 rounded-[2.5px]", DOT[d.rag])} />
+							</span>
+						</TooltipTrigger>
+						<TooltipContent>
+							<DeviceDetails d={d} />
+						</TooltipContent>
+					</Tooltip>
+				))}
+			</div>
+		</div>
+	)
+}
+
+export function DeviceStatusBar() {
+	const [list, setList] = useState<DeviceStatus[] | null>(null)
+	useEffect(() => {
+		const load = () =>
+			pb
+				.send<DeviceStatus[]>("/api/beszel/device-status", { requestKey: "device-status" })
+				.then(setList)
+				.catch(() => {})
+		load()
+		const i = setInterval(load, 30_000)
+		return () => clearInterval(i)
+	}, [])
+	const categories = useMemo(() => statusCategories(list ?? [], Object.keys(deviceTypeLabels), snmpDeviceType), [list])
+	if (categories.length === 0) return null
+	return (
+		<div className="mb-4 rounded-lg border bg-card flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3 py-2">
+			{categories.map((c) => (
+				<Category key={c.type} c={c} />
+			))}
+		</div>
+	)
+}

@@ -53,6 +53,7 @@ func bindSnmpEvents(hub *Hub) {
 	hub.OnRecordAfterCreateSuccess("snmp_devices").BindFunc(sync)
 	hub.OnRecordAfterUpdateSuccess("snmp_devices").BindFunc(sync)
 	hub.OnRecordAfterDeleteSuccess("snmp_devices").BindFunc(func(e *core.RecordEvent) error {
+		removeDevicePing(e.App, e.Record)
 		if err := e.Next(); err != nil {
 			return err
 		}

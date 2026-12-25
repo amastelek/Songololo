@@ -460,7 +460,7 @@ func portName(i snmp.Interface) string {
 // reported twice.
 func identity(systemId string, n *snmp.Node) string {
 	switch {
-	case len(n.Serial) >= 5:
+	case len(n.Serial) >= 5 && !strings.Contains(n.Serial, "00000000"): // unlicensed virtual appliances share one
 		return systemId + "|" + n.Serial
 	case n.BaseMac != "":
 		return systemId + "|" + n.BaseMac

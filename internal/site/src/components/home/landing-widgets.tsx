@@ -312,6 +312,22 @@ function SmallStat({ value, label, className }: { value: number; label: React.Re
 	)
 }
 
+const SNMP_CATEGORIES: { id: string; types: string[]; label: () => string }[] = [
+	{ id: "ap", types: ["ap"], label: () => t`APs` },
+	{ id: "router", types: ["router"], label: () => t`routers` },
+	{ id: "firewall", types: ["firewall"], label: () => t`firewalls` },
+	{ id: "switch", types: ["switch"], label: () => t`switches` },
+	{ id: "power", types: ["pdu", "power", "meter", "ups"], label: () => t`power` },
+	{ id: "cooling", types: ["cooling", "sensor"], label: () => t`cooling & env` },
+	{ id: "gateway", types: ["gateway"], label: () => t`gateways` },
+	{ id: "printer", types: ["printer"], label: () => t`printers` },
+	{ id: "camera", types: ["camera"], label: () => t`cameras` },
+	{ id: "storage", types: ["storage"], label: () => t`storage` },
+	{ id: "server", types: ["server"], label: () => t`servers` },
+	{ id: "plc", types: ["plc"], label: () => t`PLCs` },
+	{ id: "other", types: [], label: () => t`other` },
+]
+
 /** SNMP-device roll-up: total, how many are up, and a breakdown by category (fork addition). */
 function SnmpWidget() {
 	const [nodes, setNodes] = useState<SnmpNodeRecord[] | null>(null)
@@ -325,24 +341,26 @@ function SnmpWidget() {
 					if (!(e as { isAbort?: boolean })?.isAbort) setNodes([])
 				})
 		load()
-		let unsub: (() => void) | undefined
-		pb.collection("snmp_nodes").subscribe("*", load).then((u) => {
-			unsub = u
-		})
-		return () => unsub?.()
+		// the hub replaces these records in bulk, which sends no realtime events
+		const i = setInterval(load, 60_000)
+		return () => clearInterval(i)
 	}, [])
 
 	const c = useMemo(() => {
 		const ns = nodes ?? []
-		const cat = (types: string[]) => ns.filter((n) => types.includes(snmpDeviceType(n))).length
+		const count = new Map<string, number>()
+		for (const n of ns) {
+			const type = snmpDeviceType(n)
+			const category = SNMP_CATEGORIES.find((x) => x.types.includes(type))?.id ?? "other"
+			count.set(category, (count.get(category) ?? 0) + 1)
+		}
 		return {
 			total: ns.length,
 			up: ns.filter((n) => n.status === "up").length,
-			aps: cat(["ap"]),
-			routers: cat(["router"]),
-			switches: cat(["switch"]),
-			power: cat(["pdu", "power", "meter", "ups"]),
-			cooling: cat(["cooling", "sensor"]),
+			// every category there is, the biggest first
+			categories: SNMP_CATEGORIES.map((x) => ({ ...x, n: count.get(x.id) ?? 0 }))
+				.filter((x) => x.n > 0)
+				.sort((a, b) => b.n - a.n),
 		}
 	}, [nodes])
 
@@ -355,16 +373,14 @@ function SnmpWidget() {
 					<Trans>SNMP devices</Trans>
 				</span>
 			</div>
-			<div className="flex items-center gap-x-6 gap-y-3 mb-3">
+			<div className="flex items-center gap-x-6 gap-y-3 mb-2.5">
 				<InventoryStat value={c.total} label={<Trans>devices</Trans>} />
 				<InventoryStat value={c.up} label={<Trans>up</Trans>} className={c.up === c.total ? "text-green-600 dark:text-green-500" : ""} />
 			</div>
-			<div className="flex flex-wrap items-start gap-x-5 gap-y-2.5 border-t pt-3">
-				<SmallStat value={c.aps} label={<Trans>APs</Trans>} />
-				<SmallStat value={c.routers} label={<Trans>routers</Trans>} />
-				<SmallStat value={c.switches} label={<Trans>switches</Trans>} />
-				<SmallStat value={c.power} label={<Trans>power</Trans>} />
-				<SmallStat value={c.cooling} label={<Trans>cooling & env</Trans>} />
+			<div className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t pt-2.5">
+				{c.categories.map((x) => (
+					<SmallStat key={x.id} value={x.n} label={x.label()} />
+				))}
 			</div>
 		</Card>
 	)
