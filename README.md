@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.35.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.35.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -177,6 +177,8 @@ keeps what changed for 7 days; the ticker shows the last 24 hours (spikes: 2 hou
 
 - A reboot is an uptime lower than at the previous poll. The 497-day restart of the SNMP
   uptime counter isn't one.
+- A poll round is complete when the agent has polled every device again, or after 5 minutes.
+  Each agent has one poll event with a running number, updated in place.
 - A spike is a port with more than twice its traffic of the previous poll and at least
   10 Mbps, reported at most once per port every 10 minutes. Set `NODE_SPIKE_MIN_MBPS` in the
   hub's environment to change the minimum.
@@ -610,6 +612,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.35.3 | The Nodes ticker shows each completed SNMP poll round with its number, how many devices are up and the slowest one, and the result of each speed test. |
 | 0.35.2 | The SNMP table has a display slider per device category (switches, access points, printers, ...), so you can show only the ones you want. They are remembered per browser and hidden devices are still polled; the switch by the title, now labelled Polling, is the one that stops it. |
 | 0.35.1 | The Speed test page shows the last three results of each agent above the graph instead of only the latest. |
 | 0.35.0 | A **Nodes ticker** below the sensor ticker, at 80% of its speed: reboots, SNMP devices going down, up, added or removed, nodes that are new, gone or back, traffic spikes and started scans. A **vulnerability report** (PDF) from the Nodes page. A scan of all nodes takes the ones never scanned first, then those scanned longest ago. The Nodes table shows how long a node has been seen instead of the date. The SNMP table always opens sorted by most traffic. |

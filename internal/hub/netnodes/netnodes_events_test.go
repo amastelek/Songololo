@@ -77,3 +77,29 @@ func TestWatcherAfterHubRestart(t *testing.T) {
 	require.NoError(t, app.DB().Select("kind").From("node_events").Column(&kinds))
 	require.Equal(t, []string{"reboot"}, kinds)
 }
+
+// one poll event per agent whose number goes on after a hub restart
+func TestPollEventCount(t *testing.T) {
+	app, err := pbtests.NewTestApp(t.TempDir())
+	require.NoError(t, err)
+	defer app.Cleanup()
+	polled := time.Now().UnixMilli()
+	poll := func(w *nodeevents.Watcher) {
+		polled += 60000
+		w.Poll(app, "sys000000000001", []*snmp.Node{{ID: "d1", Name: "sw1", Status: "up", Uptime: uint64(polled / 1000), Polled: polled}})
+	}
+	for range 2 { // hub starts
+		w := nodeevents.NewWatcher()
+		for range 3 {
+			poll(w)
+		}
+	}
+	var rows []struct {
+		Count int    `db:"count"`
+		Text  string `db:"text"`
+	}
+	require.NoError(t, app.DB().Select("count", "text").From("node_events").Where(dbx.HashExp{"kind": "poll"}).All(&rows))
+	require.Len(t, rows, 1)
+	require.Equal(t, 4, rows[0].Count)
+	require.Equal(t, "SNMP poll #4 completed: 1 device, all up", rows[0].Text)
+}

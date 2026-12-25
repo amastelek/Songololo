@@ -31,6 +31,8 @@ const (
 	Back    = "back"
 	Spike   = "spike"
 	Scan    = "scan"
+	Poll    = "poll" // one record per agent, updated with every completed round
+	Speed   = "speedtest"
 )
 
 const (
@@ -44,6 +46,9 @@ const (
 	spikeMaxGap = 15 * time.Minute
 	// a polled device missing from the agent's data for this long is reported
 	missingAfter = 10 * time.Minute
+	// a round counts as complete after this long, even if a device with a long interval
+	// wasn't polled in it
+	roundMax = 5 * time.Minute
 	// sysUpTime counts hundredths of a second in 32 bits and starts again after 497 days
 	uptimeWrap = float64(1<<32) / 100
 )
@@ -111,11 +116,12 @@ type device struct {
 type Watcher struct {
 	mu      sync.Mutex
 	systems map[string]map[string]*device
+	rounds  map[string]*round
 	recent  map[string]int64 // reboots and spikes already reported, unix ms
 }
 
 func NewWatcher() *Watcher {
-	return &Watcher{systems: map[string]map[string]*device{}, recent: map[string]int64{}}
+	return &Watcher{systems: map[string]map[string]*device{}, rounds: map[string]*round{}, recent: map[string]int64{}}
 }
 
 // load reads the last stored snapshot, so a hub restart doesn't hide a change.
@@ -166,6 +172,95 @@ func (w *Watcher) Poll(app core.App, systemId string, nodes []*snmp.Node) {
 		}
 		return on
 	})...)
+	r := w.rounds[systemId]
+	if r == nil {
+		r = &round{}
+		w.rounds[systemId] = r
+	}
+	if text := r.add(nodes, time.Now().UnixMilli()); text != "" {
+		savePoll(app, systemId, text)
+	}
+}
+
+// round follows an agent's devices until each has been polled again.
+type round struct {
+	started int64
+	polled  map[string]int64 // device -> poll it had when the round started
+}
+
+// add takes an agent's nodes and describes the round when they complete one, else "".
+func (r *round) add(nodes []*snmp.Node, now int64) string {
+	done, total, up := 0, 0, 0
+	var slowest *snmp.Node
+	for _, n := range nodes {
+		if n == nil || (n.Status != snmp.StatusUp && n.Status != snmp.StatusDown) || n.Polled == 0 {
+			continue // not polled yet since the agent started
+		}
+		total++
+		if n.Polled == r.polled[n.ID] {
+			continue
+		}
+		done++
+		if n.Status == snmp.StatusUp {
+			up++
+			if slowest == nil || n.PollMs > slowest.PollMs {
+				slowest = n
+			}
+		}
+	}
+	first := r.polled == nil
+	if !first && (done == 0 || (done < total && now-r.started < roundMax.Milliseconds())) {
+		return ""
+	}
+	r.started, r.polled = now, make(map[string]int64, len(nodes))
+	for _, n := range nodes {
+		if n != nil {
+			r.polled[n.ID] = n.Polled
+		}
+	}
+	if first || done == 0 {
+		return "" // the hub just started: these results may have been counted before
+	}
+	what := "devices"
+	if total == 1 {
+		what = "device"
+	}
+	text := fmt.Sprintf("completed: %d %s, all up", done, what)
+	if done < total {
+		text = fmt.Sprintf("completed: %d of %d %s, %d up", done, total, what, up)
+	} else if up < done {
+		text = fmt.Sprintf("completed: %d %s, %d up, %d down", done, what, up, done-up)
+	}
+	if slowest != nil && done > 1 && slowest.PollMs > 0 {
+		text += fmt.Sprintf(", slowest %s %.1f s", label(slowest), float64(slowest.PollMs)/1000)
+	}
+	return text
+}
+
+// savePoll updates the agent's poll event. It is one record with a running number: a new
+// one every minute would bury everything else.
+func savePoll(app core.App, systemId, text string) {
+	rec, err := app.FindRecordById(collection, systemId) // the system's id is as good as any
+	if err != nil {
+		col, err := app.FindCachedCollectionByNameOrId(collection)
+		if err != nil {
+			return
+		}
+		rec = core.NewRecord(col)
+		rec.Id = systemId
+		rec.Set("system", systemId)
+		rec.Set("kind", Poll)
+	}
+	var name string
+	_ = app.DB().Select("name").From("systems").Where(dbx.HashExp{"id": systemId}).Row(&name)
+	count := rec.GetInt("count") + 1
+	rec.Set("count", count)
+	rec.Set("name", name)
+	rec.Set("text", fmt.Sprintf("SNMP poll #%d %s", count, text))
+	rec.Set("at", time.Now().UnixMilli())
+	if err := app.SaveNoValidate(rec); err != nil {
+		slog.Error("Node events", "err", err)
+	}
 }
 
 func (w *Watcher) compare(systemId string, devs map[string]*device, nodes []*snmp.Node, now int64, configured func() map[string]bool) []Event {

@@ -4,9 +4,11 @@ import {
 	ArrowDownIcon,
 	ArrowUpIcon,
 	EyeOffIcon,
+	GaugeIcon,
 	MinusIcon,
 	PlusIcon,
 	RadarIcon,
+	RefreshCwIcon,
 	RotateCcwIcon,
 	Undo2Icon,
 } from "lucide-react"
@@ -46,6 +48,8 @@ const KINDS: Record<string, { icon: typeof PlusIcon; className: string }> = {
 	back: { icon: Undo2Icon, className: "text-green-600 dark:text-green-400" },
 	spike: { icon: ActivityIcon, className: "text-fuchsia-600 dark:text-fuchsia-400" },
 	scan: { icon: RadarIcon, className: "text-cyan-600 dark:text-cyan-400" },
+	poll: { icon: RefreshCwIcon, className: "text-teal-600 dark:text-teal-400" },
+	speedtest: { icon: GaugeIcon, className: "text-indigo-600 dark:text-indigo-400" },
 }
 
 // Fetched apart, so frequent events don't push out the ones that matter
@@ -53,6 +57,9 @@ const GROUPS = [
 	{ kinds: ["reboot", "down", "up", "added", "removed", "scan"], hours: 24, max: 30 },
 	{ kinds: ["new", "gone", "back"], hours: 24, max: 15 },
 	{ kinds: ["spike"], hours: 2, max: 10 },
+	{ kinds: ["speedtest"], hours: 24, max: 5 },
+	// one per agent, the hub updates it
+	{ kinds: ["poll"], hours: 1, max: 10 },
 ]
 
 function ago(at: number, now: number) {

@@ -132,3 +132,17 @@ func TestMacsSummary(t *testing.T) {
 	require.Equal(t, "40 nodes back on SW1", got[0].Name+" "+got[0].Text)
 	require.Equal(t, "Dell 10.0.0.9 is back on SW2 0/3 after 2 hours", got[1].Name+" "+got[1].Text)
 }
+
+func TestPollRounds(t *testing.T) {
+	r := &round{}
+	n := func(id, status string, polled int64, ms uint32) *snmp.Node {
+		return &snmp.Node{ID: id, Name: "sw-" + id, Status: status, Polled: polled, PollMs: ms}
+	}
+	require.Empty(t, r.add([]*snmp.Node{n("a", "up", 1, 100), n("b", "up", 1, 100)}, 0)) // hub start
+	require.Empty(t, r.add([]*snmp.Node{n("a", "up", 1, 100), n("b", "up", 1, 100)}, 10_000))
+	require.Empty(t, r.add([]*snmp.Node{n("a", "up", 2, 100), n("b", "up", 1, 100)}, 60_000)) // b still to come
+	require.Equal(t, "completed: 2 devices, all up, slowest sw-b 1.2 s", r.add([]*snmp.Node{n("a", "up", 3, 100), n("b", "up", 2, 1200)}, 120_000))
+	require.Equal(t, "completed: 2 devices, 1 up, 1 down, slowest sw-a 0.1 s", r.add([]*snmp.Node{n("a", "up", 4, 100), n("b", "down", 3, 5000)}, 180_000))
+	require.Empty(t, r.add([]*snmp.Node{n("a", "pending", 0, 0), n("b", "pending", 0, 0)}, 240_000)) // agent restart
+	require.Equal(t, "completed: 1 of 2 devices, 1 up", r.add([]*snmp.Node{n("a", "up", 9, 100), n("b", "down", 3, 5000)}, 180_000+301_000))
+}

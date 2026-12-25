@@ -1,8 +1,10 @@
 package hub
 
 import (
+	"fmt"
 	"math/rand"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	speedtestent "github.com/henrygd/beszel/internal/entities/speedtest"
 	"github.com/henrygd/beszel/internal/hub/features"
+	"github.com/henrygd/beszel/internal/hub/nodeevents"
 )
 
 // Internet speed tests (fork addition): while the feature is on, each agent runs an Ookla
@@ -137,7 +140,19 @@ func (h *Hub) saveSpeedtest(systemId string, res speedtestent.Result) error {
 	rec.Set("result_url", res.ResultURL)
 	rec.Set("reason", res.Reason)
 	rec.Set("error", res.Err)
-	return h.SaveNoValidate(rec)
+	if err := h.SaveNoValidate(rec); err != nil {
+		return err
+	}
+	// Nodes ticker
+	text := fmt.Sprintf("speed test: %.0f Mbps down, %.0f Mbps up, ping %.1f ms", res.Download, res.Upload, res.Ping)
+	if res.Err != "" {
+		text = "speed test failed: " + res.Err
+		if len(text) > 160 {
+			text = strings.ToValidUTF8(text[:160], "") + "..."
+		}
+	}
+	nodeevents.Save(h, nodeevents.Event{System: systemId, Kind: nodeevents.Speed, Name: systemName(h, systemId), Text: text})
+	return nil
 }
 
 func (h *Hub) cleanSpeedtests() {
