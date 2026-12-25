@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.40.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.41.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -186,6 +186,14 @@ click to open the device. Devices without a usable location are at the bottom, u
 (or find them and choose Select) and then "Put here" on the placement. A place with devices in it
 can't be removed. **PDF** downloads the whole diagram, whatever is typed in the search box, followed by
 a table of all devices.
+
+**Wires.** The Buildings page draws how the devices are connected; the Wires button hides them. Hover
+a device to bring its wires to the front and to see each port. Blue is what a device reports over
+LLDP or CDP. Amber is worked out from the MAC tables: a device is connected to the switch port that
+has learned its MAC address, unless another polled switch is in between. Dashed means the port has
+more devices behind it, so something that isn't polled can be in between. A device stays without a
+wire when no polled switch has its MAC address on a port. The tables are read every 10 minutes, so
+after a hub start it takes that long before every wire is there.
 
 **Overriding the location.** Moving a device on the Buildings page is the same as switching on
 "Override the location" when editing it: Songololo uses that location everywhere instead of the
@@ -674,6 +682,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.41.0 | **Wires** on the Buildings page: how the SNMP devices are connected, from LLDP, CDP and the switches' MAC tables, with the ports on hover and a table in the PDF. Square D and APC are one vendor, APC. "Other" in the Node inventory widget looks like the logos beside it. Only the hub changed. |
 | 0.40.1 | The Buildings page has a PDF button: the diagram on A4, then every device in a table with address, model, serial number and status. Only the hub changed. |
 | 0.40.0 | **Buildings** page: the SNMP devices drawn in their buildings, areas and placements, with category, maker and status. Add places and drag devices into them. The location of a device can be **overridden** in its settings. All Containers moved to after Network Monitors. Only the hub changed. |
 | 0.39.3 | The Node inventory widget shows seven vendors, and the rest together as Other (with random and unknown MAC addresses). Only the hub changed. |

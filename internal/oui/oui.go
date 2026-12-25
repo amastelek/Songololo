@@ -111,7 +111,7 @@ var orgAliases = []struct{ match, name string }{
 	{"asustek", "ASUS"}, {"giga-byte", "Gigabyte"}, {"micro-star", "MSI"}, {"asrock", "ASRock"},
 	{"vmware", "VMware"}, {"microsoft", "Microsoft"}, {"apple", "Apple"}, {"samsung", "Samsung"},
 	{"espressif", "Espressif"}, {"texas instruments", "Texas Instruments"}, {"canon", "Canon"},
-	{"square d", "Square D"}, {"phoenix contact", "Phoenix Contact"}, {"siemens", "Siemens"},
+	{"square d", "APC"}, {"phoenix contact", "Phoenix Contact"}, {"siemens", "Siemens"},
 	{"honeywell", "Honeywell"}, {"ricoh", "Ricoh"}, {"kyocera", "Kyocera"}, {"xerox", "Xerox"},
 	{"brother industries", "Brother"}, {"lexmark", "Lexmark"}, {"seiko epson", "Epson"},
 	{"konica minolta", "Konica Minolta"}, {"sharp corp", "Sharp"}, {"polycom", "Poly"}, {"yealink", "Yealink"},

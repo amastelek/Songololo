@@ -10,6 +10,7 @@ import type { DeviceStatus, Rag } from "@/lib/device-status"
 import { order } from "@/lib/device-status"
 import { deviceTypeLabels } from "@/lib/snmp"
 import { plain } from "@/lib/vuln-report"
+import type { Wire } from "@/lib/wires"
 
 // The Buildings page as a PDF (fork addition): the same diagram on paper, then every device
 // in a table, since there is nothing to hover over on paper.
@@ -91,7 +92,7 @@ async function vendorLogos(devices: Device[], files: Record<string, string>) {
 const worst = (devices: Device[]) => order.find((r) => devices.some((d) => d.rag === r)) ?? "none"
 
 /** Creates and downloads the PDF. */
-export async function generateBuildingsPdf(buildings: Building<Device>[], unplaced: Device[], logoFiles: Record<string, string>) {
+export async function generateBuildingsPdf(buildings: Building<Device>[], unplaced: Device[], logoFiles: Record<string, string>, wires: Wire[]) {
 	// with the names as in the diagram: a device can spell its location with other capitals
 	const rows: { d: Device; at: string[] }[] = [
 		...buildings.flatMap((b) => b.areas.flatMap((a) => a.placements.flatMap((p) => p.devices.map((d) => ({ d, at: [b.name, a.name, p.name] }))))),
@@ -369,6 +370,37 @@ export async function generateBuildingsPdf(buildings: Building<Device>[], unplac
 					const rag = devices[c.row.index].rag
 					c.cell.styles.textColor = rag === "amber" ? [180, 83, 9] : rag === "none" ? MUTED : COLOR[rag]
 				}
+			},
+		})
+	}
+
+	// ---- the connections, which would only be a tangle across pages
+	if (wires.length) {
+		const name = new Map(devices.map((d) => [d.device ?? "", d.name]))
+		const from = { lldp: "LLDP", cdp: "CDP", mac: "MAC table" }
+		doc.addPage()
+		font(13, true)
+		doc.text("Connections", M, 42)
+		autoTable(doc, {
+			startY: 52,
+			margin: { left: M, right: M, top: M, bottom: 34 },
+			theme: "grid",
+			styles: { fontSize: 7.5, cellPadding: 3, textColor: INK, lineColor: LINE, lineWidth: 0.5, overflow: "linebreak" },
+			headStyles: { fillColor: BAND, textColor: INK, fontStyle: "bold" },
+			rowPageBreak: "avoid",
+			head: [["Device", "Port", "Connected to", "Port", "Known from"]],
+			body: wires
+				.map((w) => [
+					name.get(w.a) ?? "",
+					w.aPort || "Unknown",
+					name.get(w.b) ?? "",
+					w.bPort || "Unknown",
+					from[w.how] + (w.near ? ", maybe through another device" : ""),
+				])
+				.sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }) || a[1].localeCompare(b[1], undefined, { numeric: true }))
+				.map((row) => row.map(plain)),
+			didParseCell: (c) => {
+				if (c.section === "body" && c.cell.raw === "Unknown") c.cell.styles.textColor = MUTED
 			},
 		})
 	}

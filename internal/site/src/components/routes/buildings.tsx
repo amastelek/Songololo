@@ -1,7 +1,8 @@
 import { t } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
-import { Building2Icon, CheckIcon, ChevronDownIcon, FileTextIcon, LoaderCircleIcon, MapPinOffIcon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react"
+import { Building2Icon, CableIcon, CheckIcon, ChevronDownIcon, FileTextIcon, LoaderCircleIcon, MapPinOffIcon, MoveIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react"
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { $wiredDevice, BuildingWires } from "@/components/building-wires"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { DOT, DeviceDetails, TEXT } from "@/components/home/device-status"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
@@ -18,6 +19,7 @@ import { type DeviceStatus, type Rag, type StatusCategory, order, statusCategori
 import { deviceTypeLabels, snmpDeviceType } from "@/lib/snmp"
 import type { LocationLevel, SnmpLocation } from "@/lib/snmp-location"
 import { cn } from "@/lib/utils"
+import { type Wire, wiresOf } from "@/lib/wires"
 import type { SnmpNodeRecord } from "@/types"
 
 /**
@@ -40,6 +42,10 @@ interface Page {
 	add: (level: LocationLevel, place: SnmpLocation) => void
 	rename: (level: LocationLevel, place: SnmpLocation, name: string) => void
 	remove: (level: LocationLevel, place: SnmpLocation) => void
+	/** connections, or null when they aren't shown */
+	wires: Wire[] | null
+	/** a device by its snmp_devices id */
+	device: (id: string) => Device | undefined
 }
 const PageContext = createContext<Page | null>(null)
 const usePage = () => useContext(PageContext) as Page
@@ -188,6 +194,29 @@ function RagCounts({ devices }: { devices: Device[] }) {
 	)
 }
 
+const HOW = { lldp: "LLDP", cdp: "CDP", mac: "MAC" }
+
+/** what a device is connected to, port by port */
+function Connections({ d }: { d: Device }) {
+	const { wires, device } = usePage()
+	if (!wires) return null
+	const list = wiresOf(d.device ?? "", wires).sort((a, b) => (a.port ?? "").localeCompare(b.port ?? "", undefined, { numeric: true }))
+	const max = 12
+	return (
+		<div className="mt-1.5 border-t pt-1.5 text-xs">
+			{list.length === 0 && <span className="text-muted-foreground">{t`No connection found`}</span>}
+			{list.slice(0, max).map((w, i) => (
+				<div key={i}>
+					{w.port && <span className="text-muted-foreground">{w.port} </span>}→ {device(w.to)?.name}
+					{w.toPort && <span className="text-muted-foreground"> {w.toPort}</span>}
+					<span className="text-muted-foreground"> ({[HOW[w.how], w.near && t`maybe through another device`].filter(Boolean).join(", ")})</span>
+				</div>
+			))}
+			{list.length > max && <div className="text-muted-foreground">{t`and ${list.length - max} more`}</div>}
+		</div>
+	)
+}
+
 /** a device, as a unit in a rack */
 function DeviceUnit({ d }: { d: Device }) {
 	const { arranging, selected, shown, icons, click, drag } = usePage()
@@ -197,6 +226,11 @@ function DeviceUnit({ d }: { d: Device }) {
 			<TooltipTrigger asChild>
 				<button
 					type="button"
+					data-device={d.device}
+					onPointerEnter={() => $wiredDevice.set(d.device ?? "")}
+					onPointerLeave={() => $wiredDevice.set("")}
+					onFocus={() => $wiredDevice.set(d.device ?? "")}
+					onBlur={() => $wiredDevice.set("")}
 					draggable={arranging}
 					onDragStart={(e) => {
 						e.dataTransfer.effectAllowed = "move"
@@ -206,11 +240,11 @@ function DeviceUnit({ d }: { d: Device }) {
 					onClick={() => click(d)}
 					aria-pressed={arranging ? picked : undefined}
 					className={cn(
-						"flex h-7 w-full min-w-0 items-center gap-1.5 rounded-[4px] border bg-card px-1.5 text-start text-xs transition-[opacity,border-color]",
+						"relative z-[2] flex h-7 w-full min-w-0 items-center gap-1.5 rounded-[4px] border bg-card px-1.5 text-start text-xs transition-[opacity,border-color]",
 						"hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 						arranging && "cursor-grab active:cursor-grabbing",
 						picked && "border-sky-500 bg-sky-500/15 hover:border-sky-500",
-						!shown(d) && "opacity-20"
+						!shown(d) && "[&>*]:opacity-20"
 					)}
 				>
 					{picked ? (
@@ -238,6 +272,7 @@ function DeviceUnit({ d }: { d: Device }) {
 					{t`Location`}: {d.location || notDefined()}
 					{d.placed && ` (${t`placed by hand`})`}
 				</div>
+				<Connections d={d} />
 			</TooltipContent>
 		</Tooltip>
 	)
@@ -260,13 +295,13 @@ function Rack({ place, devices }: { place: SnmpLocation; devices: Device[] }) {
 		<div
 			{...drop}
 			className={cn(
-				"w-72 max-w-full overflow-hidden rounded-md border-2 bg-muted/40 shadow-sm",
+				"relative z-[2] w-72 max-w-full overflow-hidden rounded-md border-2 bg-card shadow-sm",
 				EDGE[worst(devices.map((d) => d.rag))],
 				!place.placement && "border-dashed",
 				over && "border-sky-500 bg-sky-500/10"
 			)}
 		>
-			<div className="flex h-8 items-center justify-between gap-2 border-b bg-muted/70 px-2.5 text-xs font-semibold">
+			<div className="flex h-8 items-center justify-between gap-2 border-b bg-muted px-2.5 text-xs font-semibold">
 				<PlaceName level="placement" place={place} empty={devices.length === 0} />
 				<RagCounts devices={devices} />
 			</div>
@@ -315,7 +350,8 @@ function BuildingCard({ building }: { building: Building<Device> }) {
 						<ChevronDownIcon className={cn("size-4 transition-transform", !open && "-rotate-90 rtl:rotate-90")} />
 						<Building2Icon className="size-5" strokeWidth={1.5} />
 					</button>
-					<h2 className="min-w-0 text-lg font-semibold">
+					{/* closed, the wires of its devices end at the name */}
+					<h2 data-holds={open ? undefined : devices.map((d) => d.device).join(" ")} className="min-w-0 text-lg font-semibold">
 						<PlaceName level="building" place={at} empty={devices.length === 0} />
 					</h2>
 					<RagCounts devices={devices} />
@@ -393,7 +429,30 @@ function Unplaced({ devices }: { devices: Device[] }) {
 	)
 }
 
-function PdfButton({ buildings, unplaced }: { buildings: Building<Device>[]; unplaced: Device[] }) {
+const WIRES_KEY = "songololo-building-wires"
+function readWired() {
+	try {
+		return localStorage.getItem(WIRES_KEY) !== "off"
+	} catch {
+		return true
+	}
+}
+function writeWired(on: boolean) {
+	try {
+		localStorage.setItem(WIRES_KEY, on ? "on" : "off")
+	} catch {}
+}
+
+function Legend({ color, n, label }: { color: string; n: number; label: string }) {
+	return (
+		<span className="inline-flex items-center gap-1.5">
+			<span className={cn("h-0.5 w-4 rounded", color)} />
+			{n} {label}
+		</span>
+	)
+}
+
+function PdfButton({ buildings, unplaced, wires }: { buildings: Building<Device>[]; unplaced: Device[]; wires: Wire[] }) {
 	const { toast } = useToast()
 	const { icons } = usePage()
 	const [busy, setBusy] = useState(false)
@@ -407,7 +466,7 @@ function PdfButton({ buildings, unplaced }: { buildings: Building<Device>[]; unp
 				setBusy(true)
 				try {
 					const { generateBuildingsPdf } = await import("@/lib/buildings-pdf")
-					await generateBuildingsPdf(buildings, unplaced, icons)
+					await generateBuildingsPdf(buildings, unplaced, icons, wires)
 				} catch (e) {
 					toast({ title: t`The PDF could not be created`, description: (e as Error)?.message, variant: "destructive" })
 				}
@@ -429,6 +488,8 @@ export default memo(() => {
 	const [arranging, setArranging] = useState(false)
 	const [selected, setSelected] = useState<Set<string>>(new Set())
 	const [busy, setBusy] = useState(false)
+	const [found, setFound] = useState<Wire[]>([])
+	const [wired, setWired] = useState(readWired)
 	const [query, setQuery] = useState("")
 	const [sheetOpen, setSheetOpen] = useState(false)
 	const activeNode = useRef<SnmpNodeRecord | null>(null)
@@ -441,6 +502,7 @@ export default memo(() => {
 		() =>
 			Promise.all([
 				pb.send<DeviceStatus[]>("/api/beszel/device-status", { requestKey: "buildings-status" }).then(setStatus),
+				pb.send<Wire[]>("/api/beszel/wires", { requestKey: "buildings-wires" }).then(setFound),
 				pb.collection<PlaceRecord>("places").getFullList({ requestKey: "buildings-places" }).then(setPlaces),
 			]).catch(() => {}),
 		[]
@@ -458,6 +520,16 @@ export default memo(() => {
 			),
 		[status]
 	)
+	const byDevice = useMemo(() => new Map(devices.map((d) => [d.device ?? "", d])), [devices])
+	// a device polled at several addresses is drawn once
+	const wires = useMemo(() => {
+		const drawn = new Map<string, string>()
+		const at = new Map((status ?? []).map((s) => [`${s.system}|${s.host}`, s.device ?? ""]))
+		for (const d of devices) for (const host of [d.host, ...d.alts]) drawn.set(at.get(`${d.system}|${host}`) ?? "", d.device ?? "")
+		return found
+			.map((w) => ({ ...w, a: drawn.get(w.a) ?? "", b: drawn.get(w.b) ?? "" }))
+			.filter((w) => w.a && w.b && w.a !== w.b)
+	}, [found, devices, status])
 	const { buildings, unplaced } = useMemo(() => arrange(devices, places), [devices, places])
 
 	/** does the work, then shows how things are, also when it failed halfway */
@@ -486,6 +558,8 @@ export default memo(() => {
 		arranging,
 		selected,
 		icons,
+		wires: wired ? wires : null,
+		device: (id) => byDevice.get(id),
 		shown: (d) => {
 			if (!words.length) return true
 			const text = [d.name, d.host, ...d.alts, d.vendor, d.model, d.location, deviceTypeLabels[d.category]?.()].join(" ").toLowerCase()
@@ -535,7 +609,8 @@ export default memo(() => {
 	}
 
 	const byHand = devices.some((d) => selected.has(d.id) && d.placed)
-	const found = devices.filter(page.shown)
+	const matching = devices.filter(page.shown)
+	const unwired = devices.length - new Set(wires.flatMap((w) => [w.a, w.b])).size
 
 	return (
 		<PageContext.Provider value={page}>
@@ -560,7 +635,17 @@ export default memo(() => {
 								</button>
 							</span>
 						) : (
-							<Trans>Where the SNMP devices are, from their location or placed by hand.</Trans>
+							<>
+								<Trans>Where the SNMP devices are, from their location or placed by hand.</Trans>
+								{wired && !arranging && status && (
+									<span className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+										<Legend color="bg-sky-600 dark:bg-sky-400" n={wires.filter((w) => w.how !== "mac").length} label="LLDP / CDP" />
+										<Legend color="bg-amber-500 dark:bg-amber-400" n={wires.filter((w) => w.how === "mac").length} label={t`MAC tables`} />
+										{wires.some((w) => w.near) && <span>{t`Dashed: maybe through another device`}</span>}
+										{unwired > 0 && <span>{t`${unwired} without a connection`}</span>}
+									</span>
+								)}
+							</>
 						)}
 					</p>
 				</div>
@@ -568,13 +653,28 @@ export default memo(() => {
 					<SearchIcon className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
 					<Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t`Find a device...`} className="w-56 ps-9" />
 				</div>
-				{arranging && words.length > 0 && found.length > 0 && (
-					<Button variant="outline" onClick={() => setSelected(new Set(found.map((d) => d.id)))}>
-						<Trans>Select {found.length}</Trans>
+				{arranging && words.length > 0 && matching.length > 0 && (
+					<Button variant="outline" onClick={() => setSelected(new Set(matching.map((d) => d.id)))}>
+						<Trans>Select {matching.length}</Trans>
 					</Button>
 				)}
 				{arranging && <AddPlace level="building" within={{ building: "", area: "", placement: "" }} label={t`Building`} />}
-				{!arranging && devices.length + buildings.length > 0 && <PdfButton buildings={buildings} unplaced={unplaced} />}
+				{!arranging && (
+					<Button
+						variant="outline"
+						className={cn("gap-2", wired && "text-sky-600 dark:text-sky-400")}
+						aria-pressed={wired}
+						title={t`Show how the devices are connected`}
+						onClick={() => {
+							setWired(!wired)
+							writeWired(!wired)
+						}}
+					>
+						<CableIcon className="size-4" />
+						<Trans>Wires</Trans>
+					</Button>
+				)}
+				{!arranging && devices.length + buildings.length > 0 && <PdfButton buildings={buildings} unplaced={unplaced} wires={wires} />}
 				{!isReadOnlyUser() && (
 					<Button
 						variant={arranging ? "default" : "outline"}
@@ -590,7 +690,16 @@ export default memo(() => {
 					</Button>
 				)}
 			</Card>
-			<div className={cn("transition-opacity", busy && "pointer-events-none opacity-60")} aria-busy={busy}>
+			<div className={cn("relative isolate transition-opacity", busy && "pointer-events-none opacity-60")} aria-busy={busy}>
+				{wired && !arranging && (
+					<BuildingWires
+						wires={wires}
+						shown={(id) => {
+							const d = byDevice.get(id)
+							return !!d && page.shown(d)
+						}}
+					/>
+				)}
 				{status && buildings.length === 0 && (
 					<Card className="mb-5 grid place-items-center gap-2 px-6 py-10 text-center text-sm text-muted-foreground">
 						<Building2Icon className="size-8" strokeWidth={1.25} />

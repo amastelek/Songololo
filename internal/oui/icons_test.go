@@ -44,3 +44,14 @@ func TestIconForOwnIcons(t *testing.T) {
 		t.Errorf("matched inside a word")
 	}
 }
+
+func TestSquareDIsAPC(t *testing.T) {
+	for _, mac := range []string{"00:80:67:12:34:56", "00:c0:b7:12:34:56"} {
+		if v := Vendor(mac); v != "APC" {
+			t.Errorf("%s: %s", mac, v)
+		}
+		if c := IconFor(mac, Org(mac), Vendor(mac)); c != "apc" {
+			t.Errorf("%s: icon %s", mac, c)
+		}
+	}
+}

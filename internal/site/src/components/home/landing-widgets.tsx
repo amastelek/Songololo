@@ -344,7 +344,8 @@ function InventoryWidget() {
 					))}
 					{others > 0 && (
 						<span className="inline-flex items-center gap-1" title={t`Other vendors, and random or unknown MAC addresses`}>
-							<span className="text-xs text-muted-foreground">
+							{/* like the logos beside it (VendorIcon) */}
+							<span className="inline-flex h-5 shrink-0 items-center rounded-[4px] bg-white px-1.5 text-xs font-bold text-neutral-700 ring-1 ring-black/5">
 								<Trans>Other</Trans>
 							</span>
 							<span className="text-base font-bold tabular-nums leading-tight">{others.toLocaleString()}</span>

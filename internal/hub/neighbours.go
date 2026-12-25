@@ -4,12 +4,14 @@ package hub
 // polled SNMP devices report, and the agent hosts' own (from lldpd).
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"sort"
 	"strings"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"github.com/henrygd/beszel/internal/hub/netnodes"
 	"github.com/henrygd/beszel/internal/hub/utils"
 )
 
@@ -39,22 +41,7 @@ func (h *Hub) listNeighbours(e *core.RequestEvent) error {
 	if h.netNodes == nil {
 		return e.JSON(http.StatusOK, out)
 	}
-	shareAll, _ := utils.GetEnv("SHARE_ALL_SYSTEMS")
-	allowed := map[string]bool{}
-	mine := func(system string) bool {
-		if shareAll == "true" {
-			return true
-		}
-		if v, ok := allowed[system]; ok {
-			return v
-		}
-		ok := false
-		if rec, err := h.FindRecordById("systems", system); err == nil {
-			ok = slices.Contains(rec.GetStringSlice("users"), e.Auth.Id)
-		}
-		allowed[system] = ok
-		return ok
-	}
+	mine := h.ownSystems(e.Auth)
 	for _, d := range h.netNodes.AllLinks() {
 		if !mine(d.System) {
 			continue
@@ -83,4 +70,79 @@ func (h *Hub) listNeighbours(e *core.RequestEvent) error {
 		return out[i].Port < out[j].Port
 	})
 	return e.JSON(http.StatusOK, out)
+}
+
+// ownSystems reports whether a system may be seen by the user.
+func (h *Hub) ownSystems(user *core.Record) func(system string) bool {
+	shareAll, _ := utils.GetEnv("SHARE_ALL_SYSTEMS")
+	allowed := map[string]bool{}
+	return func(system string) bool {
+		if shareAll == "true" {
+			return true
+		}
+		if v, ok := allowed[system]; ok {
+			return v
+		}
+		ok := false
+		if rec, err := h.FindRecordById("systems", system); err == nil {
+			ok = slices.Contains(rec.GetStringSlice("users"), user.Id)
+		}
+		allowed[system] = ok
+		return ok
+	}
+}
+
+// GET /api/beszel/wires: how the polled devices are connected, for the Buildings page.
+func (h *Hub) listWires(e *core.RequestEvent) error {
+	out := []netnodes.Wire{}
+	if h.netNodes == nil {
+		return e.JSON(http.StatusOK, out)
+	}
+	var rows []struct {
+		Id     string `db:"id"`
+		System string `db:"system"`
+		Name   string `db:"name"`
+		Host   string `db:"host"`
+		Mac    string `db:"mac"`
+	}
+	if err := h.DB().NewQuery(`SELECT d.id, d.system, d.name, d.host, COALESCE(n.base_mac, '') AS mac
+		FROM snmp_devices d JOIN snmp_nodes n ON n.device = d.id AND n.system = d.system`).All(&rows); err != nil {
+		return err
+	}
+	arp := h.macsByIP()
+	mine := h.ownSystems(e.Auth)
+	seen := map[string]bool{}
+	known := make([]netnodes.Known, 0, len(rows))
+	for _, r := range rows {
+		seen[r.Id] = mine(r.System)
+		known = append(known, netnodes.Known{Device: r.Id, Name: r.Name, Host: r.Host, Mac: strings.ToLower(r.Mac), ArpMac: arp[strings.TrimSpace(r.Host)]})
+	}
+	for _, w := range h.netNodes.Wires(known) {
+		if seen[w.A] && seen[w.B] {
+			out = append(out, w)
+		}
+	}
+	return e.JSON(http.StatusOK, out)
+}
+
+// macsByIP is who had each address last, from the Nodes app.
+func (h *Hub) macsByIP() map[string]string {
+	var rows []struct {
+		Mac string `db:"mac"`
+		Ips string `db:"ips"`
+	}
+	_ = h.DB().NewQuery("SELECT mac, COALESCE(ips, '') AS ips FROM network_nodes WHERE COALESCE(gone, 0) = 0").All(&rows)
+	out, at := map[string]string{}, map[string]int64{}
+	for _, r := range rows {
+		var list []netnodes.IP
+		if json.Unmarshal([]byte(r.Ips), &list) != nil {
+			continue
+		}
+		for _, ip := range list {
+			if ip.Seen > at[ip.IP] {
+				out[ip.IP], at[ip.IP] = r.Mac, ip.Seen
+			}
+		}
+	}
+	return out
 }
