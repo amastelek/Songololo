@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.35.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.35.4** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -612,6 +612,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.35.4 | The Nodes table shows nodes that only have an IPv6 address in amber. A node with many IPv6 addresses no longer loses its IPv4 address, and a 169.254.x.x address is only shown when there is no better one. |
 | 0.35.3 | The Nodes ticker shows each completed SNMP poll round with its number, how many devices are up and the slowest one, and the result of each speed test. |
 | 0.35.2 | The SNMP table has a display slider per device category (switches, access points, printers, ...), so you can show only the ones you want. They are remembered per browser and hidden devices are still polled; the switch by the title, now labelled Polling, is the one that stops it. |
 | 0.35.1 | The Speed test page shows the last three results of each agent above the graph instead of only the latest. |

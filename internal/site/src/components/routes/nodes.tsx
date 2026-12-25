@@ -495,6 +495,10 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 	)
 }
 
+/** a node with addresses, none of them IPv4; the hub picks an IPv4 address whenever it has one */
+const ipv6Only = (n: NetworkNodeRecord) => !!n.ip?.includes(":")
+const IPV6_ONLY = "text-amber-600 dark:text-amber-400"
+
 /** how long a node has been around: from when it was first seen to when it was last seen */
 function seenFor(n: NetworkNodeRecord) {
 	if (!n.first_seen) return ""
@@ -621,7 +625,7 @@ function GroupRows({
 					onClick={() => onSelect(n)}
 				>
 					<td className="font-mono text-[0.8rem]">
-						<span className="ps-6">{n.mac}</span>
+						<span className={cn("ps-6", ipv6Only(n) && IPV6_ONLY)}>{n.mac}</span>
 						<span className="ms-1.5">
 							<CommentButton commentKey={nodeCommentKey(n.mac)} system={n.system} label={n.mac} />
 						</span>
@@ -632,7 +636,13 @@ function GroupRows({
 						)}
 					</td>
 					<td>
-						{n.ip}
+						{ipv6Only(n) ? (
+							<span className={IPV6_ONLY} title={t`Only an IPv6 address is known: no ARP table read has an IPv4 address for it`}>
+								{n.ip}
+							</span>
+						) : (
+							n.ip
+						)}
 						{(n.ips?.length ?? 0) > 1 && <span className="text-muted-foreground"> +{(n.ips?.length ?? 1) - 1}</span>}
 					</td>
 					<td className="px-1! text-center">

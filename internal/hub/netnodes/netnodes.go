@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -568,28 +569,45 @@ func mergeIPs(rec *core.Record, fresh []IP, cutoff int64) []IP {
 		return list[i].IP < list[j].IP
 	})
 	if len(list) > maxIPs {
-		list = list[:maxIPs]
+		// a host that keeps making up IPv6 addresses mustn't lose its IPv4 address to them
+		keep := map[string]bool{}
+		for _, v4 := range []bool{true, false} {
+			for _, ip := range list {
+				if len(keep) < maxIPs && isIPv4(ip.IP) == v4 {
+					keep[ip.IP] = true
+				}
+			}
+		}
+		list = slices.DeleteFunc(list, func(ip IP) bool { return !keep[ip.IP] })
 	}
 	return list
 }
 
-// primaryIP is the most recently seen IPv4 address, else the most recent of any kind
-// (link-local IPv6 last).
+func isIPv4(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && a.Is4()
+}
+
+// primaryIP is the most recently seen IPv4 address, else the most recent of any kind; of
+// each, link-local addresses (169.254.x.x, fe80::) last.
 func primaryIP(list []IP) string {
+	best, bestRank := "", 5
 	for _, ip := range list {
-		if a, err := netip.ParseAddr(ip.IP); err == nil && a.Is4() {
-			return ip.IP
+		rank := 4
+		if a, err := netip.ParseAddr(ip.IP); err == nil {
+			rank = 0
+			if !a.Is4() {
+				rank = 2
+			}
+			if a.IsLinkLocalUnicast() {
+				rank++
+			}
+		}
+		if rank < bestRank {
+			best, bestRank = ip.IP, rank
 		}
 	}
-	for _, ip := range list {
-		if a, err := netip.ParseAddr(ip.IP); err == nil && !a.IsLinkLocalUnicast() {
-			return ip.IP
-		}
-	}
-	if len(list) > 0 {
-		return list[0].IP
-	}
-	return ""
+	return best
 }
 
 func (m *Manager) prune(now time.Time) {
