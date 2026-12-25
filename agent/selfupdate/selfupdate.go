@@ -4,7 +4,8 @@
 // authenticated agent connection. The agent downloads the binary for its platform from
 // the hub, checks the sum, checks that it runs and reports the hub's version, and renames
 // it over its own binary. The caller then exits with ExitCode, which the systemd unit
-// written by install-agent.sh restarts (RestartForceExitStatus=75).
+// written by install-agent.sh restarts (RestartForceExitStatus=75), and on Windows the
+// recovery action of the service.
 package selfupdate
 
 import (
@@ -38,11 +39,8 @@ var executable = os.Executable
 // Apply downloads, checks and installs the hub's binary; current is the running version.
 func Apply(ctx context.Context, req agentupdate.Request, current string) (agentupdate.Response, error) {
 	out := agentupdate.Response{From: current}
-	if runtime.GOOS != "linux" {
-		return out, errors.New("the agent updates itself only on Linux")
-	}
-	if os.Getenv("INVOCATION_ID") == "" {
-		return out, errors.New("the agent isn't run by systemd, which starts the new version; update it the way it was installed")
+	if err := supervised(); err != nil {
+		return out, err
 	}
 	plat := runtime.GOOS + "/" + runtime.GOARCH
 	want := strings.ToLower(strings.TrimSpace(req.Sums[plat]))
@@ -61,7 +59,7 @@ func Apply(ctx context.Context, req agentupdate.Request, current string) (agentu
 	}
 	out.Path = exe
 	dir := filepath.Dir(exe)
-	tmp, err := os.CreateTemp(dir, ".songololo-agent-update-*")
+	tmp, err := os.CreateTemp(dir, ".songololo-agent-update-*"+exeSuffix)
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {
 			return out, fmt.Errorf("the agent can't write to %s; run the install command on this host once more (installs from 0.27.3 keep the agent where it can update itself)", dir)
@@ -97,7 +95,7 @@ func Apply(ctx context.Context, req agentupdate.Request, current string) (agentu
 	if req.Version != "" && out.To != req.Version {
 		return out, fmt.Errorf("the hub's agent binary is version %q, not the hub's %s; copy the agents from the same release into the hub's agents folder", out.To, req.Version)
 	}
-	if err := os.Rename(tmp.Name(), exe); err != nil {
+	if err := replace(tmp.Name(), exe); err != nil {
 		return out, err
 	}
 	return out, nil

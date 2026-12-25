@@ -21,6 +21,24 @@ export function copyLinuxReplaceCommand(port = "45876", publicKey: string, token
 	copyToClipboard(`${agentInstallCommand(port, publicKey, token)} -r`)
 }
 
+/**
+ * For a PowerShell window opened as administrator. The script is saved first, so it can be
+ * read, and run by Windows PowerShell whatever the window is.
+ */
+export function agentWindowsCommand(port = "45876", publicKey: string, token: string) {
+	const hub = getHubURL().replace(/\/$/, "")
+	const tls = hub.startsWith("https:") ? "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; " : ""
+	return `& { $ErrorActionPreference = 'Stop'; ${tls}$f = "$env:TEMP\\songololo-install-agent.ps1"; Invoke-WebRequest -UseBasicParsing '${hub}/api/beszel/agent/install.ps1' -OutFile $f; powershell -NoProfile -ExecutionPolicy Bypass -File $f -Port '${port}' -Key '${publicKey}' -Token '${token}' -Url '${hub}' }`
+}
+
+export function copyWindowsCommand(port = "45876", publicKey: string, token: string) {
+	copyToClipboard(agentWindowsCommand(port, publicKey, token))
+}
+
+export function copyWindowsReplaceCommand(port = "45876", publicKey: string, token: string) {
+	copyToClipboard(agentWindowsCommand(port, publicKey, token).replace(/ }$/, " -Replace }"))
+}
+
 /** Settings for a manual install (see INSTALL.md): /etc/songololo-agent.env */
 export function copyAgentEnv(port = "45876", publicKey: string, token: string) {
 	copyToClipboard(`KEY="${publicKey}"\nTOKEN="${token}"\nHUB_URL="${getHubURL()}"\nLISTEN="${port}"\n`)

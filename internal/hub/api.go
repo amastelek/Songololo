@@ -203,6 +203,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiNoAuth.GET("/agent-connect", h.handleAgentConnect)
 	// Songololo: agent installer and binaries served by the hub
 	apiNoAuth.GET("/agent/install.sh", h.serveAgentInstaller)
+	apiNoAuth.GET("/agent/install.ps1", h.serveWindowsInstaller)
 	apiNoAuth.GET("/agent/download/{os}/{arch}", h.serveAgentBinary)
 	apiAuth.GET("/agent/platforms", h.listAgentPlatforms)
 	// Nodes app vendor icons, from <data dir>/vendor-icons (fork addition)

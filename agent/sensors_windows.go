@@ -42,13 +42,10 @@ type lhmProcess struct {
 	tempDir              string
 }
 
-//go:embed all:lhm/bin/Release/net48
-var lhmFs embed.FS
-
 var (
 	beszelLhm     *lhmProcess
 	beszelLhmOnce sync.Once
-	useLHM        = os.Getenv("LHM") == "true"
+	useLHM        = hasLHM && os.Getenv("LHM") == "true"
 )
 
 var errNoSensors = errors.New("no sensors found (try running as admin with LHM=true)")

@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.43.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.44.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -735,6 +735,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.44.0 | **Windows agents.** Add System has **Copy Windows command**: the agent comes from the hub and runs as a Windows service. **Update agent** works for them too. Update the hub with `install-hub.sh`, which now also puts the Windows agent in place. |
 | 0.43.1 | RAG IOT: the hover of a camera has a camera icon: green, and a link to the camera in the IOT app, when that can read it, else grey. Only the hub changed. |
 | 0.43.0 | **IOT** app (camera icon): name, model, serial number, firmware, video, clock, storage and more of every Hikvision (ISAPI) and Dahua (CGI) camera and recorder, read when the agent starts and then once an hour. Camera logins are managed in Settings, Cameras. The Airedale (pCOWeb) labels are gone from the SNMP device dialog. Update the hub and the agents. |
 | 0.42.3 | Fixed: the 24-hour traffic graph and the History graphs of SNMP devices were always empty. The history was collected and shows after the update. RAG IOT and the camera pings now cover 39 camera makers, not only Hikvision and Dahua. |

@@ -15,6 +15,7 @@ import {
 	copyAgentEnv,
 	copyLinuxCommand,
 	copyLinuxReplaceCommand,
+	copyWindowsCommand,
 	type DropdownItem,
 	InstallDropdown,
 } from "@/components/install-dropdowns"
@@ -29,7 +30,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { TuxIcon } from "@/components/ui/icons"
+import { TuxIcon, WindowsIcon } from "@/components/ui/icons"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -269,6 +270,11 @@ const ActionsButtonUniversalToken = memo(({ token, checked }: { token: string; c
 			text: t`Copy agent settings (env file)`,
 			onClick: () => copyAgentEnv(port, publicKey, token),
 			icons: [TuxIcon],
+		},
+		{
+			text: t`Copy Windows command`,
+			onClick: () => copyWindowsCommand(port, publicKey, token),
+			icons: [WindowsIcon],
 		},
 	]
 	return (

@@ -1,7 +1,7 @@
 package hub
 
 // Songololo fork: the hub serves the agent installer and the agent binaries,
-// so the "Copy Linux command" in the UI installs the Songololo agent from
+// so the "Copy Linux command" and "Copy Windows command" in the UI install the Songololo agent from
 // this hub instead of downloading upstream Beszel from the internet.
 
 import (
@@ -25,8 +25,11 @@ import (
 //go:embed install-agent.sh
 var installAgentScript string
 
+//go:embed install-agent.ps1
+var installAgentPs1 string
+
 // agent binaries the hub can serve, by os/arch
-var agentPlatforms = []string{"linux/amd64", "linux/arm64"}
+var agentPlatforms = []string{"linux/amd64", "linux/arm64", "windows/amd64"}
 
 // agentBinDirs lists where the hub looks for agent binaries, in order.
 // Set AGENT_BIN_DIR (or BESZEL_HUB_AGENT_BIN_DIR) to use another folder.
@@ -48,12 +51,16 @@ func (h *Hub) agentBinDirs() []string {
 
 // findAgentBinary returns the agent binary for os/arch. Accepted layouts in a
 // folder: linux-amd64/songololo-agent (as in the release zip) or
-// songololo-agent-linux-amd64.
+// songololo-agent-linux-amd64; with .exe for Windows.
 func (h *Hub) findAgentBinary(goos, arch string) (string, bool) {
+	ext := ""
+	if goos == "windows" {
+		ext = ".exe"
+	}
 	for _, dir := range h.agentBinDirs() {
 		for _, p := range []string{
-			filepath.Join(dir, goos+"-"+arch, "songololo-agent"),
-			filepath.Join(dir, "songololo-agent-"+goos+"-"+arch),
+			filepath.Join(dir, goos+"-"+arch, "songololo-agent"+ext),
+			filepath.Join(dir, "songololo-agent-"+goos+"-"+arch+ext),
 		} {
 			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
 				return p, true
@@ -113,6 +120,15 @@ func (h *Hub) serveAgentInstaller(e *core.RequestEvent) error {
 	return e.String(http.StatusOK, script)
 }
 
+// GET /api/beszel/agent/install.ps1
+func (h *Hub) serveWindowsInstaller(e *core.RequestEvent) error {
+	// the address can come from the request: it stays inside the quotes
+	url := strings.ReplaceAll(h.hubBaseURL(e), "'", "''")
+	e.Response.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	e.Response.Header().Set("Cache-Control", "no-store")
+	return e.String(http.StatusOK, strings.Replace(installAgentPs1, "__HUB_URL__", url, 1))
+}
+
 // GET /api/beszel/agent/download/{os}/{arch} and .../{arch}.sha256
 func (h *Hub) serveAgentBinary(e *core.RequestEvent) error {
 	goos := e.Request.PathValue("os")
@@ -149,8 +165,9 @@ func (h *Hub) serveAgentBinary(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 	e.Response.Header().Set("Content-Type", "application/octet-stream")
-	e.Response.Header().Set("Content-Disposition", `attachment; filename="songololo-agent"`)
-	http.ServeContent(e.Response, e.Request, "songololo-agent", st.ModTime(), f)
+	name := strings.TrimSuffix(filepath.Base(path), "-"+goos+"-"+arch)
+	e.Response.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	http.ServeContent(e.Response, e.Request, name, st.ModTime(), f)
 	return nil
 }
 

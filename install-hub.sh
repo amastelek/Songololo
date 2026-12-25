@@ -216,6 +216,11 @@ for a in amd64 arm64; do
 	fi
 done
 
+if [ -f "$FROM/bin/windows-amd64/songololo-agent.exe" ]; then
+	mkdir -p "$AGENT_DIR/windows-amd64"
+	install -m 644 "$FROM/bin/windows-amd64/songololo-agent.exe" "$AGENT_DIR/windows-amd64/songololo-agent.exe"
+fi
+
 # ---------------------------------------------------------------- tuptime
 # detailed system uptime/downtime history, shown next to the logo and in System information
 if [ "$TUPTIME" -eq 1 ] && ! command -v tuptime >/dev/null 2>&1; then

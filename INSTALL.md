@@ -58,7 +58,7 @@ If you'd rather not use the script:
 sudo install -m 755 songololo/bin/linux-amd64/songololo-hub /usr/local/bin/songololo-hub
 sudo useradd --system --home /var/lib/songololo --create-home songololo
 sudo mkdir -p /usr/local/share/songololo/agents
-sudo cp -r songololo/bin/linux-amd64 songololo/bin/linux-arm64 /usr/local/share/songololo/agents/
+sudo cp -r songololo/bin/* /usr/local/share/songololo/agents/
 ```
 
 `/etc/systemd/system/songololo-hub.service`:
@@ -154,6 +154,36 @@ Settings such as `SNMP_WORKERS=16` go in `/etc/songololo-agent.env`, followed by
 A **universal token** (Settings > Tokens & Fingerprints) gives one command that registers
 any number of machines without adding each system first.
 
+### Windows
+
+Windows 10, Windows Server 2016 or later, 64-bit. In **Add System**, click **Copy Windows command**
+and then **Add System**. On the computer, right-click PowerShell, choose **Run as administrator** and
+paste the command. It downloads the installer and the agent from the hub, checks the agent's sha256
+and sets it up as the Windows service `songololo-agent`, which starts with Windows. Nothing else is
+installed, and the computer only needs to reach the hub.
+
+| | |
+| --- | --- |
+| Program | `C:\Program Files\Songololo Agent\songololo-agent.exe` |
+| Settings | `C:\ProgramData\Songololo Agent\agent.env` (administrators only; lines you add stay when you run the installer again) |
+| Log | `C:\ProgramData\Songololo Agent\agent.log` |
+| Restart | `Restart-Service songololo-agent` |
+
+The arrow next to the button has the command that also stops and disables an upstream `beszel-agent`
+service (`-Replace`). To remove the agent, in PowerShell as administrator:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:TEMP\songololo-install-agent.ps1" -Uninstall
+```
+
+If that file is gone, download it from `http://<hub>:8090/api/beszel/agent/install.ps1`.
+
+- The service runs as Local System, which reading the disks' SMART data needs.
+- The program isn't signed. If an antivirus or application control stops it, allow the program folder.
+- With a self-signed certificate on the hub, make Windows trust it first; there is no `-i` here.
+- Not in this build: LibreHardwareMonitor (`LHM=true`), so many computers show no temperatures.
+- The installer adds no other tools (nmap, speedtest); use a Linux agent for polling and scanning the network.
+
 ### Updating an agent
 
 **Update agent** in a system's menu (the ⋯ button) updates the agent from the hub: the
@@ -167,6 +197,7 @@ the versions match. It needs:
   `/usr/local/bin`) and has systemd restart it after an update
   (`RestartForceExitStatus=75`). For an agent installed earlier, run the install command
   on its host once more; after that the button does it;
+* on Windows, an agent installed as above; Windows starts the service again after some seconds;
 * the agent binaries in the hub's agents folder (the release zip puts them there), from
   the same release as the hub;
 * the agent host able to reach the hub's web address, as it did to install.
@@ -264,3 +295,13 @@ go build -tags no_self_update -o songololo-agent ./internal/cmd/agent
 
 For other machines, set `GOOS`/`GOARCH` (e.g. `CGO_ENABLED=0 GOOS=linux GOARCH=arm64`).
 The agent doesn't embed the UI, so it builds without the first step.
+
+The Windows agent has smartctl in it. Get that first: `agent/smartmontools/smartctl.exe` is
+`bin/smartctl-nc.exe` from the smartmontools 7.5 Windows package
+(https://github.com/smartmontools/smartmontools/releases), or run `go generate -run fetchsmartctl ./agent`.
+Then:
+
+```bash
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags no_self_update,no_lhm -trimpath -ldflags "-s -w" \
+  -o songololo-agent.exe ./internal/cmd/agent
+```

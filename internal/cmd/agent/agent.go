@@ -72,6 +72,12 @@ func (opts *cmdOptions) parse() bool {
 	case "fingerprint":
 		handleFingerprint()
 		return true
+	case "service":
+		if err := handleService(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "songololo:", err)
+			os.Exit(1)
+		}
+		return true
 	}
 
 	// pflag.CommandLine.ParseErrorsWhitelist.UnknownFlags = true
@@ -110,6 +116,9 @@ func (opts *cmdOptions) parse() bool {
 		builder.WriteString("\nCommands:\n")
 		builder.WriteString("  fingerprint  View or reset the agent fingerprint\n")
 		builder.WriteString("  health       Check if the agent is running\n")
+		if runtime.GOOS == "windows" {
+			builder.WriteString("  service      Install or uninstall the Windows service\n")
+		}
 		if !ghupdate.SelfUpdateDisabled {
 			builder.WriteString("  update       Update to the latest version\n")
 		}
@@ -221,17 +230,24 @@ func main() {
 		return
 	}
 
-	var serverConfig agent.ServerOptions
-	var err error
-	serverConfig.Keys, err = opts.loadPublicKeys()
-	if err != nil {
+	if err := runAgent(context.Background(), &opts); err != nil {
 		if isBenignStartupError(err, runtime.GOOS) {
 			// WinGet launches the executable without configuration during validation.
 			// Exit successfully in that case while retaining the error on other platforms.
 			log.Print("Failed to load public keys:", err)
 			return
 		}
-		log.Fatal("Failed to load public keys:", err)
+		log.Fatal(err)
+	}
+}
+
+// runAgent runs the agent until it ends or ctx does.
+func runAgent(ctx context.Context, opts *cmdOptions) error {
+	var serverConfig agent.ServerOptions
+	var err error
+	serverConfig.Keys, err = opts.loadPublicKeys()
+	if err != nil {
+		return fmt.Errorf("failed to load public keys: %w", err)
 	}
 
 	addr := opts.getAddress()
@@ -240,10 +256,11 @@ func main() {
 
 	a, err := agent.NewAgent()
 	if err != nil {
-		log.Fatal("Failed to create agent: ", err)
+		return fmt.Errorf("failed to create agent: %w", err)
 	}
 
-	if err := a.Start(context.Background(), serverConfig); err != nil {
-		log.Fatal("Failed to start: ", err)
+	if err := a.Start(ctx, serverConfig); err != nil {
+		return fmt.Errorf("failed to start: %w", err)
 	}
+	return nil
 }

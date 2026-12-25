@@ -24,12 +24,14 @@ import {
 	copyAgentEnv,
 	copyLinuxCommand,
 	copyLinuxReplaceCommand,
+	copyWindowsCommand,
+	copyWindowsReplaceCommand,
 	type DropdownItem,
 	InstallDropdown,
 } from "./install-dropdowns"
 import { $router, basePath, Link, navigate } from "./router"
 import { DropdownMenu, DropdownMenuTrigger } from "./ui/dropdown-menu"
-import { TuxIcon } from "./ui/icons"
+import { TuxIcon, WindowsIcon } from "./ui/icons"
 import { InputCopy } from "./ui/input-copy"
 import { TagInput } from "./tags/tag-input"
 
@@ -87,6 +89,7 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 	const [hostValue, setHostValue] = useState(system?.host ?? "")
 	const isUnixSocket = hostValue.startsWith("/")
 	const agentPlatforms = useAgentPlatforms()
+	const noWindows = !!agentPlatforms && !agentPlatforms.platforms.includes("windows/amd64")
 	const [token, setToken] = useState(system?.token ?? "")
 	const [tags, setTags] = useState<string[]>(system?.tags ?? [])
 
@@ -166,8 +169,8 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 					<div>
 						<p className="w-0 min-w-full">
 							<Trans>
-								Add the system, then run the install command on it as root. It downloads the Songololo agent from
-								this hub, so the machine only needs to reach the hub. Or register agents automatically with a{" "}
+								Add the system, then run the install command on it: as root on Linux, in PowerShell as administrator on
+								Windows. It downloads the Songololo agent from this hub, so the machine only needs to reach the hub. Or register agents automatically with a{" "}
 								<Link
 									onClick={() => setOpen(false)}
 									href={getPagePath($router, "settings", { name: "tokens" })}
@@ -183,7 +186,7 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 								<Trans>
 									This hub has no agent binaries to serve yet. On the hub, run{" "}
 									<code className="bg-muted px-1 rounded-sm">sh install-hub.sh</code> from the release folder, or copy
-									its <code className="bg-muted px-1 rounded-sm">bin/linux-*</code> folders to{" "}
+									its <code className="bg-muted px-1 rounded-sm">bin/*</code> folders to{" "}
 									<code className="bg-muted px-1 rounded-sm">{agentPlatforms.installDir}</code>.
 								</Trans>
 							</p>
@@ -251,6 +254,20 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 								},
 							]}
 						/>
+						<CopyButton
+							text={t`Copy Windows command`}
+							icon={<WindowsIcon className="size-4" />}
+							disabled={isUnixSocket || noWindows}
+							title={noWindows ? t`This hub has no Windows agent yet. Run install-hub.sh from the release folder on the hub.` : undefined}
+							onClick={async () => copyWindowsCommand(port.current?.value, publicKey, token)}
+							dropdownItems={[
+								{
+									text: t`Command that replaces beszel-agent`,
+									onClick: async () => copyWindowsReplaceCommand(port.current?.value, publicKey, token),
+									icons: [WindowsIcon],
+								},
+							]}
+						/>
 						{/* Save */}
 						<Button>{system ? <Trans>Save System</Trans> : <Trans>Add System</Trans>}</Button>
 					</DialogFooter>
@@ -265,15 +282,18 @@ interface CopyButtonProps {
 	onClick: () => void
 	dropdownItems: DropdownItem[]
 	icon?: React.ReactElement<any>
+	disabled?: boolean
+	title?: string
 }
 
 const CopyButton = memo((props: CopyButtonProps) => {
 	return (
-		<div className="flex gap-0 rounded-lg">
+		<div className="flex gap-0 rounded-lg" title={props.title}>
 			<Button
 				type="button"
 				variant="outline"
 				onClick={props.onClick}
+				disabled={props.disabled}
 				className="rounded-e-none dark:border-e-0 grow flex items-center gap-2"
 			>
 				{props.text} {props.icon}
@@ -281,7 +301,7 @@ const CopyButton = memo((props: CopyButtonProps) => {
 			<div className="w-px h-full bg-muted"></div>
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
-					<Button variant="outline" className={"px-2 rounded-s-none border-s-0"}>
+					<Button variant="outline" disabled={props.disabled} className={"px-2 rounded-s-none border-s-0"}>
 						<ChevronDownIcon />
 					</Button>
 				</DropdownMenuTrigger>
