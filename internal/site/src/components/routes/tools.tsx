@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
-import { LoaderCircleIcon, PlayIcon, RouteIcon, ServerIcon, SquareIcon, TriangleAlertIcon, XIcon } from "lucide-react"
+import { GhostIcon, LoaderCircleIcon, PlayIcon, RouteIcon, ServerIcon, SquareIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { $router, Link } from "@/components/router"
 import { FooterRepoLink } from "@/components/footer-repo-link"
@@ -58,6 +58,8 @@ interface Run {
 	target: string
 	trace?: Trace
 	error?: string
+	/** the hub itself didn't answer: it is tried again */
+	away?: boolean
 }
 type Protocol = "icmp" | "udp" | "tcp"
 
@@ -148,13 +150,19 @@ function TraceTool() {
 						failures = 0
 						rounds = ROUNDS
 						setKnown((k) => ({ ...k, ...r.known }))
-						update((x) => ({ ...x, error: undefined, trace: addReport(x.trace, r.result) }))
+						update((x) => ({ ...x, error: undefined, away: false, trace: addReport(x.trace, r.result) }))
 					} catch (e) {
 						if (session.current !== me) return
-						const x = e as { response?: { message?: string }; message?: string }
-						update((r) => ({ ...r, error: x?.response?.message || x?.message || String(e) }))
-						// a wrong name stays wrong; a trace that worked may go on
-						if (rounds === FIRST_ROUNDS || ++failures > 3) return
+						const x = e as { status?: number; response?: { message?: string }; message?: string }
+						// no answer at all, or a proxy's: the hub restarts, or the network is down
+						if (!x.status || (x.status >= 502 && x.status <= 504)) {
+							update((r) => ({ ...r, error: undefined, away: true }))
+							await sleep(3000)
+							continue
+						}
+						update((r) => ({ ...r, away: false, error: x?.response?.message || x?.message || String(e) }))
+						// a wrong name stays wrong; a trace that worked may go on, once the agent is back too
+						if (rounds === FIRST_ROUNDS || ++failures > 15) return
 						await sleep(5000)
 					}
 				}
@@ -270,7 +278,7 @@ function TraceTool() {
 
 /** a target and how it is doing */
 function TargetLine({ run, color, live }: { run: Run; color: string; live: boolean }) {
-	const { trace, error } = run
+	const { trace, error, away } = run
 	const hops = trace ? shownHops(trace) : []
 	const last = hops[hops.length - 1]
 	const end = [...hops].reverse().find((h) => h.recv)?.hosts[0]?.ip
@@ -306,6 +314,12 @@ function TargetLine({ run, color, live }: { run: Run; color: string; live: boole
 						<Trans>Stopped</Trans>
 					)}
 				</div>
+				{away && (
+					<div className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1">
+						<TriangleAlertIcon className="size-3.5 shrink-0" />
+						{live ? <Trans>The hub can't be reached, trying again...</Trans> : <Trans>The hub couldn't be reached</Trans>}
+					</div>
+				)}
 				{error && (
 					<div className="text-xs text-red-600 dark:text-red-400 flex items-start gap-1">
 						<TriangleAlertIcon className="size-3.5 shrink-0" />
@@ -430,7 +444,7 @@ function PictureNode({ node, traces, colors, agent, known }: { node: GraphNode; 
 			<TooltipTrigger asChild>
 				<div className="cursor-default">
 					<NodeShell
-						above={node.ip ? `${formatMs(avg)} ms` : ""}
+						above={node.ip ? `${formatMs(avg)} ms` : String(node.col)}
 						dot={
 							<span
 								className={cn(
@@ -439,10 +453,10 @@ function PictureNode({ node, traces, colors, agent, known }: { node: GraphNode; 
 									HEALTH[worst]
 								)}
 							>
-								{node.col}
+								{node.ip ? node.col : <GhostIcon className="size-3.5" />}
 							</span>
 						}
-						title={name || node.ip || t`Unknown`}
+						title={name || node.ip || t`Ghosting`}
 						sub={name && name !== node.ip ? node.ip : ""}
 						beside={!!target}
 						extra={others > 0 ? `+${others}` : ""}
@@ -452,7 +466,7 @@ function PictureNode({ node, traces, colors, agent, known }: { node: GraphNode; 
 			</TooltipTrigger>
 			<TooltipContent className="max-w-96">
 				<div className="grid gap-1.5">
-					{node.ip ? <Hosts hop={via[0].h} known={known} /> : <Trans>This hop doesn't answer traceroutes.</Trans>}
+					{node.ip ? <Hosts hop={via[0].h} known={known} /> : <Trans>This hop is ghosting us: it passes the probes on but never answers.</Trans>}
 					{answered.map((v) => (
 						<div key={v.trace} className="flex items-start gap-2 text-xs tabular-nums">
 							<span className="w-3 h-1 rounded-full shrink-0 mt-1.5" style={{ background: colors[v.trace] }} />
@@ -565,9 +579,9 @@ function MatrixCell({ hops, i, known, color }: { hops: Hop[]; i: number; known: 
 	const dot = <span className={cn("size-2 rounded-full shrink-0", HEALTH[health])} />
 	if (!h.recv || !host) {
 		return (
-			<div className="flex items-center gap-2 text-muted-foreground">
-				{dot}
-				<Trans>Unknown</Trans>
+			<div className="flex items-center gap-1.5 -ms-1 text-muted-foreground">
+				<GhostIcon className="size-4 shrink-0" />
+				<Trans>Ghosting</Trans>
 			</div>
 		)
 	}

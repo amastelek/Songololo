@@ -153,10 +153,6 @@ export default function Navbar() {
 								<CctvIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
 								IOT
 							</DropdownMenuItem>
-							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "tools"))} className="flex items-center">
-								<WrenchIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
-								<Trans>Network tools</Trans>
-							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "speedtest"))} className="flex items-center">
 								<GaugeIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
 								<Trans>Speed test</Trans>
@@ -187,6 +183,10 @@ export default function Navbar() {
 							>
 								<ContainerIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
 								<Trans>All Containers</Trans>
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => navigate(getPagePath($router, "tools"))} className="flex items-center">
+								<WrenchIcon className="h-4 w-4 me-2.5" strokeWidth={1.5} />
+								<Trans>Network tools</Trans>
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								onClick={() => navigate(getPagePath($router, "settings", { name: "general" }))}
@@ -348,20 +348,6 @@ export default function Navbar() {
 				<Tooltip>
 					<TooltipTrigger asChild>
 						<Link
-							href={getPagePath($router, "tools")}
-							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
-							aria-label="Network tools"
-						>
-							<WrenchIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
-						</Link>
-					</TooltipTrigger>
-					<TooltipContent>
-						<Trans>Network tools</Trans>
-					</TooltipContent>
-				</Tooltip>
-				<Tooltip>
-					<TooltipTrigger asChild>
-						<Link
 							href={getPagePath($router, "speedtest")}
 							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
 							aria-label="Speed test"
@@ -428,6 +414,20 @@ export default function Navbar() {
 					</TooltipTrigger>
 					<TooltipContent>
 						<Trans>All Containers</Trans>
+					</TooltipContent>
+				</Tooltip>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "tools")}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+							aria-label="Network tools"
+						>
+							<WrenchIcon className="h-[1.2rem] w-[1.2rem]" strokeWidth={1.5} />
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>
+						<Trans>Network tools</Trans>
 					</TooltipContent>
 				</Tooltip>
 				<ModeToggle />

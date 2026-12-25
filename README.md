@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.46.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.46.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -367,7 +367,7 @@ table, hop by hop, with a column per target.
   or 15 minutes have passed. In a hidden browser tab it waits.
 * Green: no loss. Amber: some, red: 10% or more. Many routers answer only some of the probes but
   pass everything on; loss that doesn't show further on isn't counted. A hop that never answers
-  is grey and called Unknown.
+  gets a ghost and is called Ghosting.
 * Hops that are SNMP devices or nodes with a comment are shown by name. Hover for the details.
 * When the target doesn't answer, the trace ends in a red cross behind the last router that did.
 * Read-only users can't start a trace.
@@ -814,6 +814,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.46.2 | Traceroute: a hop that never answers is a ghost, "Ghosting". When the hub can't be reached it says so and goes on once it is back, in place of "Something went wrong". The Network tools icon is now beside the theme switch. |
 | 0.46.1 | A device's details name the **upstream switch** and port; those of a switch or router name the ones it is connected to. The default targets of the traceroute are now a setting on the hub (**Settings > Network tools**). |
 | 0.46.0 | **Network tools**, a new app (the spanner in the menu). Its first tool is a live visual traceroute from any agent to up to three targets, with [trippy](https://trippy.rs). The hub hands trippy to Linux and Windows agents. **System information** says whether trippy is installed. The Connectivity SLA and speed test widgets show one site at a time, 20 seconds each. |
 | 0.45.0 | **One agent per device.** An SNMP device that several agents have is polled by the system added first; the others are its backup. When that agent is down for about three minutes, a connected one takes over its SNMP devices and the monitors in the category groups, with the history, status and alarms going on under the same devices ([more](#several-agents)). **Connectivity SLA and speed tests per site**: each system has its own. **Windows agents** report services and pending Windows updates. **System information** says whether fastfetch, speedtest and nmap are installed; fixed: on Linux its fastfetch window was squashed to a few lines. Update the agents too. |
