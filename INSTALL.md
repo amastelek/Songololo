@@ -184,6 +184,9 @@ If that file is gone, download it from `http://<hub>:8090/api/beszel/agent/insta
 - Not in this build: LibreHardwareMonitor (`LHM=true`), so many computers show no temperatures.
 - fastfetch, for **System information**, comes from the hub as well, and goes in the program folder
   (`-NoFastfetch` leaves it out). An agent installed with 0.44.0 gets it when you run the install command again.
+- trippy (`trip.exe`), for the traceroutes of **Network tools**, comes from the hub and goes in the program folder.
+  The installer adds inbound rules named *Songololo traceroute* to the Windows firewall, for the ICMP replies of
+  routers (echo reply, unreachable, time exceeded) only. Uninstalling removes them.
 - Ookla's **speedtest** comes from the hub too (`-NoSpeedtest` leaves it out). `install-hub.sh` downloads it from
   Ookla (`--no-speedtest` doesn't); Ookla's licence applies. For a hub without internet, take `speedtest.exe` from
   `https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-win64.zip` and put it in

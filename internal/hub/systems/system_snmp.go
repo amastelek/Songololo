@@ -18,6 +18,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/field"
 	"github.com/henrygd/beszel/internal/entities/hostif"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
+	"github.com/henrygd/beszel/internal/entities/nettrace"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
 	"github.com/henrygd/beszel/internal/entities/snmp"
 	speedtestent "github.com/henrygd/beszel/internal/entities/speedtest"
@@ -680,6 +681,24 @@ func (sys *System) Speedtest(req speedtestent.Request) (speedtestent.Result, err
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 	err := sys.request(ctx, common.Speedtest, req, &out)
+	return out, err
+}
+
+// HasVersion says whether the agent has connected since the hub started (fork addition).
+func (sys *System) HasVersion() bool { return sys.agentVersion.Load() != nil }
+
+// SupportsTrace says whether the agent can trace routes (fork addition).
+func (sys *System) SupportsTrace() bool {
+	return !sys.getAgentVersion().LT(beszel.MinVersionTrace)
+}
+
+// Trace asks the agent for some rounds of a traceroute (fork addition).
+func (sys *System) Trace(req nettrace.Request) (nettrace.Result, error) {
+	var out nettrace.Result
+	// with time to get trippy from the hub the first time
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.NetTrace, req, &out)
 	return out, err
 }
 

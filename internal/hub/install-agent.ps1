@@ -83,8 +83,9 @@ try {
     } catch {
         throw "download failed: $download`n  $($_.Exception.Message)`n  (404: the hub has no Windows agent; run install-hub.sh on the hub, see INSTALL.md)"
     }
-    # what the agent can do without: fastfetch for System information, speedtest for speed tests
-    $tools = @()
+    # what the agent can do without: fastfetch for System information, speedtest for speed tests,
+    # trip (trippy) for traceroutes
+    $tools = @('trip')
     if (-not $NoFastfetch) { $tools += 'fastfetch' }
     if (-not $NoSpeedtest) { $tools += 'speedtest' }
     foreach ($name in $tools) {

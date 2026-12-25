@@ -18,6 +18,7 @@ import {
 	GaugeIcon,
 	CctvIcon,
 	RadioTowerIcon,
+	WrenchIcon,
 	WaypointsIcon,
 	RouterIcon,
 	EthernetPortIcon,
@@ -244,6 +245,21 @@ export default memo(function CommandPalette({ open, setOpen }: { open: boolean; 
 							<RadioTowerIcon className="me-2 size-4" />
 							<span>
 								<Trans>MQTT</Trans>
+							</span>
+							<CommandShortcut>
+								<Trans>Page</Trans>
+							</CommandShortcut>
+						</CommandItem>
+						<CommandItem
+							keywords={["traceroute", "trippy", "trace", "mtr"]}
+							onSelect={() => {
+								navigate(getPagePath($router, "tools"))
+								setOpen(false)
+							}}
+						>
+							<WrenchIcon className="me-2 size-4" />
+							<span>
+								<Trans>Network tools</Trans>
 							</span>
 							<CommandShortcut>
 								<Trans>Page</Trans>

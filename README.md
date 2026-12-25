@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.45.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.46.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -173,7 +173,9 @@ than two intervals, the time counts as down, also when it was the agent or hub t
 Put the internet links you want measured in a monitor group named
 "Internet Probe" (or "Internet Probes"). Every system has its own SLA, because agents can be at
 different sites with an internet line each; a paused system is left out. The speed test beside it
-is per system too.
+is per system too. With more than one system the two widgets show one at a time and move on together
+every 20 seconds. They wait while the pointer is on them. The dots go to a system; under the SLA they
+have the colour of its last hour, so trouble at another site shows right away.
 
 **Locations.** Set the SNMP location (`sysLocation`) of a device to `Building.Area.Placement`,
 such as `RandviewDC.CarrierHotel.JanitorRack`. The pin by the device's name in the SNMP table shows
@@ -343,6 +345,29 @@ For a broker that needs credentials, open it and add the username and password u
 **Credentials**; they are stored for that broker only (hidden from the API, like SNMP
 credentials) and used on every re-read. Saved brokers are re-read every 15 minutes to keep
 the overview fresh. The probe speaks MQTT 3.1.1, which nearly every broker accepts.
+
+### Network tools
+
+The spanner in the menu. **Traceroute** shows the way from an agent to one, two or three targets
+(addresses or host names, separated by commas) with [trippy](https://trippy.rs) 0.13.0, over ICMP,
+UDP or TCP. The traces are drawn as one tree: hops that they share are one circle. Under it is a
+table, hop by hop, with a column per target.
+
+* The box starts with three targets, `DEFAULT_TARGETS` in `internal/site/src/components/routes/tools.tsx`.
+* It sends a round of probes a second and adds them up until you press **Stop**, leave the page
+  or 15 minutes have passed. In a hidden browser tab it waits.
+* Green: no loss. Amber: some, red: 10% or more. Many routers answer only some of the probes but
+  pass everything on; loss that doesn't show further on isn't counted. A hop that never answers
+  is grey and called Unknown.
+* Hops that are SNMP devices or nodes with a comment are shown by name. Hover for the details.
+* When the target doesn't answer, the trace ends in a red cross behind the last router that did.
+* Read-only users can't start a trace.
+
+The agent installer puts trippy next to the agent. An agent that was updated with **Update agent**
+gets it from the hub on its first trace. On Linux it needs `CAP_NET_RAW`, which the installer gives
+the agent. On Windows it needs the *Songololo traceroute* rules in the firewall, which are added
+with it: they let in the ICMP replies of routers. trippy is the work of its authors, under the
+Apache License 2.0.
 
 ### Several agents
 
@@ -780,6 +805,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.46.0 | **Network tools**, a new app (the spanner in the menu). Its first tool is a live visual traceroute from any agent to up to three targets, with [trippy](https://trippy.rs). The hub hands trippy to Linux and Windows agents. **System information** says whether trippy is installed. The Connectivity SLA and speed test widgets show one site at a time, 20 seconds each. |
 | 0.45.0 | **One agent per device.** An SNMP device that several agents have is polled by the system added first; the others are its backup. When that agent is down for about three minutes, a connected one takes over its SNMP devices and the monitors in the category groups, with the history, status and alarms going on under the same devices ([more](#several-agents)). **Connectivity SLA and speed tests per site**: each system has its own. **Windows agents** report services and pending Windows updates. **System information** says whether fastfetch, speedtest and nmap are installed; fixed: on Linux its fastfetch window was squashed to a few lines. Update the agents too. |
 | 0.44.1 | Fixed: after adding a system, the Connectivity SLA counted the hours before its probes were there as downtime. The right figures are back after the update. Windows agents get [fastfetch](https://github.com/fastfetch-cli/fastfetch) (System information) and Ookla's speedtest from the hub, and use nmap when it is installed. On a Windows computer that has the agent, run the install command again. |
 | 0.44.0 | **Windows agents.** Add System has **Copy Windows command**: the agent comes from the hub and runs as a Windows service. **Update agent** works for them too. Update the hub with `install-hub.sh`, which now also puts the Windows agent in place. |

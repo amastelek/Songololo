@@ -13,6 +13,7 @@ const routes = {
 	mqtt: "/mqtt",
 	iot: "/iot",
 	speedtest: "/speedtest",
+	tools: "/tools",
 	smart: "/smart",
 	monitors: "/monitors",
 	system: `/system/:id`,

@@ -380,6 +380,7 @@ var slowActions = map[common.WebSocketAction]bool{
 	common.MqttDevices:    true,
 	common.Cameras:        true,
 	common.Speedtest:      true,
+	common.NetTrace:       true,
 }
 
 // slowRequests caps how many run at once.

@@ -1,0 +1,616 @@
+import { t } from "@lingui/core/macro"
+import { Trans, useLingui } from "@lingui/react/macro"
+import { useStore } from "@nanostores/react"
+import { LoaderCircleIcon, PlayIcon, RouteIcon, ServerIcon, SquareIcon, TriangleAlertIcon, XIcon } from "lucide-react"
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { FooterRepoLink } from "@/components/footer-repo-link"
+import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
+import { Button } from "@/components/ui/button"
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { isReadOnlyUser, pb } from "@/lib/api"
+import {
+	addReport,
+	formatMs,
+	type GraphNode,
+	type Health,
+	type Hop,
+	healthOf,
+	lossOf,
+	MAX_TARGETS,
+	parseTargets,
+	shownHops,
+	type Trace,
+	type TraceResult,
+	traceGraph,
+} from "@/lib/nettrace"
+import { $allSystemsById } from "@/lib/stores"
+import { cn } from "@/lib/utils"
+
+/** Network tools (fork addition). The first one is a traceroute with trippy, run by an agent. */
+export default memo(function Tools() {
+	const { t } = useLingui()
+	useEffect(() => {
+		document.title = `${t`Network tools`} / Songololo`
+	}, [t])
+	return (
+		<>
+			<div className="grid gap-4">
+				<TraceTool />
+			</div>
+			<FooterRepoLink />
+		</>
+	)
+})
+
+/** what the hub knows about an address */
+interface Known {
+	name: string
+	type?: string
+	vendor?: string
+	system: string
+}
+interface Run {
+	target: string
+	trace?: Trace
+	error?: string
+}
+type Protocol = "icmp" | "udp" | "tcp"
+
+const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-4)"]
+const HEALTH: Record<Health, string> = {
+	good: "bg-green-500",
+	warn: "bg-amber-500",
+	bad: "bg-red-500",
+	unknown: "bg-muted-foreground/40",
+}
+/** a trace that is left alone stops by itself */
+const MAX_RUN = 15 * 60_000
+/** what the box holds when the page opens */
+const DEFAULT_TARGETS = ""
+const FIRST_ROUNDS = 2
+const ROUNDS = 5
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+function TraceTool() {
+	const { t } = useLingui()
+	const systems = useStore($allSystemsById)
+	const agents = useMemo(() => Object.values(systems).sort((a, b) => a.name.localeCompare(b.name)), [systems])
+	const [text, setText] = useState(DEFAULT_TARGETS)
+	const [chosen, setChosen] = useState("")
+	const [protocol, setProtocol] = useState<Protocol>("icmp")
+	const [port, setPort] = useState("")
+	const [problem, setProblem] = useState("")
+	const [runs, setRuns] = useState<Run[]>([])
+	const [known, setKnown] = useState<Record<string, Known>>({})
+	const [from, setFrom] = useState("")
+	const [active, setActive] = useState(0)
+	const session = useRef(0)
+	const system = chosen || (agents.find((a) => a.status === "up") ?? agents[0])?.id || ""
+
+	// leaving the page stops it
+	useEffect(
+		() => () => {
+			session.current++
+		},
+		[]
+	)
+
+	function stop() {
+		session.current++
+		setActive(0)
+	}
+
+	function start() {
+		const targets = parseTargets(text)
+		if (!targets.length) return setProblem(t`Type an address or a host name.`)
+		if (targets.length > MAX_TARGETS) return setProblem(t`At most ${MAX_TARGETS} targets at a time.`)
+		if (!system) return setProblem(t`There is no agent to trace from.`)
+		setProblem("")
+		setRuns(targets.map((target) => ({ target })))
+		setKnown({})
+		setFrom(system)
+		const me = ++session.current
+		const until = Date.now() + MAX_RUN
+		const body = { system, protocol, port: protocol === "icmp" ? 0 : Number(port) || 0 }
+		setActive(targets.length)
+		for (const [i, target] of targets.entries()) {
+			const update = (change: (r: Run) => Run) => setRuns((cur) => cur.map((r, k) => (k === i ? change(r) : r)))
+			const loop = async () => {
+				let rounds = FIRST_ROUNDS
+				let failures = 0
+				while (session.current === me && Date.now() < until) {
+					if (document.hidden) {
+						await sleep(1000)
+						continue
+					}
+					try {
+						const r = await pb.send<{ result: TraceResult; known: Record<string, Known> }>("/api/beszel/tools/trace", {
+							method: "POST",
+							body: { ...body, target, rounds },
+							requestKey: null,
+						})
+						if (session.current !== me) return
+						failures = 0
+						rounds = ROUNDS
+						setKnown((k) => ({ ...k, ...r.known }))
+						update((x) => ({ ...x, error: undefined, trace: addReport(x.trace, r.result) }))
+					} catch (e) {
+						if (session.current !== me) return
+						const x = e as { response?: { message?: string }; message?: string }
+						update((r) => ({ ...r, error: x?.response?.message || x?.message || String(e) }))
+						// a wrong name stays wrong; a trace that worked may go on
+						if (rounds === FIRST_ROUNDS || ++failures > 3) return
+						await sleep(5000)
+					}
+				}
+			}
+			loop().finally(() => session.current === me && setActive((n) => n - 1))
+		}
+	}
+
+	const live = active > 0
+	const traces = runs.filter((r) => r.trace)
+
+	return (
+		<Card className="w-full px-3 py-5 sm:py-6 sm:px-6">
+			<CardHeader className="p-0 mb-4">
+				<CardTitle className="mb-1 flex items-center gap-2">
+					<RouteIcon className="size-5 text-muted-foreground" />
+					<Trans>Traceroute</Trans>
+				</CardTitle>
+				<CardDescription>
+					<Trans>The way from an agent to up to {MAX_TARGETS} targets, separated by commas. It goes on until you stop it.</Trans>
+				</CardDescription>
+			</CardHeader>
+			<form
+				className="flex flex-wrap items-center gap-2 mb-4"
+				onSubmit={(e) => {
+					e.preventDefault()
+					start()
+				}}
+			>
+				<Input
+					className="h-9 flex-1 min-w-56"
+					placeholder="8.8.8.8, 1.1.1.1, www.example.com"
+					aria-label={t`Targets`}
+					value={text}
+					onChange={(e) => setText(e.target.value)}
+					autoFocus
+					spellCheck={false}
+					autoCapitalize="none"
+				/>
+				<Select value={system} onValueChange={setChosen}>
+					<SelectTrigger className="h-9 w-48" aria-label={t`Agent`}>
+						<SelectValue placeholder={t`Agent`} />
+					</SelectTrigger>
+					<SelectContent>
+						{agents.map((a) => (
+							<SelectItem key={a.id} value={a.id} disabled={a.status !== "up"}>
+								{a.name}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<Select value={protocol} onValueChange={(v) => setProtocol(v as Protocol)}>
+					<SelectTrigger className="h-9 w-24" aria-label={t`Protocol`}>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value="icmp">ICMP</SelectItem>
+						<SelectItem value="udp">UDP</SelectItem>
+						<SelectItem value="tcp">TCP</SelectItem>
+					</SelectContent>
+				</Select>
+				{protocol !== "icmp" && (
+					<Input
+						className="h-9 w-24"
+						type="number"
+						min={1}
+						max={65535}
+						placeholder={t`Port 80`}
+						aria-label={t`Port`}
+						value={port}
+						onChange={(e) => setPort(e.target.value)}
+					/>
+				)}
+				<Button type="submit" className="h-9" disabled={isReadOnlyUser()}>
+					<PlayIcon className="size-4 me-1.5" />
+					<Trans>Trace</Trans>
+				</Button>
+				{live && (
+					<Button type="button" variant="outline" className="h-9" onClick={stop}>
+						<SquareIcon className="size-3.5 me-1.5" />
+						<Trans>Stop</Trans>
+					</Button>
+				)}
+			</form>
+			{problem && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{problem}</p>}
+
+			{runs.length > 0 && (
+				<div className="grid gap-4">
+					<div className={cn("grid gap-3", runs.length > 1 && "md:grid-cols-2", runs.length > 2 && "lg:grid-cols-3")}>
+						{runs.map((r, i) => (
+							<TargetLine key={r.target} run={r} color={COLORS[i]} live={live} />
+						))}
+					</div>
+					{traces.length > 0 && (
+						<>
+							<Picture runs={runs} agent={systems[from]?.name ?? ""} known={known} live={live} />
+							<Matrix runs={runs} known={known} />
+						</>
+					)}
+				</div>
+			)}
+		</Card>
+	)
+}
+
+/** a target and how it is doing */
+function TargetLine({ run, color, live }: { run: Run; color: string; live: boolean }) {
+	const { trace, error } = run
+	const hops = trace ? shownHops(trace) : []
+	const last = hops[hops.length - 1]
+	const end = [...hops].reverse().find((h) => h.recv)?.hosts[0]?.ip
+	return (
+		<div className="flex items-start gap-2 text-sm min-w-0">
+			<span className="w-4 h-1 rounded-full shrink-0 mt-2" style={{ background: color }} />
+			<div className="min-w-0">
+				<div className="font-medium truncate">
+					{run.target}
+					{trace && trace.ip !== run.target && <span className="font-normal text-muted-foreground"> · {trace.ip}</span>}
+				</div>
+				<div className="text-xs text-muted-foreground tabular-nums">
+					{trace ? (
+						trace.reached ? (
+							<>
+								<Trans>{hops.length} hops</Trans> · {formatMs(last.avg)} ms ·{" "}
+								<span className={cn(lossOf(last) >= 10 ? "text-red-600 dark:text-red-400" : lossOf(last) > 0 && "text-amber-600 dark:text-amber-400")}>
+									<Trans>{lossOf(last).toFixed(0)}% loss</Trans>
+								</span>{" "}
+								· <Trans>{last.sent} probes</Trans>
+							</>
+						) : (
+							<span className="text-red-600 dark:text-red-400">
+								{end ? <Trans>The target doesn't answer. The last that did is {end}.</Trans> : <Trans>Nothing answers</Trans>}
+							</span>
+						)
+					) : error ? null : live ? (
+						<span className="flex items-center gap-1.5">
+							<LoaderCircleIcon className="size-3 animate-spin" />
+							<Trans>Tracing...</Trans>
+						</span>
+					) : (
+						<Trans>Stopped</Trans>
+					)}
+				</div>
+				{error && (
+					<div className="text-xs text-red-600 dark:text-red-400 flex items-start gap-1">
+						<TriangleAlertIcon className="size-3.5 shrink-0" />
+						<span className="break-words min-w-0">{error}</span>
+					</div>
+				)}
+			</div>
+		</div>
+	)
+}
+
+/** a column is as wide as there is room for, within these */
+const COL_MAX = 122
+const COL_MIN = 76
+const LANE = 88
+const TOP = 34
+/** for the name of a target, right of it (w-56) */
+const NAME = 200
+
+/** the traces as one tree, from the agent on the left to the targets */
+function Picture({ runs, agent, known, live }: { runs: Run[]; agent: string; known: Record<string, Known>; live: boolean }) {
+	const { traces, index } = useMemo(() => {
+		const index = runs.map((_, i) => i).filter((i) => runs[i].trace)
+		return { index, traces: index.map((i) => runs[i].trace as Trace) }
+	}, [runs])
+	const graph = useMemo(() => traceGraph(traces), [traces])
+	const box = useRef<HTMLDivElement>(null)
+	const [room, setRoom] = useState(0)
+	useEffect(() => {
+		const el = box.current
+		if (!el) return
+		const o = new ResizeObserver(() => setRoom(el.clientWidth))
+		o.observe(el)
+		return () => o.disconnect()
+	}, [])
+	const col = Math.min(COL_MAX, Math.max(COL_MIN, Math.floor((room - NAME) / graph.cols)))
+	const at = useMemo(() => new Map(graph.nodes.map((n) => [n.key, { x: n.col * col + col / 2, y: n.y * LANE + TOP }])), [graph, col])
+	// side by side where traces share the way
+	const shared = useMemo(() => {
+		const m = new Map<string, number[]>()
+		for (const e of graph.edges) m.set(`${e.from}>${e.to}`, [...(m.get(`${e.from}>${e.to}`) ?? []), e.trace])
+		return m
+	}, [graph])
+	const width = graph.cols * col + NAME
+	const height = (graph.lanes - 1) * LANE + TOP + 54
+	return (
+		<div ref={box} className="border rounded-md overflow-x-auto py-2">
+			<div className="relative mx-auto" style={{ width, height }}>
+				<svg width={width} height={height} className="absolute inset-0" aria-hidden>
+					{graph.edges.map((e) => {
+						const a = at.get(e.from)
+						const b = at.get(e.to)
+						if (!a || !b) return null
+						const beside = shared.get(`${e.from}>${e.to}`) ?? []
+						const off = (beside.indexOf(e.trace) - (beside.length - 1) / 2) * 4
+						const mid = (a.x + b.x) / 2
+						const d = `M${a.x},${a.y + off} C${mid},${a.y + off} ${mid},${b.y + off} ${b.x},${b.y + off}`
+						const dead = graph.nodes.find((n) => n.key === e.to)?.missing
+						return (
+							<g key={`${e.trace}|${e.to}`} fill="none" stroke={COLORS[index[e.trace]]} strokeLinecap="round">
+								<path d={d} strokeWidth={2.5} opacity={dead ? 0.35 : 0.45} strokeDasharray={dead ? "2 6" : undefined} />
+								{live && !dead && <path d={d} strokeWidth={2.5} strokeDasharray="6 22" className="trace-flow" />}
+							</g>
+						)
+					})}
+				</svg>
+				{graph.nodes.map((n) => {
+					const p = at.get(n.key)
+					return (
+						<div key={n.key} className="absolute" style={{ left: (p?.x ?? 0) - col / 2, top: (p?.y ?? 0) - TOP, width: col }}>
+							<PictureNode node={n} traces={traces} colors={index.map((i) => COLORS[i])} agent={agent} known={known} />
+						</div>
+					)
+				})}
+			</div>
+		</div>
+	)
+}
+
+function PictureNode({ node, traces, colors, agent, known }: { node: GraphNode; traces: Trace[]; colors: string[]; agent: string; known: Record<string, Known> }) {
+	if (node.key === "agent") {
+		return (
+			<NodeShell
+				dot={
+					<span className="size-8 rounded-full border-2 border-foreground/60 bg-card grid place-items-center">
+						<ServerIcon className="size-4" />
+					</span>
+				}
+				title={agent}
+			/>
+		)
+	}
+	if (node.missing) {
+		return (
+			<NodeShell
+				dot={
+					<span className="size-6 rounded-full border-2 border-red-500 bg-card grid place-items-center text-red-500">
+						<XIcon className="size-3.5" />
+					</span>
+				}
+				title={traces[node.via[0].trace].target}
+				beside
+				sub={t`no answer`}
+			/>
+		)
+	}
+	const via = node.via.map((v) => {
+		const hops = shownHops(traces[v.trace])
+		return { ...v, h: hops[v.hop], health: healthOf(hops, v.hop) }
+	})
+	const answered = via.filter((v) => v.h.recv)
+	const worst = (["bad", "warn", "good", "unknown"] as const).find((s) => via.some((v) => v.health === s)) ?? "unknown"
+	const host = via[0].h.hosts[0]
+	const k = node.ip ? known[node.ip] : undefined
+	const others = new Set(via.flatMap((v) => v.h.hosts.map((x) => x.ip))).size - 1
+	const avg = answered.reduce((sum, v) => sum + v.h.avg, 0) / (answered.length || 1)
+	const target = via.find((v) => traces[v.trace].ip === node.ip)
+	// a target goes by what was typed
+	const name = node.ip ? k?.name || (target ? traces[target.trace].target : host?.name) : ""
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<div className="cursor-default">
+					<NodeShell
+						above={node.ip ? `${formatMs(avg)} ms` : ""}
+						dot={
+							<span
+								className={cn(
+									"rounded-full ring-4 ring-card grid place-items-center text-[0.6rem] font-semibold text-white tabular-nums",
+									target ? "size-7" : "size-5",
+									HEALTH[worst]
+								)}
+							>
+								{node.col}
+							</span>
+						}
+						title={name || node.ip || t`Unknown`}
+						sub={name && name !== node.ip ? node.ip : ""}
+						beside={!!target}
+						extra={others > 0 ? `+${others}` : ""}
+						faint={!node.ip}
+					/>
+				</div>
+			</TooltipTrigger>
+			<TooltipContent className="max-w-96">
+				<div className="grid gap-1.5">
+					{node.ip ? <Hosts hop={via[0].h} known={known} /> : <Trans>This hop doesn't answer traceroutes.</Trans>}
+					{answered.map((v) => (
+						<div key={v.trace} className="flex items-start gap-2 text-xs tabular-nums">
+							<span className="w-3 h-1 rounded-full shrink-0 mt-1.5" style={{ background: colors[v.trace] }} />
+							<Numbers hop={v.h} health={v.health} />
+						</div>
+					))}
+				</div>
+			</TooltipContent>
+		</Tooltip>
+	)
+}
+
+function NodeShell({ above, dot, title, sub, extra, faint, beside }: { above?: string; dot: ReactNode; title: string; sub?: string; extra?: string; faint?: boolean; beside?: boolean }) {
+	return (
+		<div className="relative flex flex-col items-center text-center px-1">
+			<div className="h-4 text-[0.65rem] leading-4 tabular-nums text-muted-foreground">{above}</div>
+			<div className="h-9 grid place-items-center relative">
+				{dot}
+				{extra && <span className="absolute -top-0.5 start-full text-[0.6rem] text-muted-foreground">{extra}</span>}
+			</div>
+			{/* a target has room on its right, where names are long */}
+			<div className={cn(beside ? "absolute top-4 h-9 left-[calc(50%+1.4rem)] w-56 text-start flex flex-col justify-center" : "w-full")}>
+				<div className={cn("truncate text-xs leading-4", faint ? "text-muted-foreground" : "font-medium")}>{title}</div>
+				{sub && <div className="truncate text-[0.65rem] leading-4 text-muted-foreground tabular-nums">{sub}</div>}
+			</div>
+		</div>
+	)
+}
+
+/** every address that answered at a hop */
+function Hosts({ hop, known }: { hop: Hop; known: Record<string, Known> }) {
+	const systems = useStore($allSystemsById)
+	return (
+		<div className="grid gap-0.5">
+			{hop.hosts.map((x) => {
+				const k = known[x.ip]
+				return (
+					<div key={x.ip}>
+						<div className="font-medium">
+							{[k?.name, x.ip].filter(Boolean).join(" · ")}
+							{x.name && <span className="font-normal text-muted-foreground"> · {x.name}</span>}
+						</div>
+						{k && <div className="text-xs text-muted-foreground">{t`Known from ${systems[k.system]?.name ?? ""}`}</div>}
+					</div>
+				)
+			})}
+		</div>
+	)
+}
+
+function Numbers({ hop, health }: { hop: Hop; health: Health }) {
+	const loss = lossOf(hop)
+	return (
+		<span>
+			<Trans>
+				{formatMs(hop.avg)} ms on average, {formatMs(hop.best)} to {formatMs(hop.worst)}, jitter {formatMs(hop.jitter)} · {loss.toFixed(0)}% loss
+				({hop.recv} of {hop.sent})
+			</Trans>
+			{loss > 0 && health === "good" && (
+				<>
+					<br />
+					<Trans>It answers some of the probes only; nothing is lost behind it.</Trans>
+				</>
+			)}
+		</span>
+	)
+}
+
+/** hop by hop, a column per target */
+function Matrix({ runs, known }: { runs: Run[]; known: Record<string, Known> }) {
+	const columns = runs.map((r) => (r.trace ? shownHops(r.trace) : []))
+	const rows = Math.max(...columns.map((c) => c.length))
+	return (
+		<div className="border rounded-md overflow-x-auto">
+			<table className="w-full text-sm">
+				<thead>
+					<tr className="border-b-2 text-left text-muted-foreground">
+						<th className="px-3 py-2 font-medium w-12">
+							<Trans>Hop</Trans>
+						</th>
+						{runs.map((r, i) => (
+							<th key={r.target} className="px-3 py-2 font-medium min-w-72">
+								<span className="inline-block w-3 h-1 rounded-full me-2 align-middle" style={{ background: COLORS[i] }} />
+								{r.target}
+							</th>
+						))}
+					</tr>
+				</thead>
+				<tbody>
+					{Array.from({ length: rows }, (_, i) => (
+						<tr key={i} className="border-b last:border-0">
+							<td className="px-3 py-1.5 text-muted-foreground tabular-nums">{i + 1}</td>
+							{columns.map((hops, k) => (
+								<td key={runs[k].target} className="px-3 py-1.5">
+									{hops[i] && <MatrixCell hops={hops} i={i} known={known} color={COLORS[k]} />}
+								</td>
+							))}
+						</tr>
+					))}
+				</tbody>
+			</table>
+		</div>
+	)
+}
+
+function MatrixCell({ hops, i, known, color }: { hops: Hop[]; i: number; known: Record<string, Known>; color: string }) {
+	const h = hops[i]
+	const health = healthOf(hops, i)
+	const host = h.hosts[0]
+	const dot = <span className={cn("size-2 rounded-full shrink-0", HEALTH[health])} />
+	if (!h.recv || !host) {
+		return (
+			<div className="flex items-center gap-2 text-muted-foreground">
+				{dot}
+				<Trans>Unknown</Trans>
+			</div>
+		)
+	}
+	const k = known[host.ip]
+	const name = k?.name || host.name
+	const loss = lossOf(h)
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<div className="flex items-center gap-2 cursor-default">
+					{dot}
+					{k?.type && (
+						<span className="pointer-events-none shrink-0">
+							<DeviceTypeIcon type={k.type} />
+						</span>
+					)}
+					<div className="min-w-0 flex-1 leading-tight">
+						<div className="truncate max-w-64">{name || host.ip}</div>
+						{name && <div className="text-xs text-muted-foreground tabular-nums">{host.ip}</div>}
+					</div>
+					<Spark series={h.series} color={color} />
+					<div className="text-right tabular-nums leading-tight w-20 shrink-0">
+						<div>{formatMs(h.avg)} ms</div>
+						<div
+							className={cn(
+								"text-xs",
+								health === "bad" ? "text-red-600 dark:text-red-400" : health === "warn" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"
+							)}
+						>
+							<Trans>{loss.toFixed(0)}% loss</Trans>
+						</div>
+					</div>
+				</div>
+			</TooltipTrigger>
+			<TooltipContent className="max-w-96">
+				<div className="grid gap-1 text-xs tabular-nums">
+					<Hosts hop={h} known={known} />
+					<Numbers hop={h} health={health} />
+				</div>
+			</TooltipContent>
+		</Tooltip>
+	)
+}
+
+/** the average of each report; a gap where every probe was lost */
+function Spark({ series, color, w = 72, h = 22 }: { series: (number | null)[]; color: string; w?: number; h?: number }) {
+	if (series.length < 2) return <span style={{ width: w }} className="shrink-0" />
+	const max = Math.max(...series.map((v) => v ?? 0)) || 1
+	const lines: string[][] = [[]]
+	for (const [i, v] of series.entries()) {
+		if (v === null) lines.push([])
+		else lines[lines.length - 1].push(`${((i / (series.length - 1)) * (w - 4) + 2).toFixed(1)},${(h - 3 - (v / max) * (h - 6)).toFixed(1)}`)
+	}
+	return (
+		<svg width={w} height={h} className="shrink-0" aria-hidden>
+			{lines.map((p, i) =>
+				p.length === 1 ? (
+					<circle key={i} cx={p[0].split(",")[0]} cy={p[0].split(",")[1]} r={1.2} fill={color} />
+				) : (
+					<polyline key={i} points={p.join(" ")} fill="none" stroke={color} strokeWidth={1.4} strokeLinejoin="round" strokeLinecap="round" />
+				)
+			)}
+		</svg>
+	)
+}

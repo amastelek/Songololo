@@ -7,16 +7,17 @@ import (
 	"runtime"
 )
 
-// FindTool returns the path of a program the agent runs, or "" (fork addition). On Windows
-// the installer puts those that the hub has next to the agent; others are looked for in the
-// PATH and then at the given places.
+// FindTool returns the path of a program the agent runs, or "" (fork addition). Those
+// that come from the hub are next to the agent; others are looked for in the PATH and then at
+// the given places.
 func FindTool(name string, places ...string) string {
-	if runtime.GOOS == "windows" {
-		if exe, err := os.Executable(); err == nil {
-			places = append([]string{filepath.Join(filepath.Dir(exe), name+".exe")}, places...)
-			if isFile(places[0]) {
-				return places[0]
-			}
+	if exe, err := os.Executable(); err == nil {
+		ext := ""
+		if runtime.GOOS == "windows" {
+			ext = ".exe"
+		}
+		if p := filepath.Join(filepath.Dir(exe), name+ext); isFile(p) {
+			return p
 		}
 	}
 	if p, err := exec.LookPath(name); err == nil {

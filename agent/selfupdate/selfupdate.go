@@ -101,6 +101,40 @@ func Apply(ctx context.Context, req agentupdate.Request, current string) (agentu
 	return out, nil
 }
 
+// FetchTool gets a program the agent uses from the hub and puts it next to the agent. sum is
+// its sha256, which came over the agent connection.
+func FetchTool(ctx context.Context, baseURL, name, sum string) (string, error) {
+	if baseURL == "" || sum == "" {
+		return "", errors.New("the hub doesn't have it")
+	}
+	exe, err := executable()
+	if err != nil {
+		return "", err
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	dir := filepath.Dir(exe)
+	tmp, err := os.CreateTemp(dir, ".songololo-agent-update-*"+exeSuffix)
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name()) // no-op once renamed
+	url := strings.TrimRight(baseURL, "/") + "/api/beszel/agent/download/" + runtime.GOOS + "/" + runtime.GOARCH + "/" + name
+	err = download(ctx, url, tmp, strings.ToLower(strings.TrimSpace(sum)))
+	if err == nil {
+		err = tmp.Chmod(0o755)
+	}
+	if e := tmp.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return "", err
+	}
+	to := filepath.Join(dir, name+exeSuffix)
+	return to, os.Rename(tmp.Name(), to)
+}
+
 // download writes url to w and checks its sha256. The sum came over the authenticated
 // agent connection, so a hub with a self-signed certificate is accepted the second time
 // round: the sum, not the certificate, vouches for the binary.

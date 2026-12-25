@@ -36,6 +36,7 @@ function ToolsPanel({ tools }: { tools: SysTool[] }) {
 		fastfetch: t`this page`,
 		speedtest: t`speed tests`,
 		nmap: t`node scans`,
+		trippy: t`traceroutes`,
 	}
 	return (
 		<div className="mb-6">

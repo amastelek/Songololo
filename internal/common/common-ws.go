@@ -130,3 +130,6 @@ const Speedtest WebSocketAction = 210
 
 // Cameras reads the operator's cameras over their HTTP APIs (fork addition).
 const Cameras WebSocketAction = 211
+
+// NetTrace traces a route with trippy (fork addition).
+const NetTrace WebSocketAction = 212

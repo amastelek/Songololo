@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"github.com/henrygd/beszel"
+	"github.com/henrygd/beszel/agent/nettrace"
 	"github.com/henrygd/beszel/agent/selfupdate"
 	"github.com/henrygd/beszel/agent/sysinfo"
 	"github.com/henrygd/beszel/internal/entities/agentupdate"
 	cameraent "github.com/henrygd/beszel/internal/entities/camera"
 	fieldent "github.com/henrygd/beszel/internal/entities/field"
 	mqttent "github.com/henrygd/beszel/internal/entities/mqtt"
+	traceent "github.com/henrygd/beszel/internal/entities/nettrace"
 	nodescanent "github.com/henrygd/beszel/internal/entities/nodescan"
 	speedtestent "github.com/henrygd/beszel/internal/entities/speedtest"
 
@@ -88,6 +90,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.MqttDevices, &MqttDevicesHandler{})
 	registry.Register(common.Cameras, &CamerasHandler{})
 	registry.Register(common.Speedtest, &SpeedtestHandler{})
+	registry.Register(common.NetTrace, &NetTraceHandler{})
 
 	return registry
 }
@@ -515,6 +518,21 @@ func (h *CamerasHandler) Handle(hctx *HandlerContext) error {
 		return err
 	}
 	return hctx.SendResponse(st, hctx.RequestID)
+}
+
+// NetTraceHandler traces a route with trippy (fork addition).
+type NetTraceHandler struct{}
+
+func (h *NetTraceHandler) Handle(hctx *HandlerContext) error {
+	var req traceent.Request
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	res, err := nettrace.Run(context.Background(), req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(res, hctx.RequestID)
 }
 
 // SpeedtestHandler runs an Ookla internet speed test on the agent (fork addition).

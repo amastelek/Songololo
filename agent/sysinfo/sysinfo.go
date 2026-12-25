@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/henrygd/beszel/agent/nettrace"
 	"github.com/henrygd/beszel/agent/nodescan"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/entities/sysinfo"
@@ -79,6 +80,7 @@ func tools(ctx context.Context) []sysinfo.Tool {
 		{Name: "fastfetch", Path: findFastfetch()},
 		{Name: "speedtest", Path: utils.FindTool("speedtest")},
 		{Name: "nmap", Path: nodescan.FindNmap()},
+		{Name: "trippy", Path: nettrace.Find()},
 	}
 	var wg sync.WaitGroup
 	for i := range list {

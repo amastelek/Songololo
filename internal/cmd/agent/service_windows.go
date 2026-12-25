@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/henrygd/beszel"
+	"github.com/henrygd/beszel/agent/nettrace"
 	"github.com/henrygd/beszel/agent/selfupdate"
 	"github.com/spf13/pflag"
 	"golang.org/x/sys/windows"
@@ -248,13 +249,18 @@ func installService(p servicePaths, args []string) error {
 		return err
 	}
 	// the tools that the install script put next to this program
-	for _, tool := range []string{"fastfetch.exe", "speedtest.exe"} {
+	for _, tool := range []string{"fastfetch.exe", "speedtest.exe", "trip.exe"} {
 		from := filepath.Join(filepath.Dir(self), tool)
 		if !fileExists(from) {
 			continue
 		}
 		if err := installFile(from, filepath.Join(p.bin, tool)); err != nil {
 			fmt.Printf("Warning: %s couldn't be installed: %v\n", tool, err)
+		}
+	}
+	if fileExists(filepath.Join(p.bin, "trip.exe")) {
+		if err := nettrace.AllowReplies(context.Background()); err != nil {
+			fmt.Printf("Warning: traceroutes won't see the routers on the way, the firewall rules couldn't be added: %v\n", err)
 		}
 	}
 	old, _ := os.ReadFile(p.env)
@@ -467,6 +473,7 @@ func uninstallService(p servicePaths) error {
 		return err
 	}
 	defer m.Disconnect()
+	nettrace.ForbidReplies(context.Background())
 	if s, err := m.OpenService(serviceName); err == nil {
 		defer s.Close()
 		if err := stop(s); err != nil {

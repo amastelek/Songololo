@@ -57,9 +57,13 @@ func (h *Hub) findAgentBinary(goos, arch string) (string, bool) {
 	return h.findAgentFile(goos, arch, "songololo-agent")
 }
 
-// agentTools are the programs an installer can fetch along with the agent, for systems
-// without a package manager to get them from.
-var agentTools = map[string][]string{"windows/amd64": {"fastfetch", "speedtest"}}
+// agentTools are the programs an installer can fetch along with the agent: for systems
+// without a package manager, and what the package managers of others don't have.
+var agentTools = map[string][]string{
+	"windows/amd64": {"fastfetch", "speedtest", "trip"},
+	"linux/amd64":   {"trip"},
+	"linux/arm64":   {"trip"},
+}
 
 func (h *Hub) findAgentFile(goos, arch, name string) (string, bool) {
 	ext := ""

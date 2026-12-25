@@ -147,6 +147,14 @@ if ! id "$AGENT_USER" >/dev/null 2>&1; then
 fi
 mkdir -p "$BIN_DIR"
 install -m 755 "$TMP/songololo-agent" "$BIN"
+# trippy traces routes for Network tools; few distributions package it, so the hub has it
+if fetch "$URL/trip" "$TMP/trip" 2>/dev/null && fetch "$URL/trip.sha256" "$TMP/trip.sha256" 2>/dev/null &&
+	[ "$(cut -d' ' -f1 "$TMP/trip.sha256")" = "$(sha256sum "$TMP/trip" | cut -d' ' -f1)" ]; then
+	say "Installing trippy..."
+	install -m 755 "$TMP/trip" "$BIN_DIR/trip"
+else
+	say "Couldn't get trippy from the hub; Network tools can't trace from this agent."
+fi
 chown -R "$AGENT_USER" "$BIN_DIR"
 chmod 755 "$BIN_DIR"
 rm -f "$LINK" # an older install kept the binary itself there

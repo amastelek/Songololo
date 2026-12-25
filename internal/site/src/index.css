@@ -248,3 +248,18 @@
 		4px 0,
 		calc(100% - 4px) 0;
 }
+
+/* the traces of Network tools move towards their targets */
+@keyframes trace-flow {
+	to {
+		stroke-dashoffset: -28;
+	}
+}
+.trace-flow {
+	animation: trace-flow 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.trace-flow {
+		animation: none;
+	}
+}
