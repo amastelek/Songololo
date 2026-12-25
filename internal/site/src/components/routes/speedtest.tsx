@@ -11,9 +11,12 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { toast } from "@/components/ui/use-toast"
 import { isReadOnlyUser, pb } from "@/lib/api"
 import { $allSystemsById } from "@/lib/stores"
+import { cn } from "@/lib/utils"
 import type { SpeedtestRecord, SystemRecord } from "@/types"
 
 const DAYS = 30
+/** results shown above the graph, newest first */
+const SHOWN = 3
 
 function mbps(v: number) {
 	return v >= 100 ? v.toFixed(0) : v.toFixed(1)
@@ -30,6 +33,45 @@ function Stat({ icon, label, value, unit }: { icon: React.ReactNode; label: Reac
 				{value}
 				<span className="text-sm font-normal text-muted-foreground ms-1">{unit}</span>
 			</span>
+		</div>
+	)
+}
+
+/** one test result: when, the readings, and the server it ran against */
+function Result({ r, latest }: { r: SpeedtestRecord; latest: boolean }) {
+	return (
+		<div className={cn("rounded-lg border p-4 min-w-0", latest ? "bg-muted/40" : "opacity-85")}>
+			<div className="flex items-center justify-between gap-2 mb-3 text-xs text-muted-foreground">
+				<span className="tabular-nums">{new Date(r.timestamp).toLocaleString()}</span>
+				{latest && (
+					<span className="font-medium text-foreground">
+						<Trans>Latest</Trans>
+					</span>
+				)}
+			</div>
+			{r.error ? (
+				<p className="text-sm text-red-500 break-words">{r.error}</p>
+			) : (
+				<>
+					<div className="flex flex-wrap justify-between gap-x-4 gap-y-3">
+						<Stat icon={<ArrowDownIcon className="size-3" />} label={<Trans>Download</Trans>} value={mbps(r.download)} unit="Mbps" />
+						<Stat icon={<ArrowUpIcon className="size-3" />} label={<Trans>Upload</Trans>} value={mbps(r.upload)} unit="Mbps" />
+						<Stat icon={<GaugeIcon className="size-3" />} label={<Trans>Ping</Trans>} value={r.ping.toFixed(1)} unit="ms" />
+						<Stat icon={null} label={<Trans>Jitter</Trans>} value={r.jitter.toFixed(1)} unit="ms" />
+					</div>
+					<p className="text-xs text-muted-foreground mt-3 truncate" title={[r.server, r.isp].filter(Boolean).join(" · ")}>
+						{r.result_url && (
+							<>
+								<a href={r.result_url} target="_blank" rel="noreferrer" className="underline">
+									<Trans>result</Trans>
+								</a>
+								{" · "}
+							</>
+						)}
+						{[r.server, r.isp].filter(Boolean).join(" · ")}
+					</p>
+				</>
+			)}
 		</div>
 	)
 }
@@ -73,25 +115,7 @@ function SystemSpeedtests({ system, rows, readOnly }: { system: SystemRecord; ro
 	return (
 		<Card className="w-full px-3 py-5 sm:px-6">
 			<div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-				<div>
-					<h3 className="font-semibold text-lg">{system.name}</h3>
-					{latest && !latest.error && (
-						<p className="text-xs text-muted-foreground mt-0.5">
-							{latest.server && <span>{latest.server} · </span>}
-							{latest.isp}
-							{" · "}
-							{new Date(latest.timestamp).toLocaleString()}
-							{latest.result_url && (
-								<>
-									{" · "}
-									<a href={latest.result_url} target="_blank" rel="noreferrer" className="underline">
-										<Trans>result</Trans>
-									</a>
-								</>
-							)}
-						</p>
-					)}
-				</div>
+				<h3 className="font-semibold text-lg">{system.name}</h3>
 				{!readOnly && (
 					<Button variant="outline" size="sm" onClick={run} disabled={running}>
 						{running ? <LoaderCircleIcon className="size-4 me-1.5 animate-spin" /> : <GaugeIcon className="size-4 me-1.5" />}
@@ -100,14 +124,11 @@ function SystemSpeedtests({ system, rows, readOnly }: { system: SystemRecord; ro
 				)}
 			</div>
 
-			{latest?.error ? (
-				<p className="text-sm text-red-500">{latest.error}</p>
-			) : latest ? (
-				<div className="flex gap-8 mb-5">
-					<Stat icon={<ArrowDownIcon className="size-3" />} label={<Trans>Download</Trans>} value={mbps(latest.download)} unit="Mbps" />
-					<Stat icon={<ArrowUpIcon className="size-3" />} label={<Trans>Upload</Trans>} value={mbps(latest.upload)} unit="Mbps" />
-					<Stat icon={<GaugeIcon className="size-3" />} label={<Trans>Ping</Trans>} value={latest.ping.toFixed(1)} unit="ms" />
-					<Stat icon={null} label={<Trans>Jitter</Trans>} value={latest.jitter.toFixed(1)} unit="ms" />
+			{latest ? (
+				<div className="grid gap-3 md:grid-cols-3 mb-5">
+					{rows.slice(0, SHOWN).map((r, i) => (
+						<Result key={r.id} r={r} latest={i === 0} />
+					))}
 				</div>
 			) : (
 				<p className="text-sm text-muted-foreground mb-4">
