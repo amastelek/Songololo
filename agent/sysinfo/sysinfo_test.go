@@ -6,7 +6,7 @@ import (
 )
 
 func TestFacts(t *testing.T) {
-	r := Collect(context.Background(), "0.25.0")
+	r := Collect(context.Background(), "0.25.0", 45877)
 	keys := map[string]string{}
 	for _, f := range r.Facts {
 		keys[f.Key] = f.Value

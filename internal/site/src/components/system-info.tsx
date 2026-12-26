@@ -1,10 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro"
-import { CheckIcon, CopyIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon, XIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, LoaderCircleIcon, RefreshCwIcon, ShieldCheckIcon, ShieldOffIcon, ShieldQuestionIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { type AnsiStyle, plainText, renderAnsi } from "@/lib/ansi"
 import { pb } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import type { SystemRecord } from "@/types"
 
 /**
@@ -20,6 +21,75 @@ interface SysInfo {
 	error?: string
 	tuptime?: string
 	tools?: SysTool[]
+	firewall?: Firewall
+}
+
+interface Firewall {
+	name: string
+	active: boolean
+	detail?: string
+	port?: number
+	open?: "yes" | "no"
+	unsure?: boolean
+}
+
+/** The kind of firewall on the host, and whether a performance test gets through it. */
+function FirewallPanel({ f }: { f: Firewall }) {
+	const Icon = f.unsure ? ShieldQuestionIcon : f.active ? ShieldCheckIcon : ShieldOffIcon
+	return (
+		<div className="mb-6">
+			<h3 className="font-medium mb-2">
+				<Trans>Firewall</Trans>
+			</h3>
+			<dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
+				<dt className="text-muted-foreground">
+					<Trans>Type</Trans>
+				</dt>
+				<dd className="flex items-start gap-1.5">
+					<Icon
+						className={cn(
+							"size-4 shrink-0 mt-0.5",
+							f.unsure ? "text-muted-foreground" : f.active ? "text-green-600 dark:text-green-500" : "text-amber-600 dark:text-amber-500"
+						)}
+					/>
+					<span>
+						{f.name || (f.unsure ? <Trans>Unknown</Trans> : <Trans>None found</Trans>)}
+						{f.name && !f.unsure && <> · {f.active ? <Trans>active</Trans> : <Trans>not blocking</Trans>}</>}
+						{f.detail && <span className="text-muted-foreground"> · {f.detail}</span>}
+						{f.unsure && (
+							<span className="text-muted-foreground">
+								{" · "}
+								<Trans>the agent isn't allowed to read its rules</Trans>
+							</span>
+						)}
+					</span>
+				</dd>
+				{!!f.port && (
+					<>
+						<dt className="text-muted-foreground whitespace-nowrap">TCP {f.port}</dt>
+						<dd className="flex items-start gap-1.5">
+							{f.open === "yes" ? (
+								<CheckIcon className="size-4 shrink-0 mt-0.5 text-green-600 dark:text-green-500" />
+							) : (
+								f.open === "no" && <TriangleAlertIcon className="size-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-500" />
+							)}
+							<span>
+								{f.open === "yes" ? <Trans>Open</Trans> : f.open === "no" ? <Trans>Blocked</Trans> : <Trans>Unknown</Trans>}
+								<span className="text-muted-foreground">
+									{" · "}
+									{f.open === "no" ? (
+										<Trans>performance tests go by way of the hub; run the agent installer again to open it</Trans>
+									) : (
+										<Trans>for performance tests</Trans>
+									)}
+								</span>
+							</span>
+						</dd>
+					</>
+				)}
+			</dl>
+		</div>
+	)
 }
 
 interface SysTool {
@@ -208,6 +278,7 @@ export function SystemInfoSheet({
 				{!info && !error && <LoaderCircleIcon className="animate-spin size-6 opacity-60 mx-auto my-10" />}
 
 				{info?.tools && info.tools.length > 0 && <ToolsPanel tools={info.tools} />}
+				{info?.firewall && <FirewallPanel f={info.firewall} />}
 
 				{rows.length > 0 && (
 					// a terminal: always dark, whatever the theme, so fastfetch's colours read as meant

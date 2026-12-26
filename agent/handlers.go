@@ -7,6 +7,7 @@ import (
 	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/agent/nettrace"
 	"github.com/henrygd/beszel/agent/selfupdate"
+	"github.com/henrygd/beszel/agent/snmppoll"
 	"github.com/henrygd/beszel/agent/sysinfo"
 	"github.com/henrygd/beszel/internal/entities/agentupdate"
 	cameraent "github.com/henrygd/beszel/internal/entities/camera"
@@ -82,6 +83,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	// SNMP poller (fork addition)
 	registry.Register(common.SyncSnmpTargets, &SyncSnmpTargetsHandler{})
 	registry.Register(common.TestSnmpTarget, &TestSnmpTargetHandler{})
+	registry.Register(common.SnmpRoutes, &SnmpRoutesHandler{})
 	registry.Register(common.SnmpDiscovery, &SnmpDiscoveryHandler{})
 	registry.Register(common.HostInterfaces, &HostInterfacesHandler{})
 	registry.Register(common.NodeScan, &NodeScanHandler{})
@@ -391,6 +393,21 @@ func (h *TestSnmpTargetHandler) Handle(hctx *HandlerContext) error {
 	return hctx.SendResponse(hctx.Agent.snmpManager.Test(req.Target), hctx.RequestID)
 }
 
+// SnmpRoutesHandler reads the routing table of an SNMP device (fork addition).
+type SnmpRoutesHandler struct{}
+
+func (h *SnmpRoutesHandler) Handle(hctx *HandlerContext) error {
+	var req snmp.RoutesRequest
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	res, err := snmppoll.Routes(req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(res, hctx.RequestID)
+}
+
 // HostInterfacesHandler reads the host's network interfaces (fork addition).
 type HostInterfacesHandler struct{}
 
@@ -463,7 +480,7 @@ type SystemInfoHandler struct{}
 func (h *SystemInfoHandler) Handle(hctx *HandlerContext) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return hctx.SendResponse(sysinfo.Collect(ctx, beszel.Version), hctx.RequestID)
+	return hctx.SendResponse(sysinfo.Collect(ctx, beszel.Version, perfPort()), hctx.RequestID)
 }
 
 // FieldDevicesHandler scans for and reads Modbus and BACnet devices (fork addition).

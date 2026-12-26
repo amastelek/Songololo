@@ -5,7 +5,7 @@ package main
 // Songololo fork: the agent is its own Windows service, set up by install-agent.ps1 from
 // the hub. Nothing else (NSSM, Scoop, WinGet) is needed.
 //
-//	songololo-agent service install -k KEY -t TOKEN -u URL -l PORT [--replace]
+//	songololo-agent service install -k KEY -t TOKEN -u URL -l PORT [--replace] [--no-firewall]
 //	songololo-agent service uninstall
 //	songololo-agent service run            (by the service manager)
 
@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"github.com/henrygd/beszel"
+	"github.com/henrygd/beszel/agent"
+	"github.com/henrygd/beszel/agent/hostfw"
 	"github.com/henrygd/beszel/agent/nettrace"
 	"github.com/henrygd/beszel/agent/selfupdate"
 	"github.com/spf13/pflag"
@@ -199,6 +201,7 @@ func installService(p servicePaths, args []string) error {
 	hub := fs.StringP("url", "u", "", "hub URL")
 	listen := fs.StringP("listen", "l", "45876", "port to listen on as fallback")
 	replace := fs.Bool("replace", false, "stop and disable the beszel-agent service")
+	noFirewall := fs.Bool("no-firewall", false, "leave the Windows firewall alone")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -258,15 +261,28 @@ func installService(p servicePaths, args []string) error {
 			fmt.Printf("Warning: %s couldn't be installed: %v\n", tool, err)
 		}
 	}
-	if fileExists(filepath.Join(p.bin, "trip.exe")) {
+	if !*noFirewall && fileExists(filepath.Join(p.bin, "trip.exe")) {
 		if err := nettrace.AllowReplies(context.Background()); err != nil {
 			fmt.Printf("Warning: traceroutes won't see the routers on the way, the firewall rules couldn't be added: %v\n", err)
 		}
 	}
 	old, _ := os.ReadFile(p.env)
-	settings := writeSettings(string(old), []setting{
+	set := []setting{
 		{"KEY", *key}, {"TOKEN", *token}, {"HUB_URL", strings.TrimRight(*hub, "/")}, {"LISTEN", *listen}, {"DATA_DIR", filepath.Join(p.data, "data")},
-	})
+	}
+	if *noFirewall {
+		set = append(set, setting{"FIREWALL", "false"})
+	} else {
+		set = append(set, setting{"FIREWALL", ""})
+		if port := agent.PerfPort(settingOf(string(old), "PERF_PORT")); port != 0 {
+			if err := hostfw.Allow(context.Background(), port, p.exe); err != nil {
+				fmt.Printf("Warning: performance tests will go by way of the hub, the firewall rule couldn't be added: %v\n", err)
+			} else {
+				fmt.Printf("Opened TCP port %d in the Windows firewall for performance tests\n", port)
+			}
+		}
+	}
+	settings := writeSettings(string(old), set)
 	if err := os.WriteFile(p.env, []byte(settings), 0o600); err != nil {
 		return err
 	}
@@ -474,6 +490,7 @@ func uninstallService(p servicePaths) error {
 	}
 	defer m.Disconnect()
 	nettrace.ForbidReplies(context.Background())
+	hostfw.Forbid(context.Background())
 	if s, err := m.OpenService(serviceName); err == nil {
 		defer s.Close()
 		if err := stop(s); err != nil {

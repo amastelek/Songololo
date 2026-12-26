@@ -9,6 +9,7 @@ import {
 	FileSlidersIcon,
 	FingerprintIcon,
 	HeartPulseIcon,
+	MegaphoneIcon,
 	KeyRoundIcon,
 	RadarIcon,
 	SettingsIcon,
@@ -33,6 +34,7 @@ const heartbeatSettingsImport = () => import("./heartbeat.tsx")
 const apiKeysSettingsImport = () => import("./api-keys.tsx")
 const cameraLoginSettingsImport = () => import("./camera-logins.tsx")
 const networkToolSettingsImport = () => import("./network-tools.tsx")
+const outageSettingsImport = () => import("./outages.tsx")
 const nodeScanSettingsImport = () => import("./node-scans.tsx")
 
 const GeneralSettings = lazy(generalSettingsImport)
@@ -40,6 +42,7 @@ const NotificationsSettings = lazy(notificationsSettingsImport)
 const ConfigYamlSettings = lazy(configYamlSettingsImport)
 const CameraLoginSettings = lazy(cameraLoginSettingsImport)
 const NetworkToolSettings = lazy(networkToolSettingsImport)
+const OutageFeedSettings = lazy(outageSettingsImport)
 const NodeScanSettings = lazy(nodeScanSettingsImport)
 const FingerprintsSettings = lazy(fingerprintsSettingsImport)
 const AlertsHistoryDataTableSettings = lazy(alertsHistoryDataTableSettingsImport)
@@ -118,6 +121,13 @@ export default function SettingsLayout() {
 			preload: networkToolSettingsImport,
 		},
 		{
+			title: t`Outage notices`,
+			href: getPagePath($router, "settings", { name: "outages" }),
+			icon: MegaphoneIcon,
+			admin: true,
+			preload: outageSettingsImport,
+		},
+		{
 			title: t`Heartbeat`,
 			href: getPagePath($router, "settings", { name: "heartbeat" }),
 			icon: HeartPulseIcon,
@@ -192,6 +202,8 @@ function SettingsContent({ name }: { name: string }) {
 			return <CameraLoginSettings />
 		case "network-tools":
 			return <NetworkToolSettings />
+		case "outages":
+			return <OutageFeedSettings />
 		case "node-scans":
 			return <NodeScanSettings />
 	}

@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -22,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/henrygd/beszel/agent/hostfw"
 	"github.com/henrygd/beszel/agent/selfupdate"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/entities/netperf"
@@ -44,6 +44,7 @@ type netPerfTest struct {
 	id, token string
 	iperf     string // address
 	cancel    context.CancelFunc
+	gone      <-chan struct{} // closed when iperf3 has ended
 	server    *http.Server
 	pipes     atomic.Int32 // connections of the browser
 }
@@ -61,26 +62,40 @@ func (n *netPerf) Handle(req netperf.Request) (netperf.Response, error) {
 	case netperf.Start:
 		return n.start(req)
 	case netperf.Stop:
-		n.end(req.ID)
-		return netperf.Response{ID: req.ID}, nil
+		return netperf.Response{ID: req.ID}, n.end(req.ID)
 	case netperf.Dial:
 		return netperf.Response{ID: req.ID}, n.dial(req)
 	}
 	return netperf.Response{}, errors.New("unknown request")
 }
 
-func (n *netPerf) end(id string) {
+// end stops the test: iperf3 is gone when it returns, or it says that it isn't.
+func (n *netPerf) end(id string) error {
 	n.mu.Lock()
 	t := n.test
 	if t == nil || t.id != id {
 		n.mu.Unlock()
-		return
+		return nil
 	}
 	n.test = nil
 	n.mu.Unlock()
-	t.cancel()
 	if t.server != nil {
 		_ = t.server.Close()
+	}
+	if err := stopIperf(t.cancel, t.gone); err != nil {
+		slog.Error("Performance test", "err", err)
+		return err
+	}
+	return nil
+}
+
+func stopIperf(cancel context.CancelFunc, gone <-chan struct{}) error {
+	cancel() // kills it
+	select {
+	case <-gone:
+		return nil
+	case <-time.After(5 * time.Second):
+		return errors.New("iperf3 was told to stop, but it is still running")
 	}
 }
 
@@ -105,14 +120,13 @@ func (n *netPerf) start(req netperf.Request) (out netperf.Response, err error) {
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), netPerfLife)
-	addr, err := runIperf(ctx, bin)
+	addr, gone, err := runIperf(ctx, cancel, bin)
 	if err != nil {
-		cancel()
 		return out, err
 	}
-	t := &netPerfTest{id: rand.Text(), token: rand.Text(), iperf: addr, cancel: cancel}
+	t := &netPerfTest{id: rand.Text(), token: rand.Text(), iperf: addr, cancel: cancel, gone: gone}
 	out = netperf.Response{ID: t.id, Token: t.token, Addrs: ownAddresses(req.BaseURL)}
-	if ln := listenPerf(); ln != nil {
+	if ln := listenPerf(ctx); ln != nil {
 		out.Port = ln.Addr().(*net.TCPAddr).Port
 		t.server = &http.Server{Handler: t, ReadHeaderTimeout: 5 * time.Second}
 		go t.server.Serve(ln)
@@ -128,6 +142,8 @@ func (n *netPerf) start(req netperf.Request) (out netperf.Response, err error) {
 			select {
 			case <-ctx.Done():
 				return
+			case <-gone: // by itself
+				return
 			case <-tick.C:
 				if t.pipes.Load() > 0 {
 					used = time.Now()
@@ -138,15 +154,26 @@ func (n *netPerf) start(req netperf.Request) (out netperf.Response, err error) {
 	return out, nil
 }
 
-func listenPerf() net.Listener {
-	port := netPerfPort
-	if v, ok := utils.GetEnv("PERF_PORT"); ok {
-		if p, err := strconv.Atoi(v); err == nil && p >= 0 && p <= 65535 {
-			if port = p; p == 0 {
-				return nil // not straight, only by way of the hub
-			}
-		}
+// perfPort is where a browser can connect straight, 0 when that is off.
+func perfPort() int {
+	v, _ := utils.GetEnv("PERF_PORT")
+	return PerfPort(v)
+}
+
+// PerfPort reads the setting PERF_PORT.
+func PerfPort(v string) int {
+	if p, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && p >= 0 && p <= 65535 {
+		return p
 	}
+	return netPerfPort
+}
+
+func listenPerf(ctx context.Context) net.Listener {
+	port := perfPort()
+	if port == 0 {
+		return nil // only by way of the hub
+	}
+	hostfw.Ensure(ctx, port)
 	ln, err := net.Listen("tcp", ":"+strconv.Itoa(port))
 	if err != nil {
 		slog.Debug("Performance test", "err", err)
@@ -228,54 +255,61 @@ func fetchIperf(req netperf.Request) (bin string, err error) {
 	return bin, nil
 }
 
+// waitFor tells when a text has gone by.
+type waitFor struct {
+	text string
+	seen chan struct{}
+	last []byte
+	done bool
+}
+
+func (w *waitFor) Write(p []byte) (int, error) {
+	if !w.done {
+		w.last = append(w.last, p...)
+		if w.done = strings.Contains(string(w.last), w.text); w.done {
+			close(w.seen)
+			w.last = nil
+		} else if len(w.last) > 4096 {
+			w.last = w.last[len(w.last)-len(w.text):]
+		}
+	}
+	return len(p), nil
+}
+
 // runIperf starts the server on a free port of the host itself, and returns when it listens.
-func runIperf(ctx context.Context, bin string) (string, error) {
+// It ends with the context or with the agent, whichever comes first; gone is closed when it has.
+func runIperf(ctx context.Context, cancel context.CancelFunc, bin string) (addr string, gone <-chan struct{}, err error) {
+	defer func() {
+		if err != nil {
+			cancel()
+		}
+	}()
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
+	addr = free.Addr().String()
 	port := free.Addr().(*net.TCPAddr).Port
 	_ = free.Close()
 	cmd := exec.CommandContext(ctx, bin, "--server", "--bind", "127.0.0.1", "--port", strconv.Itoa(port), "--forceflush")
+	cmd.WaitDelay = 2 * time.Second
 	// it makes its buffers there, and a service on Windows has no /tmp
 	tmp := os.TempDir()
 	cmd.Env = append(os.Environ(), "TMPDIR="+tmp, "TEMP="+tmp, "TMP="+tmp)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return "", err
-	}
+	out := &waitFor{text: "Server listening on", seen: make(chan struct{})}
 	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("iperf3 doesn't start: %w", err)
+	cmd.Stdout, cmd.Stderr = out, &stderr
+	if gone, err = startTied(cmd); err != nil {
+		return "", nil, fmt.Errorf("iperf3 doesn't start: %w", err)
 	}
-	ready := make(chan bool, 1)
-	go func() {
-		sc := bufio.NewScanner(stdout)
-		for sc.Scan() {
-			if strings.Contains(sc.Text(), "Server listening on") {
-				select {
-				case ready <- true:
-				default:
-				}
-			}
-		}
-		_ = cmd.Wait()
-		select {
-		case ready <- false:
-		default:
-		}
-	}()
 	select {
-	case ok := <-ready:
-		if !ok {
-			return "", fmt.Errorf("iperf3 stopped at once: %s", strings.TrimSpace(stderr.String()))
-		}
+	case <-out.seen:
+		return addr, gone, nil
+	case <-gone:
+		return "", nil, fmt.Errorf("iperf3 stopped at once: %s", strings.TrimSpace(stderr.String()))
 	case <-time.After(8 * time.Second):
-		_ = cmd.Process.Kill()
-		return "", errors.New("iperf3 doesn't get ready")
+		return "", nil, errors.Join(errors.New("iperf3 doesn't get ready"), stopIperf(cancel, gone))
 	}
-	return net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), nil
 }
 
 // ownAddresses lists where the agent can be reached: first the address it reaches the hub from.

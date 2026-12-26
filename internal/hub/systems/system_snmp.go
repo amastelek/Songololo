@@ -635,6 +635,20 @@ func (sys *System) TestSnmpTarget(t snmp.Target) (*snmp.Node, error) {
 	return &node, nil
 }
 
+// SupportsRoutes says whether the agent reads routing tables (fork addition).
+func (sys *System) SupportsRoutes() bool {
+	return !sys.getAgentVersion().LT(beszel.MinVersionRoutes)
+}
+
+// SnmpRoutes asks the agent for a device's routing table, or for the route to one address.
+func (sys *System) SnmpRoutes(req snmp.RoutesRequest) (snmp.RoutesResponse, error) {
+	var out snmp.RoutesResponse
+	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.SnmpRoutes, req, &out)
+	return out, err
+}
+
 // SnmpDiscovery starts, reads or cancels a discovery job on the agent.
 func (sys *System) SnmpDiscovery(req snmp.DiscoveryRequest) (snmp.DiscoveryState, error) {
 	var state snmp.DiscoveryState

@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/henrygd/beszel/agent/hostfw"
 )
 
 // Windows Defender Firewall drops the ICMP errors that routers send back, without which a
@@ -52,6 +54,9 @@ func ForbidReplies(ctx context.Context) {
 }
 
 func allowReplies(ctx context.Context) {
+	if hostfw.HandsOff() {
+		return
+	}
 	if err := AllowReplies(ctx); err != nil {
 		slog.Warn("Traceroute replies aren't let through the Windows firewall", "err", err)
 	}

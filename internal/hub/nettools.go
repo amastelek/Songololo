@@ -129,6 +129,11 @@ func (h *Hub) knownHosts(user *core.Record, system string, res nettrace.Result) 
 			wanted[host.IP] = true
 		}
 	}
+	return h.knownAddresses(user, system, wanted)
+}
+
+// knownAddresses does the same for a set of addresses.
+func (h *Hub) knownAddresses(user *core.Record, system string, wanted map[string]bool) map[string]knownHost {
 	mine := h.ownSystems(user)
 	known := map[string]knownHost{}
 	add := func(ip string, k knownHost) {
@@ -191,7 +196,7 @@ const toolsKey = "network-tools"
 
 // toolSettings are the settings of the Network tools app.
 type toolSettings struct {
-	Targets []string `json:"targets"` // what the traceroute starts with
+	Targets []string    `json:"targets"` // what the traceroute starts with
 	Ping    *pingLevels `json:"ping,omitempty"`
 }
 

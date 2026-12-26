@@ -231,6 +231,16 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.POST("/tools/perf", h.perfRoute)
 	apiNoAuth.GET("/tools/perf/ws", h.perfBrowser)
 	apiNoAuth.GET("/agent/perf", h.perfAgentConn)
+	apiNoAuth.POST("/hooks/{token}", func(e *core.RequestEvent) error {
+		h.takeAlert(e.Response, e.Request)
+		return nil
+	})
+	apiAuth.GET("/outages", h.listOutages) // of the internet provider (fork addition)
+	apiAuth.GET("/outages/settings", h.outageSettingsRoute)
+	apiAuth.GET("/outages/hook", h.hookSettingsRoute).BindFunc(requireAdmin)
+	apiAuth.PUT("/outages/hook", h.hookSettingsRoute).BindFunc(requireAdmin)
+	apiAuth.PUT("/outages/settings", h.outageSettingsRoute)
+	apiAuth.POST("/outages/settings", h.outageSettingsRoute)
 	apiAuth.GET("/tools/settings", h.toolSettingsRoute)
 	apiAuth.PUT("/tools/settings", h.toolSettingsRoute)
 	apiAuth.POST("/speedtest/run", h.speedtestRoute)
@@ -287,6 +297,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	// get live details for a Proxmox VE guest
 	apiAuth.GET("/proxmox/guest", h.getProxmoxGuest)
 	// SNMP poller (fork addition): test a device's settings, run discovery on an agent
+	apiAuth.POST("/snmp/device/{id}/routes", h.snmpRoutes).BindFunc(excludeReadOnlyRole)
 	apiAuth.POST("/snmp/test", h.testSnmpTarget).BindFunc(excludeReadOnlyRole)
 	apiAuth.POST("/snmp/discover", h.snmpDiscovery).BindFunc(excludeReadOnlyRole)
 	// /containers routes

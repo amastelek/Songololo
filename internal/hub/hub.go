@@ -52,7 +52,9 @@ type Hub struct {
 	mqttState       *mqttScans
 	iotOnce         sync.Once  // IOT app (fork addition)
 	perf            *perfState // performance tests (fork addition)
-	asns            *asnCache  // of the hops of traceroutes (fork addition)
+	outages         outageFeed
+	hook            outageHook
+	asns            *asnCache // of the hops of traceroutes (fork addition)
 	iotStates       *iotState
 	speedtestOnce   sync.Once // internet speed tests (fork addition)
 	speedtestSched  *speedtestSched
@@ -140,11 +142,14 @@ func (h *Hub) StartHub() error {
 		go h.runIot(stopScheduler)                       // the cameras for the IOT app (fork addition)
 		go h.runDevicePings(stopScheduler)               // ping monitors for SNMP devices (fork addition)
 		go nodeevents.RunSummaries(e.App, stopScheduler) // Nodes ticker (fork addition)
+		h.serveHook(h.hookSettings())                    // alerts of a monitoring service (fork addition)
+		go h.runOutageFeed(stopScheduler)                // the provider's outage notices (fork addition)
 		go h.runSpeedtestScheduler(stopScheduler)        // daily internet speed tests (fork addition)
 		// stop both before the database closes
 		e.App.OnTerminate().BindFunc(func(te *core.TerminateEvent) error {
 			h.netNodes.Stop()
 			close(stopScheduler)
+			h.stopHook()
 			return te.Next()
 		})
 		// start server
@@ -175,6 +180,7 @@ func (h *Hub) StartHub() error {
 	bindNetworkMonitorsEvents(h)
 	bindSnmpEvents(h) // SNMP poller (fork addition)
 	bindMonitorGroupEvents(h)
+	h.bindOutageEvents() // fork addition
 	email.BindAuthEmails(h.App)
 
 	pb, ok := h.App.(*pocketbase.PocketBase)

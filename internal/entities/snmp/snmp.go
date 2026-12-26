@@ -347,3 +347,29 @@ type Link struct {
 	Addr    string `json:"a,omitempty" cbor:"6,keyasint,omitempty"`  // neighbour's management address
 	Desc    string `json:"d,omitempty" cbor:"7,keyasint,omitempty"`  // platform / system description
 }
+
+// RoutesRequest reads a device's routing table (fork addition).
+type RoutesRequest struct {
+	Target Target `cbor:"0,keyasint"`
+	Find   string `cbor:"1,keyasint,omitempty"` // only the route that the device takes to this address
+}
+
+// Route is an entry of a routing table.
+type Route struct {
+	Dest   string `cbor:"0,keyasint" json:"dest"`                       // 10.0.0.0/8
+	Via    string `cbor:"1,keyasint,omitempty" json:"via,omitempty"`    // "" when directly connected
+	If     uint32 `cbor:"2,keyasint,omitempty" json:"if,omitempty"`     // interface index
+	IfName string `cbor:"3,keyasint,omitempty" json:"ifName,omitempty"` //
+	Type   uint8  `cbor:"4,keyasint,omitempty" json:"type,omitempty"`   // 2 reject, 3 local, 4 remote, 5 blackhole
+	Proto  uint8  `cbor:"5,keyasint,omitempty" json:"proto,omitempty"`  // IANAipRouteProtocol
+	Metric int64  `cbor:"6,keyasint" json:"metric"`                     // -1: not used
+	Age    uint32 `cbor:"7,keyasint,omitempty" json:"age,omitempty"`    // seconds
+}
+
+type RoutesResponse struct {
+	Routes []Route `cbor:"0,keyasint,omitempty" json:"routes"`
+	Total  int     `cbor:"1,keyasint,omitempty" json:"total"`            // as the device counts them, 0 when it doesn't tell
+	Cut    bool    `cbor:"2,keyasint,omitempty" json:"cut,omitempty"`    // there are more
+	Ms     int64   `cbor:"3,keyasint,omitempty" json:"ms"`               // how long it took
+	CanAsk bool    `cbor:"4,keyasint,omitempty" json:"canAsk,omitempty"` // the device can be asked for one address
+}

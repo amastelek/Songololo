@@ -139,3 +139,6 @@ const NetPing WebSocketAction = 213
 
 // NetPerf runs an iperf3 server for a test from a browser (fork addition).
 const NetPerf WebSocketAction = 214
+
+// SnmpRoutes reads the routing table of an SNMP device (fork addition).
+const SnmpRoutes WebSocketAction = 215

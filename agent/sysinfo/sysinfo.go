@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/henrygd/beszel/agent/hostfw"
 	"github.com/henrygd/beszel/agent/nettrace"
 	"github.com/henrygd/beszel/agent/nodescan"
 	"github.com/henrygd/beszel/agent/utils"
@@ -30,7 +31,7 @@ import (
 const maxOutput = 256 << 10
 
 // Collect runs fastfetch (if installed) and gathers the summary.
-func Collect(ctx context.Context, agentVersion string) sysinfo.Response {
+func Collect(ctx context.Context, agentVersion string, perfPort int) sysinfo.Response {
 	var r sysinfo.Response
 	if ff := findFastfetch(); ff != "" {
 		out, ver, err := runFastfetch(ctx, ff)
@@ -42,6 +43,7 @@ func Collect(ctx context.Context, agentVersion string) sysinfo.Response {
 	}
 	r.Tuptime = runTuptime(ctx)
 	r.Tools = tools(ctx)
+	r.Firewall = hostfw.Status(ctx, perfPort)
 	r.Facts = facts(agentVersion)
 	return r
 }

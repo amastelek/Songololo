@@ -10,6 +10,7 @@ import (
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/internal/entities/snmp"
 	"github.com/henrygd/beszel/internal/hub/systems"
 	"github.com/henrygd/beszel/internal/hub/transport"
@@ -146,6 +147,48 @@ func (h *Hub) testSnmpTarget(e *core.RequestEvent) error {
 		return agentError(e, err)
 	}
 	return e.JSON(http.StatusOK, node)
+}
+
+// snmpRoutes handles POST /api/beszel/snmp/device/{id}/routes: the routing table of a device,
+// read now, or with find only the route it takes to an address.
+func (h *Hub) snmpRoutes(e *core.RequestEvent) error {
+	var body struct {
+		Find string `json:"find"`
+	}
+	if err := e.BindBody(&body); err != nil {
+		return e.BadRequestError("Invalid request", err)
+	}
+	rec, err := e.App.FindRecordById("snmp_devices", e.Request.PathValue("id"))
+	if err != nil {
+		return e.NotFoundError("", nil)
+	}
+	system, err := h.snmpSystem(e, rec.GetString("system"))
+	if err != nil {
+		return err
+	}
+	if !system.HasVersion() {
+		return e.BadRequestError("The agent hasn't reported to the hub yet, try again in a minute", nil)
+	}
+	if !system.SupportsRoutes() {
+		return e.BadRequestError("This agent is older than "+beszel.MinVersionRoutes.String()+"; use Update agent in its menu", nil)
+	}
+	res, err := system.SnmpRoutes(snmp.RoutesRequest{Target: systems.SnmpTargetFromRecord(rec), Find: strings.TrimSpace(body.Find)})
+	if err != nil {
+		return agentError(e, err)
+	}
+	if res.Routes == nil {
+		res.Routes = []snmp.Route{}
+	}
+	hops := map[string]bool{}
+	for _, r := range res.Routes {
+		if r.Via != "" {
+			hops[r.Via] = true
+		}
+	}
+	return e.JSON(http.StatusOK, struct {
+		snmp.RoutesResponse
+		Known map[string]knownHost `json:"known"` // the next hops
+	}{res, h.knownAddresses(e.Auth, rec.GetString("system"), hops)})
 }
 
 // snmpDiscovery handles POST /api/beszel/snmp/discover: start, poll or cancel a discovery

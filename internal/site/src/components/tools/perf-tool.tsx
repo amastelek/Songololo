@@ -86,7 +86,11 @@ export function PerfTool() {
 				setProblem(x.response?.message || (x.status === 0 ? t`The hub can't be reached` : x.message) || String(e))
 			}
 		} finally {
-			if (session) send("stop", session.id).catch(() => {})
+			if (session)
+				send("stop", session.id).catch((e: { response?: { message?: string } }) => {
+					// the agent checks that iperf3 is gone
+					if (e.response?.message?.includes("still running")) setProblem(e.response.message)
+				})
 			if (current.current === abort) {
 				current.current = null
 				setRun((r) => r && { ...r, busy: "" })

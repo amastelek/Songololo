@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro"
-import { LoaderCircleIcon, PencilIcon, Trash2Icon } from "lucide-react"
+import { LoaderCircleIcon, PencilIcon, RouteIcon, Trash2Icon } from "lucide-react"
 import { type ReactNode, type RefObject, useEffect, useMemo, useState } from "react"
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import {
@@ -39,6 +39,7 @@ import { useStandIn } from "@/lib/pollers"
 import type { SnmpDeviceRecord, SnmpEnergyRecord, SnmpNodeRecord, SnmpStatsRecord } from "@/types"
 import { SnmpDeviceDialog } from "./device-dialog"
 import { PortSections } from "./node-ports"
+import { RoutesDialog } from "./routes-dialog"
 import { SnmpStatusBadge } from "./snmp-table-columns"
 
 const categoryLabels: Record<string, string> = {
@@ -79,6 +80,7 @@ export function SnmpNodeSheet({
 	const [device, setDevice] = useState<SnmpDeviceRecord | null>(null)
 	const [editOpen, setEditOpen] = useState(false)
 	const [deleteOpen, setDeleteOpen] = useState(false)
+	const [routesOpen, setRoutesOpen] = useState(false)
 	const [loading, setLoading] = useState(false)
 
 	useEffect(() => {
@@ -169,6 +171,15 @@ export function SnmpNodeSheet({
 							<Trash2Icon className="size-4 me-1.5" />
 							<Trans>Delete</Trans>
 						</Button>
+						{["router", "firewall"].includes(snmpDeviceType(n)) && (
+							<>
+								<Button variant="outline" size="sm" onClick={() => setRoutesOpen(true)}>
+									<RouteIcon className="size-4 me-1.5" />
+									<Trans>Routes</Trans>
+								</Button>
+								<RoutesDialog device={n.device} name={n.name} open={routesOpen} setOpen={setRoutesOpen} />
+							</>
+						)}
 					</div>
 				)}
 

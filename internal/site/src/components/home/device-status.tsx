@@ -3,6 +3,7 @@ import { getPagePath } from "@nanostores/router"
 import { CctvIcon, CircleHelpIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { DeviceWebLink } from "@/components/device-web-link"
+import { OutageTicker, useOutages } from "@/components/home/outage-ticker"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { $router, Link } from "@/components/router"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
@@ -37,22 +38,11 @@ function uptime(s: number) {
 	return secondsToString(s, s >= 2 * 86400 ? "day" : s >= 2 * 3600 ? "hour" : "minute")
 }
 
-/** green, and a link to the camera in the IOT app, when that can read it; else grey */
-function CameraLink({ d }: { d: DeviceStatus }) {
-	if (!d.readable) {
-		return (
-			<span className="shrink-0 text-muted-foreground/60" role="img" aria-label={t`Not readable in the IOT app`}>
-				<CctvIcon className="size-4" />
-			</span>
-		)
-	}
+/** a link to the camera in the IOT app, when that can read it */
+function CameraLink({ d, children, className }: { d: DeviceStatus; children: React.ReactNode; className?: string }) {
 	return (
-		<Link
-			href={`${getPagePath($router, "iot")}?camera=${encodeURIComponent(d.base_mac)}`}
-			className={cn("shrink-0 -m-1 p-1 rounded hover:bg-accent", TEXT.green)}
-			aria-label={t`Open in the IOT app`}
-		>
-			<CctvIcon className="size-4" />
+		<Link href={`${getPagePath($router, "iot")}?camera=${encodeURIComponent(d.base_mac)}`} className={cn("underline-offset-2", className)}>
+			{children}
 		</Link>
 	)
 }
@@ -64,11 +54,17 @@ export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 		p.day !== undefined && `${t`24 h`} ${percent(p.day)}`,
 		p.month !== undefined && `${t`30 d`} ${percent(p.month)}`,
 	].filter(Boolean)
+	const camera = d.devType === "camera" && !d.device
 	return (
 		<div className="text-xs leading-relaxed">
-			<div className="flex items-center justify-between gap-3">
-				<div className="font-semibold text-sm">{d.name}</div>
-				{d.devType === "camera" && !d.device && <CameraLink d={d} />}
+			<div className="font-semibold text-sm">
+				{camera && d.readable ? (
+					<CameraLink d={d} className="hover:underline">
+						{d.name}
+					</CameraLink>
+				) : (
+					d.name
+				)}
 			</div>
 			<div className="text-muted-foreground">
 				{[d.host, ...d.alts].filter(Boolean).map((host, i) => (
@@ -81,7 +77,7 @@ export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 			<div className={cn("font-medium", TEXT[d.rag])}>{d.reasons?.join(". ") || t`Up`}</div>
 			{d.status === "up" && d.uptime > 0 && <div>{t`Uptime ${uptime(d.uptime)}`}</div>}
 			{/* a camera: the switch port it is on */}
-			{d.devType === "camera" && !d.device && d.location && <div>{d.location}</div>}
+			{camera && d.location && <div>{d.location}</div>}
 			{p?.never ? (
 				<div className="text-muted-foreground">{t`Doesn't answer pings`}</div>
 			) : p ? (
@@ -90,6 +86,18 @@ export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 					{answered && answered.length > 0 && <div>{t`Pings answered: ${answered.join(" · ")}`}</div>}
 				</>
 			) : null}
+			{camera &&
+				(d.readable ? (
+					<CameraLink d={d} className={cn("mt-1 inline-flex items-center gap-1.5 font-medium underline", TEXT.green)}>
+						<CctvIcon className="size-4" />
+						{t`Open in the IOT app`}
+					</CameraLink>
+				) : (
+					<div className="mt-1 flex items-center gap-1.5 text-muted-foreground">
+						<CctvIcon className="size-4" />
+						{t`Not readable in the IOT app`}
+					</div>
+				))}
 		</div>
 	)
 }
@@ -174,12 +182,14 @@ function StatusRow({ label, children }: { label: string; children: React.ReactNo
 export function DeviceStatusBar() {
 	const list = useStatuses("/api/beszel/device-status")
 	const categories = useMemo(() => statusCategories(list, Object.keys(deviceTypeLabels), snmpDeviceType), [list])
-	if (categories.length === 0) return null
+	const outages = useOutages()
+	if (categories.length === 0 && outages.length === 0) return null
 	return (
 		<StatusRow label="RAG INFRA">
 			{categories.map((c) => (
 				<Category key={c.type} c={c} />
 			))}
+			{outages.length > 0 && <OutageTicker list={outages} />}
 		</StatusRow>
 	)
 }

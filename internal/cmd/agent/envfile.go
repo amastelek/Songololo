@@ -60,3 +60,13 @@ func loadSettings(path string) error {
 	}
 	return nil
 }
+
+// settingOf returns a setting from the text of the file, "" when it isn't there.
+func settingOf(text, name string) string {
+	for _, s := range parseSettings(text) {
+		if s.name == name {
+			return s.value
+		}
+	}
+	return ""
+}

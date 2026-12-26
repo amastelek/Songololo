@@ -14,6 +14,7 @@
 #   -Replace       stop and disable an existing beszel-agent service
 #   -NoFastfetch   don't install fastfetch (System information) from the hub
 #   -NoSpeedtest   don't install the Ookla speedtest CLI from the hub
+#   -NoFirewall    don't add rules to the Windows firewall (performance tests, traceroutes)
 #   -Uninstall     remove the Songololo agent
 param(
     [string]$Key = '',
@@ -23,6 +24,7 @@ param(
     [switch]$Replace,
     [switch]$NoFastfetch,
     [switch]$NoSpeedtest,
+    [switch]$NoFirewall,
     [switch]$Uninstall
 )
 
@@ -105,6 +107,7 @@ try {
     $options = @('service', 'install', '--key', $Key, '--url', $Url, '--listen', $Port)
     if ($Token) { $options += @('--token', $Token) }
     if ($Replace) { $options += '--replace' }
+    if ($NoFirewall) { $options += '--no-firewall' }
     & $exe $options
     if ($LASTEXITCODE -ne 0) { throw 'the agent was not installed' }
 } catch {

@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.48.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.49.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -75,6 +75,15 @@ them tells, else from the switch port that has learned its MAC address. "Maybe t
 device" means that more is behind that port, or that the hub has only just started. It is Unknown
 when no polled switch has the device on a port. For a switch, router or firewall it lists the ones
 it is connected to. The Buildings page draws the same connections.
+
+### Routing table
+
+The details of a router or firewall have a **Routes** button. The agent then reads the routing table over
+SNMP: network, next hop (by name where it is known), interface, protocol and metric. Type an IP address to
+see the route the device takes to it, or a part of a network, next hop, interface or protocol to filter.
+Of a table with more than 2000 routes the first 2000 are read, and an address is looked up on the device
+itself. Of the three SNMP tables for this it takes the first that the device has. Policy routing isn't in them.
+Read-only users don't see the button.
 
 ### Device types
 
@@ -168,6 +177,30 @@ and the table collapses to a "Switched off" note:
 Read-only users see the sliders but can't move them. The states are stored in
 `songololo_settings` (key `features`); the API is `GET`/`PUT /api/beszel/features` with a body
 such as `{"energy": false}`.
+
+### Outage notices
+
+The hub reads your internet provider's news feed (RSS or Atom) once an hour, and shows what is new in the RAG
+INFRA line of the landing page: amber, or green when the title says that it is resolved. Hover to stop it and read the
+notice. It stays for two hours, counted from when the hub first saw it; a notice that is changed shows again.
+When the hub starts, and when an agent comes back after it was down, the notices of today show again.
+**Settings > Outage notices** has a switch, the address of the feed, the hours, and what the last reading found.
+
+**Webhook.** On the same page is a webhook for a monitoring service, off by default. The service posts JSON:
+
+```json
+{"event": "down", "title": "Site is down", "text": "No answer", "monitor_id": 17, "link": "https://..."}
+```
+
+`event` is `down` (red), `degraded` (amber), `up` (green) or `test`; other usual names for these fields are understood
+too. What is down stays in the line until the same monitor is up again, a day at most; a test stays for 10 minutes. The hub answers 200.
+
+* The address works on the hub's own port, over HTTP or whatever the hub is on.
+* **HTTPS port** opens a second port that has the webhook and nothing else of the hub. For a service on the internet, point a
+  host name at your public address, forward port 443 there to this port, and fill in the name: the hub then gets
+  a certificate from Let's Encrypt at the first connection. Without a name the certificate is self-signed. Open the port in the
+  hub's firewall too, for example `sudo firewall-cmd --permanent --add-port=8443/tcp && sudo firewall-cmd --reload`.
+* The random part of the address is the password. **New address** makes another.
 
 ### Connectivity SLA and speed tests
 
@@ -402,9 +435,15 @@ client of its own, and the agent joins each of its WebSockets to a TCP connectio
   token of that test. When a firewall is in the way, or the hub is on HTTPS, the test goes by way of
   the hub, over the port the page came from. Then it measures both parts of the way, and the line
   above the result says so.
-* To let a browser through a firewall, open TCP 45877 on the agent's host. On Windows:
-  `New-NetFirewallRule -DisplayName "Songololo performance test" -Direction Inbound -Protocol TCP -LocalPort 45877 -Action Allow`.
-  The installers don't do this.
+* The agent installers open TCP 45877 in the host's firewall: Windows Defender Firewall (a rule named
+  *Songololo performance test*, for the agent's program only), firewalld, ufw, nftables or iptables.
+  `--no-firewall` (Windows: `-NoFirewall`) leaves the firewall alone. On Windows an agent that was
+  updated with **Update agent** adds the rule at its first test. On Linux only root can, so run the
+  installer again. In nftables and iptables the rule isn't written to your own files: the agent's service
+  adds it at every start. After you load your rules again, restart the agent. A firewall elsewhere in the
+  network is yours to open; **System information** tells about the one on the host.
+* iperf3 ends with the test, 20 seconds after the page is gone or out of reach, and after two minutes in any case. If
+  the agent itself is killed, the operating system ends iperf3 with it.
 * One test at a time per agent. It uses all the bandwidth it can get for its duration.
 * The browser is part of what is measured: beyond a few Gbps it is the limit, more so on a slow
   computer. For such links use iperf3 itself at both ends.
@@ -775,6 +814,10 @@ On Windows the hub supplies fastfetch 2.72.0. On Linux the agent installer insta
 system's package manager has it (newer releases do, some older ones don't; add `--no-fastfetch` to skip). Without it the view shows
 the agent's summary. Needs agent 0.25.0 or later.
 
+**Firewall** names the one on the host and says whether it blocks, and whether the port of the performance
+test is open: on Windows with the state of the three profiles, on Linux firewalld, ufw, nftables or iptables. On
+Linux the agent needs `CAP_NET_ADMIN` to read the rules, which the installer gives it.
+
 ## Windows services and updates
 
 For a Windows agent (0.45.0), **Services** counts the services that run and those that start with
@@ -852,6 +895,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.49.0 | The **performance test** ends iperf3 in every case, a crash of the agent included, and the installers open its port, TCP 45877, in the firewall: Windows Defender Firewall, firewalld, ufw, nftables or iptables. **System information** names the firewall. **Outage notices** of your internet provider run through the RAG INFRA line, and so do alerts that a monitoring service posts to a **webhook**, over HTTP or HTTPS (**Settings > Outage notices**). Routers and firewalls have a **Routes** button in their details, to see and search the routing table. The hover of a camera has a clear link to the IOT app. Update the agents too; on Linux run the agent installer once more for the firewall. |
 | 0.48.1 | **Ping**: amber now begins at 4% above the average and red at 8%, 1% less for every 100 ms of average, and both are settings (**Settings > Network tools**). The address in the hover of a device (Buildings, RAG lines) opens its web page. Only the hub changed. |
 | 0.48.0 | **Performance** in Network tools: the throughput between your browser and an agent, both ways, with [iperf3](https://github.com/esnet/iperf). The hub hands iperf3 to Linux and Windows agents. **Buildings**: just after a restart, devices are no longer drawn to the uplink of the first switch that answers. Update the agents too. |
 | 0.47.0 | **Ping** in Network tools: a continuous ping from any agent, a coloured dot per answer and a bomb per loss, with count, minimum, average and 95th percentile. Traceroute shows the **AS number** of a hop on hover, and its jitter is right when probes are lost. **Buildings**: the wires of the device under the mouse show their traffic. Update the agents too. |

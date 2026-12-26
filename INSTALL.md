@@ -188,6 +188,8 @@ If that file is gone, download it from `http://<hub>:8090/api/beszel/agent/insta
   The installer adds inbound rules named *Songololo traceroute* to the Windows firewall, for the ICMP replies of
   routers (echo reply, unreachable, time exceeded) only. Uninstalling removes them.
 - iperf3 (`iperf3.exe` and `cygwin1.dll`), for the performance test of **Network tools**, comes from the hub too.
+  The installer adds an inbound rule named *Songololo performance test* for TCP 45877, for the agent only. `-NoFirewall`
+  leaves out this rule and those for traceroutes. Uninstalling removes them.
 - Ookla's **speedtest** comes from the hub too (`-NoSpeedtest` leaves it out). `install-hub.sh` downloads it from
   Ookla (`--no-speedtest` doesn't); Ookla's licence applies. For a hub without internet, take `speedtest.exe` from
   `https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-win64.zip` and put it in
@@ -231,6 +233,10 @@ sudo firewall-cmd --permanent --add-port=45876/tcp   # firewalld
 sudo firewall-cmd --reload
 sudo ufw allow 45876/tcp                             # or ufw
 ```
+
+The installer opens one port, TCP 45877, for the performance test of **Network tools**: in firewalld, ufw,
+nftables or iptables, whichever is in use. The agent only listens on it during a test. Without it the test goes by
+way of the hub. `--no-firewall` leaves the firewall alone, and `--uninstall` closes the port.
 
 ### Manual install
 
