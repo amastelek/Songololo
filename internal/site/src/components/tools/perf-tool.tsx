@@ -3,6 +3,7 @@ import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, LoaderCircleIcon, PlayIcon, Squa
 import { useEffect, useRef, useState } from "react"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
 import { type PerfHistory, PerfHistoryTable } from "@/components/tools/perf-history"
+import { Songololo } from "@/components/tools/songololo"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -238,6 +239,7 @@ function PerfView({ run, seconds }: { run: Run; seconds: number }) {
 				) : (
 					<Trans>By way of the hub, as this browser can't connect to {run.agent} itself: it measures both parts of the way</Trans>
 				)}
+				{(run.busy === "down" || run.busy === "up") && <Songololo color={COLOR[run.busy]} />}
 			</div>
 			<div className="grid gap-4 lg:grid-cols-[30rem_1fr] items-center">
 				<div className="grid grid-cols-2 gap-4">

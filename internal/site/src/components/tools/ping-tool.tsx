@@ -4,6 +4,7 @@ import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "reac
 import { getPagePath } from "@nanostores/router"
 import { $router, Link } from "@/components/router"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
+import { Songololo } from "@/components/tools/songololo"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -250,6 +251,7 @@ function PingView({ run, away, levels: set }: { run: Run; away: boolean; levels:
 					{time(s.p95)}
 				</Figure>
 				<Figure label={<Trans>Slowest</Trans>}>{time(s.max)}</Figure>
+				{run.running && !away && <Songololo />}
 			</div>
 
 			<div className="border rounded-md p-3 min-h-24">

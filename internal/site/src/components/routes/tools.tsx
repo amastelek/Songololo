@@ -11,6 +11,7 @@ import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
 import { PerfTool } from "@/components/tools/perf-tool"
 import { PingTool } from "@/components/tools/ping-tool"
+import { Songololo } from "@/components/tools/songololo"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -348,6 +349,7 @@ function TargetLine({ run, color, live }: { run: Run; color: string; live: boole
 					</div>
 				)}
 			</div>
+			{live && trace && !away && <Songololo color={color} className="mt-2" />}
 		</div>
 	)
 }
