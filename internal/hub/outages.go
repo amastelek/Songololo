@@ -89,7 +89,7 @@ func (h *Hub) runOutageFeed(stop <-chan struct{}) {
 	}
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
-	// after a restart of the hub, the notices of today show again
+	// after a restart of the hub, the notices of the last 24 hours show again
 	h.checkOutages(ctx, 5*time.Minute)
 	h.renewOutages()
 	for {
@@ -102,7 +102,7 @@ func (h *Hub) runOutageFeed(stop <-chan struct{}) {
 	}
 }
 
-// renewOutages shows the notices of today again.
+// renewOutages shows the notices of the last 24 hours again.
 func (h *Hub) renewOutages() {
 	h.outages.mu.Lock()
 	defer h.outages.mu.Unlock()
@@ -256,14 +256,11 @@ func (h *Hub) outageSettingsRoute(e *core.RequestEvent) error {
 		st = body
 	case http.MethodPost:
 		h.checkOutages(e.Request.Context(), 0)
+		h.renewOutages()
 	}
 	s := h.outageState(st)
-	inFeed := 0
-	for _, i := range s.Items {
-		if i.Last == s.Read {
-			inFeed++
-		}
-	}
+	now := time.Now()
+	items := s.InFeed(now, st.keep())
 	return e.JSON(http.StatusOK, map[string]any{"enabled": st.Enabled, "url": st.URL, "hours": st.Hours, "canEdit": canEdit,
-		"checked": s.Checked, "error": s.Error, "items": inFeed, "showing": len(s.Notices(time.Now(), st.keep()))})
+		"checked": s.Checked, "error": s.Error, "items": len(items), "showing": len(s.Notices(now, st.keep())), "list": items[:min(len(items), 100)]})
 }

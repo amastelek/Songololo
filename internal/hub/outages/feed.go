@@ -8,6 +8,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -125,6 +126,16 @@ func Parse(data []byte, base *url.URL) ([]Entry, error) {
 		e.Title, e.Text = short(e.Title, maxTitle), short(e.Text, maxText)
 		e.Key = strings.TrimSpace(cmp.Or(i.Guid, i.Id, i.About, e.Link, e.Title))
 		out = append(out, e)
+	}
+	// some feeds give several items the same guid or link
+	times := map[string]int{}
+	for _, e := range out {
+		times[e.Key]++
+	}
+	for i := range out {
+		if e := &out[i]; times[e.Key] > 1 {
+			e.Key += "|" + e.Title + "|" + strconv.FormatInt(e.At.Unix(), 36)
+		}
 	}
 	return out, nil
 }

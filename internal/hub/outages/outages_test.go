@@ -90,18 +90,29 @@ func TestNews(t *testing.T) {
 	require.Empty(t, titles(s))
 }
 
+func TestSameKeys(t *testing.T) {
+	got, err := Parse([]byte(`<rss><channel><item><title>A</title><link>http://x/news</link></item><item><title>B</title><link>http://x/news</link></item><item><title>C</title><link>http://x/c</link></item></channel></rss>`), base)
+	require.NoError(t, err)
+	require.Len(t, map[string]bool{got[0].Key: true, got[1].Key: true, got[2].Key: true}, 3)
+	require.Equal(t, "http://x/c", got[2].Key)
+}
+
 func TestRenew(t *testing.T) {
 	now := time.Date(2026, 12, 26, 14, 0, 0, 0, time.FixedZone("SAST", 7200))
 	keep := 2 * time.Hour
 	s := &State{}
-	feed := []Entry{{Key: "m", Title: "This morning", At: now.Add(-8 * time.Hour)}, {Key: "n", Title: "Last night", At: now.Add(-15 * time.Hour)}, {Key: "u", Title: "Undated"}}
+	feed := []Entry{{Key: "m", Title: "This morning", At: now.Add(-8 * time.Hour)}, {Key: "n", Title: "Last night", At: now.Add(-15 * time.Hour)}, {Key: "b", Title: "Before that", At: now.Add(-25 * time.Hour)}, {Key: "u", Title: "Undated"}}
 	s.Apply(append(feed, Entry{Key: "g", Title: "Withdrawn", At: now.Add(-9 * time.Hour)}), now.Add(-time.Hour), keep)
 	s.Apply(feed, now, keep)
 	require.Empty(t, s.Notices(now, keep))
 	s.Renew(now)
 	got := s.Notices(now, keep)
-	require.Len(t, got, 1, "only what is of today, by the hub's clock, and still in the feed")
+	require.Len(t, got, 2, "only what is of the last 24 hours, and still in the feed")
 	require.Equal(t, "This morning", got[0].Title)
+	require.Equal(t, "Last night", got[1].Title)
+	list := s.InFeed(now, keep)
+	require.Len(t, list, 4)
+	require.Equal(t, []bool{true, true, false, false}, []bool{list[0].Shown, list[1].Shown, list[2].Shown, list[3].Shown})
 	require.Empty(t, s.Notices(now.Add(keep), keep))
 }
 

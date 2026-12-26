@@ -23,6 +23,7 @@ import {
 import { useState } from "react"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { LocationIcon } from "@/components/snmp-table/node-location"
+import { PolledAgo } from "@/components/snmp-table/polled-ago"
 import { NodeTrafficDialog } from "@/components/snmp-table/node-traffic-dialog"
 import { DeviceWebLink } from "@/components/device-web-link"
 import { sortableHeader } from "@/components/ui/data-table-settings"
@@ -49,9 +50,10 @@ export function snmpStatusLabel(status: string): string {
 	}
 }
 
-export function SnmpStatusBadge({ status, error }: { status: string; error?: string }) {
-	return (
-		<Badge variant="outline" className="dark:border-white/12" title={error || undefined}>
+/** the status; hover for how long ago the device was polled, and what went wrong */
+export function SnmpStatusBadge({ status, error, polled }: { status: string; error?: string; polled?: number }) {
+	const badge = (
+		<Badge variant="outline" className="dark:border-white/12">
 			<span
 				className={cn("size-2 me-1.5 rounded-full", {
 					"bg-green-500": status === "up" && !error,
@@ -61,6 +63,17 @@ export function SnmpStatusBadge({ status, error }: { status: string; error?: str
 			></span>
 			{snmpStatusLabel(status)}
 		</Badge>
+	)
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<span className="inline-flex">{badge}</span>
+			</TooltipTrigger>
+			<TooltipContent className="max-w-sm text-xs">
+				<PolledAgo polled={polled} />
+				{error && <div className="text-amber-600 dark:text-amber-400 break-words">{error}</div>}
+			</TooltipContent>
+		</Tooltip>
 	)
 }
 
@@ -192,7 +205,7 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 		sortingFn: (a, b) => (statusOrder[a.original.status] ?? 9) - (statusOrder[b.original.status] ?? 9),
 		meta: { label: () => t`Status`, Icon: ActivityIcon },
 		header: sortableHeader,
-		cell: ({ row }) => <SnmpStatusBadge status={row.original.status} error={row.original.error} />,
+		cell: ({ row }) => <SnmpStatusBadge status={row.original.status} error={row.original.error} polled={row.original.polled} />,
 	},
 	{
 		id: "kind",

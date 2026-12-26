@@ -11,7 +11,7 @@ import (
 const (
 	freshFor = 24 * time.Hour      // a new item with an older date is no news
 	forget   = 30 * 24 * time.Hour // after it left the feed
-	maxShown = 10
+	maxShown = 30
 )
 
 // Seen is an item of the feed as the hub has it.
@@ -84,9 +84,10 @@ func (s *State) Apply(entries []Entry, now time.Time, keep time.Duration) {
 		if !e.At.IsZero() {
 			i.At = e.At.UnixMilli()
 		}
-		// the text of what is shown, or can be again today
+		i.Title = e.Title
+		// the text of what is shown, or can be again
 		if now.UnixMilli()-max(i.Shown, i.At) < (keep*2 + 24*time.Hour).Milliseconds() {
-			i.Title, i.Text, i.Link = e.Title, e.Text, e.Link
+			i.Text, i.Link = e.Text, e.Link
 		}
 		items = append(items, i)
 	}
@@ -98,15 +99,34 @@ func (s *State) Apply(entries []Entry, now time.Time, keep time.Duration) {
 	s.Items, s.Read = items, now.UnixMilli()
 }
 
-// Renew makes the items of today that are still in the feed news again.
+// Renew makes the items of the last 24 hours that are still in the feed news again: an outage of
+// yesterday evening can still go on.
 func (s *State) Renew(now time.Time) {
-	y, m, d := now.Date()
-	midnight := time.Date(y, m, d, 0, 0, 0, 0, now.Location()).UnixMilli()
+	since := now.Add(-freshFor).UnixMilli()
 	for n := range s.Items {
-		if i := &s.Items[n]; i.Title != "" && i.Last == s.Read && max(i.At, i.Shown) >= midnight {
+		if i := &s.Items[n]; i.Last == s.Read && max(i.At, i.Shown) >= since {
 			i.Shown = now.UnixMilli()
 		}
 	}
+}
+
+// Item is one of the feed, for the settings.
+type Item struct {
+	Title string `json:"title"`
+	At    int64  `json:"at,omitempty"`
+	Shown bool   `json:"shown"` // in the ticker now
+}
+
+// InFeed lists what the feed had when it was read last, the newest first.
+func (s *State) InFeed(now time.Time, keep time.Duration) []Item {
+	out := []Item{}
+	for _, i := range s.Items {
+		if i.Last == s.Read && s.Read != 0 {
+			out = append(out, Item{Title: i.Title, At: i.At, Shown: i.Shown != 0 && now.UnixMilli()-i.Shown < keep.Milliseconds()})
+		}
+	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].At > out[b].At })
+	return out
 }
 
 var over = regexp.MustCompile(`(?i)\b(resolved|restored|cleared|completed?|closed|fixed|back online|opgelos|herstel)\b`)

@@ -292,7 +292,7 @@ type deviceStatus struct {
 	Reasons []string `json:"reasons,omitempty" db:"-"`
 	Ping    *pingUp  `json:"ping,omitempty" db:"-"`
 
-	Polled   int64  `json:"-" db:"polled"`
+	Polled   int64  `json:"polled,omitempty" db:"polled"` // in ms
 	Interval int64  `json:"-" db:"interval"`
 	Monitor  string `json:"-" db:"monitor"`
 	Every    int64  `json:"-" db:"every"`  // seconds between pings

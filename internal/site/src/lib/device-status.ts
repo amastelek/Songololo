@@ -17,6 +17,8 @@ export interface DeviceStatus {
 	serial: string
 	base_mac: string
 	uptime: number
+	/** when it was polled last, in ms */
+	polled?: number
 	/** snmp_devices id */
 	device?: string
 	/** Building.Area.Placement; placed when given by hand */

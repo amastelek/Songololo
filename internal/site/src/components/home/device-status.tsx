@@ -6,6 +6,7 @@ import { DeviceWebLink } from "@/components/device-web-link"
 import { OutageTicker, useOutages } from "@/components/home/outage-ticker"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { $router, Link } from "@/components/router"
+import { PolledAgo } from "@/components/snmp-table/polled-ago"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pb } from "@/lib/api"
@@ -76,6 +77,11 @@ export function DeviceDetails({ d }: { d: StatusCategory["devices"][number] }) {
 			</div>
 			<div className={cn("font-medium", TEXT[d.rag])}>{d.reasons?.join(". ") || t`Up`}</div>
 			{d.status === "up" && d.uptime > 0 && <div>{t`Uptime ${uptime(d.uptime)}`}</div>}
+			{!!d.polled && (
+				<div>
+					<PolledAgo polled={d.polled} />
+				</div>
+			)}
 			{/* a camera: the switch port it is on */}
 			{camera && d.location && <div>{d.location}</div>}
 			{p?.never ? (

@@ -19,6 +19,7 @@ interface OutageSettings {
 	error: string
 	items: number
 	showing: number
+	list: { title: string; at?: number; shown: boolean }[]
 }
 
 const PATH = "/api/beszel/outages/settings"
@@ -137,6 +138,30 @@ export default function OutageFeedSettings() {
 									<Trans>Read it now</Trans>
 								</Button>
 							)}
+						</div>
+					)}
+					{st.enabled && !st.error && st.list.length > 0 && (
+						<div className="grid gap-1.5">
+							<p className="text-sm text-muted-foreground">
+								<Trans>In the feed now. "Read it now" and a restart put those of the last 24 hours in the ticker again.</Trans>
+							</p>
+							<div className="max-h-64 overflow-y-auto rounded-md border text-sm">
+								{st.list.map((x, i) => (
+									<div key={i} className="flex items-baseline gap-3 border-b px-3 py-1.5 last:border-b-0">
+										<span className="w-32 shrink-0 text-xs text-muted-foreground tabular-nums">
+											{x.at
+												? new Date(x.at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+												: t`Unknown`}
+										</span>
+										<span className="min-w-0 flex-1 break-words">{x.title}</span>
+										{x.shown && (
+											<span className="shrink-0 text-xs text-green-600 dark:text-green-500">
+												<Trans>in the ticker</Trans>
+											</span>
+										)}
+									</div>
+								))}
+							</div>
 						</div>
 					)}
 				</form>

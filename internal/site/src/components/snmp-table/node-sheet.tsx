@@ -144,7 +144,7 @@ export function SnmpNodeSheet({
 				<SheetHeader className="p-0">
 					<SheetTitle className="flex items-center gap-2 flex-wrap pe-6">
 						{n.name}
-						<SnmpStatusBadge status={n.status} />
+						<SnmpStatusBadge status={n.status} polled={n.polled} />
 						{loading && <LoaderCircleIcon className="animate-spin size-4 opacity-60" />}
 					</SheetTitle>
 					<SheetDescription>

@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { pb } from "@/lib/api"
+import { repeatFresh } from "@/lib/node-events"
 import { $features } from "@/lib/features"
 import { $sensorTickerSpeed } from "@/lib/ticker-speed"
 
@@ -167,6 +168,7 @@ export function NodesTicker() {
 	const on = features?.features
 	if (!events || (on && !on.snmp && !on.nodes)) return null
 
+	const round = repeatFresh(events, now)
 	const speed = (sensorSpeed || DEFAULT_SPEED) * SPEED
 	const items = (n: number) =>
 		Array.from({ length: size.repeat }, (_, r) =>
@@ -175,10 +177,10 @@ export function NodesTicker() {
 					No node events in the last 24 hours
 				</span>
 			) : (
-				events.map((ev) => {
+				round.map((ev, i) => {
 					const kind = KINDS[ev.kind] ?? KINDS.scan
 					return (
-						<span key={`${n}-${r}-${ev.id}`} className="inline-flex items-center gap-1.5 pe-8 text-sm tabular-nums">
+						<span key={`${n}-${r}-${i}-${ev.id}`} className="inline-flex items-center gap-1.5 pe-8 text-sm tabular-nums">
 							<kind.icon className={`size-3.5 shrink-0 ${kind.className}`} />
 							<span className={`font-medium ${kind.className}`}>{ev.name}</span>
 							<span className="text-foreground">{ev.text}</span>
