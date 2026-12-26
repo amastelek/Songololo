@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.52.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.52.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -184,7 +184,7 @@ such as `{"energy": false}`.
 
 ### Radio
 
-**Settings > Radio** plays Hot 102.7FM, Radio 702, Lekker FM or a station of your own (by the address of its stream) while a page of the hub is open, with a volume. It is off by
+**Settings > Radio** plays Hot 102.7FM, Radio 702, Lekker FM, Country Vibes or a station of your own (by the address of its stream) while a page of the hub is open, with a volume. It is off by
 default, and set per browser, so a screen on the wall can stay silent. The speaker in the menu bar pauses it. The
 browser gets the stream from the station itself, so the computer you look from needs internet, not the hub. After a
 page is loaded, browsers only play sound after a first click or key. With several tabs open, the one that started last plays.
@@ -963,6 +963,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.52.1 | **Radio**: Country Vibes. Only the hub changed. |
 | 0.52.0 | **BGP info** puts all prefixes with the address in them together, so that transit and peering both show, and draws the internet exchange where the peers are met (from PeeringDB). **SNMP Nodes** has an icon that downloads the table as a PDF. **Radio**: Lekker FM, and a station of your own by the address of its stream. Only the hub changed. |
 | 0.51.0 | **BGP info** in Network tools: which AS announces the public address of an agent, and a replay of how the routes to it changed in the past day, with data from RIPE. **Subnets** lists the networks that the agents are in, to click on, and shows the agents themselves. The lines of the traceroute also move when Windows or the browser asks for less motion. Update the hub first, then the agents. |
 | 0.50.0 | **Subnets** in Network tools: a subnet calculator for IPv4 and IPv6 that also shows which addresses of a network the hub knows, and plans a network by splitting it or by numbers of hosts. The songololo also moves when Windows or the browser asks for less motion. Only the hub changed. |

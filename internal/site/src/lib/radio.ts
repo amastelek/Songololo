@@ -32,6 +32,11 @@ export const STATIONS: Record<string, Station> = {
 		page: "https://www.lekkerfm.com/luister-nou.html",
 		streams: ["https://edge.iono.fm/xice/319_medium.aac", "https://zas3.ndx.co.za:8002/stream"],
 	},
+	countryvibes: {
+		name: "Country Vibes",
+		page: "https://www.radio-south-africa.co.za/ae/country-vibes",
+		streams: ["https://country.streeemer.com/listen/country/radio.aac"],
+	},
 }
 export const DEFAULT_STATION = "hot1027"
 /** a station that isn't in the list, by the address of its stream */
