@@ -29,11 +29,12 @@ const (
 )
 
 type Client struct {
-	Base  string
-	HTTP  *http.Client
-	slots chan struct{}
-	mu    sync.Mutex
-	kept  map[string]*entry
+	Base      string
+	PeeringDB string
+	HTTP      *http.Client
+	slots     chan struct{}
+	mu        sync.Mutex
+	kept      map[string]*entry
 }
 
 type entry struct {
@@ -46,7 +47,7 @@ func New(base string) *Client {
 	if base == "" {
 		base = "https://stat.ripe.net"
 	}
-	return &Client{Base: strings.TrimRight(base, "/"), HTTP: &http.Client{Timeout: 90 * time.Second}, slots: make(chan struct{}, 4), kept: map[string]*entry{}}
+	return &Client{Base: strings.TrimRight(base, "/"), PeeringDB: "https://www.peeringdb.com", HTTP: &http.Client{Timeout: 90 * time.Second}, slots: make(chan struct{}, 4), kept: map[string]*entry{}}
 }
 
 // cached gives what is kept under the key, or reads it. A failure isn't kept.
@@ -136,6 +137,10 @@ type Origin struct {
 	Holder   string   `json:"holder,omitempty"`
 	Rpki     string   `json:"rpki,omitempty"`     // valid, invalid_asn, invalid_length, unknown; empty when it isn't known
 	Prefixes []string `json:"prefixes,omitempty"` // all that the first of the ASNs announces
+	// Covering are those of them with the address in it, the narrowest first. A router uses the
+	// narrowest that it hears, and peers often hear a narrower one than the rest of the internet.
+	Covering []string `json:"covering,omitempty"`
+	Peers    []Peer   `json:"peers,omitempty"`
 }
 
 // Origin finds the network that announces an address. No Asns: none does.
@@ -191,8 +196,24 @@ func (c *Client) Origin(ctx context.Context, ip netip.Addr) (Origin, error) {
 			}
 		})
 		wg.Wait()
+		o.Covering = covering(o.Prefixes, o.Prefix, ip)
 		return o, nil
 	})
+}
+
+func covering(prefixes []string, own string, ip netip.Addr) []string {
+	var in []netip.Prefix
+	for _, text := range append([]string{own}, prefixes...) {
+		if p, err := netip.ParsePrefix(text); err == nil && p.Contains(ip) && !slices.Contains(in, p) {
+			in = append(in, p)
+		}
+	}
+	slices.SortFunc(in, func(a, b netip.Prefix) int { return b.Bits() - a.Bits() })
+	out := make([]string, len(in))
+	for i, p := range in {
+		out[i] = p.String()
+	}
+	return out
 }
 
 func sortPrefixes[T any](list []T, text func(T) string) []string {

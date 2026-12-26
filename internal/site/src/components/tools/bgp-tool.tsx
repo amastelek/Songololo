@@ -2,13 +2,13 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, RefreshCwIcon, RotateCcwIcon, TriangleAlertIcon, WaypointsIcon } from "lucide-react"
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
-import { BgpGraph, type Player, UP_COLORS } from "@/components/tools/bgp-graph"
+import { BgpGraph, EXCHANGE_COLORS, type Player, REST, TRANSIT_COLORS } from "@/components/tools/bgp-graph"
 import { Songololo } from "@/components/tools/songololo"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { isReadOnlyUser, pb } from "@/lib/api"
-import { BINS, type Change, histogram, type PlayData, Replay, shortName } from "@/lib/bgp"
+import { BINS, type Change, combine, histogram, isExchange, type Peer, type PeerGroup, peerGroups, type PlayData, Replay, shortName, withExchanges } from "@/lib/bgp"
 import { cn } from "@/lib/utils"
 
 /** BGP info (fork addition): who announces an agent's public address, and a replay of its past day (internal/hub/bgp.go). */
@@ -23,7 +23,13 @@ interface Address {
 	holder?: string
 	rpki?: string
 	prefixes?: string[]
+	/** those with the address in them, the narrowest first */
+	covering?: string[]
+	peers?: Peer[]
 }
+
+/** the routes to the address itself: all the prefixes it is in, put together */
+const ALL = "all"
 
 const SPEEDS = [0.25, 0.5, 1, 2, 5]
 const message = (e: unknown) => {
@@ -61,7 +67,7 @@ export function BgpTool() {
 				setInfo(list)
 				const first = Math.max(0, list.findIndex((a) => a.asns?.length))
 				setWhich(first)
-				setPrefix(list[first]?.asns?.length ? list[first].prefix : "")
+				setPrefix(list[first]?.asns?.length ? ALL : "")
 			})
 			.catch((e) => !left && setProblem(message(e) || t`The hub can't be reached.`))
 		return () => {
@@ -69,24 +75,28 @@ export function BgpTool() {
 		}
 	}, [system, again, readOnly])
 
+	const address = info?.[which]
+	const covering = address?.covering ?? []
+	const wanted = !address || !prefix ? "" : prefix === ALL ? (covering.length ? covering : [address.prefix]).join(" ") : prefix
+	const groups = useMemo(() => peerGroups(address?.peers ?? []), [address])
+
 	// biome-ignore lint/correctness/useExhaustiveDependencies: again asks for it once more
 	useEffect(() => {
-		if (!prefix) return
+		if (!wanted) return
 		let left = false
 		setProblem("")
 		setPlay(undefined)
-		pb.send<PlayData>("/api/beszel/tools/bgp/play", { query: { prefix }, requestKey: null })
-			.then((data) => !left && setPlay({ prefix, data }))
+		Promise.all(wanted.split(" ").map((prefix) => pb.send<PlayData>("/api/beszel/tools/bgp/play", { query: { prefix }, requestKey: null })))
+			.then((plays) => !left && setPlay({ prefix: wanted, data: combine(plays) }))
 			.catch((e) => !left && setProblem(message(e) || t`The hub can't be reached.`))
 		return () => {
 			left = true
 		}
-	}, [prefix, again])
+	}, [wanted, again])
 
-	const address = info?.[which]
 	const asn = address?.asns?.[0]
 	const choices = useMemo(() => [...new Set([address?.prefix ?? "", ...(address?.prefixes ?? [])])].filter(Boolean).slice(0, 500), [address])
-	const loading = !problem && !readOnly && system && (!info || (prefix && !play))
+	const loading = !problem && !readOnly && system && (!info || (wanted && play?.prefix !== wanted))
 	const rpki: Record<string, [string, string]> = {
 		valid: [t`valid`, "text-green-600 dark:text-green-500"],
 		invalid_asn: [t`invalid: another AS may announce it`, "text-red-600 dark:text-red-500"],
@@ -123,7 +133,7 @@ export function BgpTool() {
 								disabled={!a.asns?.length}
 								onClick={() => {
 									setWhich(i)
-									setPrefix(a.prefix)
+									setPrefix(ALL)
 								}}
 								className={cn("cursor-pointer rounded px-2.5 py-1 text-sm disabled:opacity-40", i === which ? "bg-accent font-medium" : "text-muted-foreground")}
 							>
@@ -138,10 +148,12 @@ export function BgpTool() {
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent className="max-h-80">
+							<SelectItem value={ALL} className="tabular-nums">
+								<Trans>Routes to {address?.ip}</Trans>
+							</SelectItem>
 							{choices.map((p) => (
 								<SelectItem key={p} value={p} className="tabular-nums">
-									{p}
-									{p === address?.prefix && <span className="ms-2 text-muted-foreground">{address.ip}</span>}
+									<Trans>Only {p}</Trans>
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -184,10 +196,15 @@ export function BgpTool() {
 								</a>{" "}
 								<span className="font-normal">{shortName(address.holder)}</span>
 							</Fact>
-							<Fact label={t`Prefix`}>
-								<a href={ripe(address.prefix)} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">
-									{address.prefix}
-								</a>
+							<Fact label={covering.length > 1 ? t`In the prefixes` : t`Prefix`}>
+								{(covering.length ? covering : [address.prefix]).map((p, i) => (
+									<span key={p}>
+										{i > 0 && ", "}
+										<a href={ripe(p)} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">
+											{p}
+										</a>
+									</span>
+								))}
 							</Fact>
 							<Fact label={t`RPKI`} className={rpki[address.rpki ?? ""]?.[1]}>
 								{rpki[address.rpki ?? ""]?.[0] ?? address.rpki ?? t`Unknown`}
@@ -201,7 +218,7 @@ export function BgpTool() {
 					)}
 				</div>
 			)}
-			{play && play.prefix === prefix && <Playback key={`${play.prefix} ${play.data.end}`} data={play.data} />}
+			{play && play.prefix === wanted && <Playback key={`${play.prefix} ${play.data.end}`} data={play.data} groups={groups} peers={address?.peers ?? []} />}
 		</Card>
 	)
 }
@@ -216,12 +233,45 @@ function Fact({ label, note, className, children }: { label: string; note?: stri
 	)
 }
 
-function Playback({ data }: { data: PlayData }) {
+interface Row extends PeerGroup {
+	list: number[]
+	color?: string
+}
+
+function Playback({ data: plain, groups, peers }: { data: PlayData; groups: PeerGroup[]; peers: Peer[] }) {
 	const { t } = useLingui()
+	const data = useMemo(() => withExchanges(plain, groups), [plain, groups])
 	const replay = useMemo(() => new Replay(data), [data])
 	const bins = useMemo(() => histogram(replay), [replay])
-	const ups = useMemo(() => replay.allUpstreams(), [replay])
-	const colors = useMemo(() => new Map(ups.slice(0, UP_COLORS.length).map((asn, i) => [asn, UP_COLORS[i]])), [ups])
+	const { rows, colors, main } = useMemo(() => {
+		const ups = replay.allUpstreams()
+		const colors = new Map<number, string>()
+		const main = new Set<number>()
+		const rows: Row[] = groups.map((g) => ({ ...g, list: ups.filter((n) => g.asns.has(n)) }))
+		const rest = ups.filter((n) => !groups.some((g) => g.asns.has(n)))
+		const other = rows.find((g) => g.kind === "other")
+		if (other) other.list.push(...rest)
+		else if (rest.length) rows.push({ kind: "other", name: "", asns: new Set(rest), list: rest })
+		let exchanges = 0
+		for (const row of rows) {
+			if (row.kind === "exchange") {
+				// the peers at an exchange have its color
+				row.color = EXCHANGE_COLORS[exchanges++] ?? REST
+				colors.set(-exchanges, row.color)
+				main.add(-exchanges)
+				for (const n of row.list) colors.set(n, row.color)
+			} else {
+				const palette = row.kind === "transit" ? TRANSIT_COLORS : groups.length ? [] : [...TRANSIT_COLORS, ...EXCHANGE_COLORS]
+				row.list.slice(0, palette.length).forEach((n, i) => {
+					colors.set(n, palette[i])
+					main.add(n)
+				})
+			}
+		}
+		return { rows: rows.filter((r) => r.list.length || r.kind === "transit"), colors, main }
+	}, [replay, groups])
+	const met = useMemo(() => new Map(peers.map((p) => [p.asn, p.exchanges])), [peers])
+	const [all, setAll] = useState(false)
 	const player = useRef<Player>({ playing: true, speed: 1 })
 	const [speed, setSpeed] = useState(1)
 	const [lit, setLit] = useState<number>()
@@ -272,7 +322,13 @@ function Playback({ data }: { data: PlayData }) {
 	const ended = replay.now >= data.end
 	const most = Math.max(1, ...bins.map((b) => b.moved + b.gone))
 	const now = new Map(replay.upstreams().map((u) => [u.asn, u.count]))
-	const named = (asn: number) => `AS${asn}${replay.name(asn) ? ` ${replay.name(asn)}` : ""}`
+	const named = (asn: number) => (isExchange(asn) ? replay.name(asn) : `AS${asn}${replay.name(asn) ? ` ${replay.name(asn)}` : ""}`)
+	const share = (n: number) => {
+		const part = (n / Math.max(1, replay.reached)) * 100
+		return part > 0 && part < 1 ? "<1%" : `${Math.round(part)}%`
+	}
+	const kinds = { transit: t`Transit (IPT)`, exchange: t`Peering at`, other: groups.length ? t`Other neighbours` : t`Comes in through` }
+	const FEW = 10
 	const recent = replay.changes.slice(Math.max(0, replay.next - 6), replay.next).reverse()
 	const total = replay.current.length
 	const withdrawn = replay.changes.filter((c) => c.to < 0).length
@@ -297,38 +353,61 @@ function Playback({ data }: { data: PlayData }) {
 						<Trans>not on any route at this moment</Trans>
 					</>
 				)}
-				{own >= 0 && over !== replay.origin && <> · {data.paths[replay.current[own]].map((n) => `AS${n}`).join(" → ")}</>}
+				{!!met.get(over)?.length && (
+					<>
+						{" · "}
+						<Trans>meets {named(replay.origin)} at {met.get(over)?.join(", ")}</Trans>
+					</>
+				)}
+				{own >= 0 && over !== replay.origin && <> · {data.paths[replay.current[own]].map((n) => replay.label(n)).join(" → ")}</>}
 			</>
 		)
 	}
 
 	return (
 		<div className="mt-5">
-			<div className="flex flex-wrap items-center gap-1.5">
-				<span className="me-1 text-sm text-muted-foreground">
-					<Trans>Comes in through</Trans>
-				</span>
-				{ups.slice(0, 12).map((asn) => (
-					<button
-						key={asn}
-						type="button"
-						onMouseEnter={() => setLit(asn)}
-						onMouseLeave={() => setLit(undefined)}
-						onFocus={() => setLit(asn)}
-						onBlur={() => setLit(undefined)}
-						className={cn("inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-sm tabular-nums hover:bg-accent", !now.get(asn) && "opacity-50")}
-						title={data.names[asn] ?? `AS${asn}`}
-					>
-						<span className="size-2.5 rounded-full" style={{ background: colors.get(asn) ?? "#8b93a1" }} />
-						{replay.name(asn).slice(0, 28) || `AS${asn}`}
-						<span className="text-muted-foreground">{Math.round(((now.get(asn) ?? 0) / Math.max(1, replay.reached)) * 100)}%</span>
-					</button>
-				))}
-				{ups.length > 12 && (
-					<span className="text-sm text-muted-foreground">
-						<Trans>and {ups.length - 12} more</Trans>
-					</span>
-				)}
+			<div className="grid gap-1.5">
+				{rows.map((row) => {
+					const list = all ? row.list : row.list.slice(0, FEW)
+					const sum = row.list.reduce((n, asn) => n + (now.get(asn) ?? 0), 0)
+					return (
+						<div key={`${row.kind} ${row.name}`} className="flex flex-wrap items-center gap-1.5">
+							<span className="me-1 inline-flex min-w-44 items-center gap-1.5 text-sm">
+								{row.kind === "exchange" && <span className="size-2.5 rounded-xs" style={{ background: row.color }} />}
+								<span>
+									<span className="text-muted-foreground">{kinds[row.kind]}</span> {row.name && <span className="font-medium">{row.name}</span>}
+								</span>
+								<span className="text-muted-foreground tabular-nums">{share(sum)}</span>
+							</span>
+							{!row.list.length && (
+								<span className="text-sm text-muted-foreground">
+									<Trans>none: only peers hear this prefix</Trans>
+								</span>
+							)}
+							{list.map((asn) => (
+								<button
+									key={asn}
+									type="button"
+									onMouseEnter={() => setLit(asn)}
+									onMouseLeave={() => setLit(undefined)}
+									onFocus={() => setLit(asn)}
+									onBlur={() => setLit(undefined)}
+									className={cn("inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-sm tabular-nums hover:bg-accent", !now.get(asn) && "opacity-50")}
+									title={[`AS${asn} ${data.names[asn] ?? ""}`, ...(met.get(asn) ?? [])].join("\n")}
+								>
+									{row.kind !== "exchange" && <span className="size-2.5 rounded-full" style={{ background: colors.get(asn) ?? REST }} />}
+									{replay.name(asn).slice(0, 28) || `AS${asn}`}
+									{row.list.length > 1 && <span className="text-muted-foreground">{row.kind === "exchange" ? (now.get(asn) ?? 0) : share(now.get(asn) ?? 0)}</span>}
+								</button>
+							))}
+							{row.list.length > FEW && (
+								<button type="button" className="cursor-pointer px-1 text-sm text-muted-foreground underline-offset-2 hover:underline" onClick={() => setAll(!all)}>
+									{all ? <Trans>fewer</Trans> : <Trans>{row.list.length - FEW} more</Trans>}
+								</button>
+							)}
+						</div>
+					)
+				})}
 			</div>
 			<div className="mt-2 min-h-5 text-sm text-muted-foreground tabular-nums">
 				{about() ?? (
@@ -338,7 +417,7 @@ function Playback({ data }: { data: PlayData }) {
 				)}
 			</div>
 
-			<BgpGraph replay={replay} player={player} colors={colors} lit={lit} onHover={setOver} onTime={onTime} onFrame={onFrame} />
+			<BgpGraph replay={replay} player={player} colors={colors} main={main} lit={lit} onHover={setOver} onTime={onTime} onFrame={onFrame} />
 
 			<div className="mt-2 flex flex-wrap items-center gap-2">
 				<Button size="icon" className="size-10" onClick={toggle} title={playing ? t`Pause` : ended ? t`Play again` : t`Play`} aria-label={playing ? t`Pause` : ended ? t`Play again` : t`Play`}>
@@ -454,10 +533,14 @@ function Playback({ data }: { data: PlayData }) {
 				{data.cut && <Trans>There were too many changes to show the whole day. </Trans>}
 				<Trans>
 					Data from{" "}
-					<a href={ripe(data.prefix)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+					<a href={ripe(data.prefix.split(", ")[0])} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
 						RIPEstat
 					</a>{" "}
-					of the RIPE NCC, after its BGPlay.
+					of the RIPE NCC, after its BGPlay. Who meets at which exchange is from{" "}
+					<a href={`https://www.peeringdb.com/asn/${replay.origin}`} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+						PeeringDB
+					</a>
+					.
 				</Trans>
 			</p>
 		</div>
@@ -491,7 +574,7 @@ function Bars({ bins, most, start, span }: { bins: { moved: number; gone: number
 
 function ChangeLine({ change, replay, named }: { change: Change; replay: Replay; named: (asn: number) => string }) {
 	const source = replay.data.sources[change.source]
-	const path = (p: number) => replay.data.paths[p].slice(1).map((n) => `AS${n}`).join(" → ")
+	const path = (p: number) => replay.data.paths[p].slice(1).map((n) => replay.label(n)).join(" → ") + (replay.data.prefixes ? ` (${replay.data.prefixes[p]})` : "")
 	const up = [change.from, change.to].map((p) => replay.upstreamOf(p))
 	return (
 		<div className="flex gap-3 truncate py-0.5 tabular-nums">

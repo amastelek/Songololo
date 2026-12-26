@@ -13,7 +13,12 @@ export interface PlayData {
 	/** unix ms, source, path or -1 when it was withdrawn */
 	events: [number, number, number][]
 	cut?: boolean
+	/** the prefix of each path, when several are put together */
+	prefixes?: string[]
 }
+
+/** an internet exchange in a path has a number below zero, which is no AS number */
+export const isExchange = (asn: number) => asn < 0
 
 /** a source that got another route: from and to are paths, or -1 for none */
 export interface Change {
@@ -47,9 +52,13 @@ export const withoutRepeats = (path: number[]) => path.filter((n, i) => i === 0 
 /** "SEACOM-AS SEACOM Limited, MU" is "SEACOM Limited" */
 export function shortName(name?: string): string {
 	if (!name) return ""
-	const text = name.replace(/,\s*[A-Z]{2}$/, "")
-	const rest = text.replace(/^\S+\s+(-\s+)?/, "")
-	return (rest && rest !== text ? rest : text).trim()
+	const text = name.replace(/,\s*[A-Z]{2}$/, "").trim()
+	const dash = /^(.*?)\s+-\s+(.+)$/.exec(text)
+	if (dash) return dash[2].trim()
+	const [, handle, rest] = /^(\S+)\s+(.+)$/.exec(text) ?? []
+	// "SEACOM Limited" has no handle in front
+	if (!rest || /[a-z]/.test(handle) || /^\(?(pty|ltd|limited|inc|llc|ag|gmbh|sa|bv|cc|plc|corp)\b/i.test(rest)) return text
+	return rest
 }
 
 export class Replay {
@@ -116,7 +125,7 @@ export class Replay {
 
 	/** the network that hands the traffic to the origin */
 	upstreamOf(path: number): number | undefined {
-		return path < 0 ? undefined : this.paths[path].at(-2)
+		return path < 0 ? undefined : this.paths[path].slice(0, -1).reverse().find((n) => !isExchange(n))
 	}
 
 	private count(path: number, by: 1 | -1) {
@@ -190,7 +199,13 @@ export class Replay {
 		return [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([asn]) => asn)
 	}
 
+	/** AS3741, or the name of an exchange */
+	label(asn: number): string {
+		return isExchange(asn) ? this.data.names[asn] : `AS${asn}`
+	}
+
 	name(asn: number): string {
+		if (isExchange(asn)) return this.data.names[asn]
 		return shortName(this.data.names[asn])
 	}
 }
@@ -300,4 +315,105 @@ export function histogram(r: Replay): { moved: number; gone: number }[] {
 		else b.moved++
 	}
 	return bins
+}
+
+/**
+ * Puts the replays of several prefixes with the same address in them together, the narrowest first:
+ * a router sends to the narrowest one that it has a route to.
+ */
+export function combine(plays: PlayData[]): PlayData {
+	if (plays.length < 2) return plays[0]
+	const out: PlayData = {
+		prefix: plays.map((p) => p.prefix).join(", "),
+		start: Math.min(...plays.map((p) => p.start)),
+		end: Math.max(...plays.map((p) => p.end)),
+		names: Object.assign({}, ...plays.map((p) => p.names)),
+		sources: [],
+		paths: plays.flatMap((p) => p.paths),
+		prefixes: plays.flatMap((p) => p.paths.map(() => p.prefix)),
+		initial: [],
+		events: [],
+		cut: plays.some((p) => p.cut),
+	}
+	const places = new Map<string, number>()
+	const has: number[][] = [] // per source, the path to each prefix
+	const events: { at: number; source: number; play: number; path: number }[] = []
+	let first = 0
+	plays.forEach((p, play) => {
+		const place = p.sources.map((s) => {
+			const key = `${s.rrc} ${s.ip} ${s.asn}`
+			let i = places.get(key)
+			if (i === undefined) {
+				i = out.sources.length
+				places.set(key, i)
+				out.sources.push(s)
+				has.push(plays.map(() => -1))
+			}
+			return i
+		})
+		for (const [s, path] of p.initial) has[place[s]][play] = path + first
+		for (const [at, s, path] of p.events) events.push({ at, source: place[s], play, path: path < 0 ? -1 : path + first })
+		first += p.paths.length
+	})
+	const best = (s: number) => has[s].find((p) => p >= 0) ?? -1
+	has.forEach((_, s) => best(s) >= 0 && out.initial.push([s, best(s)]))
+	events.sort((a, b) => a.at - b.at) // it keeps the order of those at the same time
+	for (const e of events) {
+		has[e.source][e.play] = e.path
+		out.events.push([e.at, e.source, best(e.source)])
+	}
+	return out
+}
+
+export interface Peer {
+	asn: number
+	transit?: boolean
+	exchanges?: string[]
+}
+/** the neighbours of a network that belong together */
+export interface PeerGroup {
+	kind: "transit" | "exchange" | "other"
+	/** of an exchange: NAPAfrica, for its sites in Johannesburg and Cape Town */
+	name: string
+	asns: Set<number>
+}
+
+export function peerGroups(peers: Peer[]): PeerGroup[] {
+	const transit: PeerGroup = { kind: "transit", name: "", asns: new Set() }
+	const other: PeerGroup = { kind: "other", name: "", asns: new Set() }
+	const brand = (exchange: string) => exchange.split(/\s/)[0]
+	const often = new Map<string, number>()
+	const met = peers.map((p) => (p.transit ? [] : [...new Set(p.exchanges?.map(brand))]))
+	for (const b of met.flat()) often.set(b, (often.get(b) ?? 0) + 1)
+	const exchanges = new Map<string, PeerGroup>()
+	peers.forEach((p, i) => {
+		if (p.transit) return transit.asns.add(p.asn)
+		// one that is met in several places counts for where most are met
+		const [name] = met[i].sort((a, b) => (often.get(b) ?? 0) - (often.get(a) ?? 0) || a.localeCompare(b))
+		if (!name) return other.asns.add(p.asn)
+		const g = exchanges.get(name) ?? { kind: "exchange", name, asns: new Set() }
+		exchanges.set(name, g)
+		g.asns.add(p.asn)
+	})
+	return [transit, ...[...exchanges.values()].sort((a, b) => b.asns.size - a.asns.size || a.name.localeCompare(b.name)), other].filter((g) => g.asns.size)
+}
+
+/** puts the exchanges in the paths, between the origin and the neighbours that are met there */
+export function withExchanges(data: PlayData, groups: PeerGroup[]): PlayData {
+	const names = { ...data.names }
+	const at = new Map<number, number>()
+	groups
+		.filter((g) => g.kind === "exchange")
+		.forEach((g, i) => {
+			names[-1 - i] = g.name
+			for (const asn of g.asns) at.set(asn, -1 - i)
+		})
+	const paths = data.paths.map((path) => {
+		const origin = path[path.length - 1]
+		let next = path.length - 1
+		while (next >= 0 && path[next] === origin) next--
+		const exchange = at.get(path[next])
+		return exchange === undefined ? path : [...path.slice(0, next + 1), exchange, ...path.slice(next + 1)]
+	})
+	return { ...data, names, paths }
 }

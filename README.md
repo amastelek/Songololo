@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.51.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.52.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -157,6 +157,10 @@ users can't change them.
 
 ### Feature switches
 
+The icon with the arrow, next to the filter of **SNMP Nodes**, downloads the table as a PDF: all pages of it, with the
+filter, sliders, order and columns that are on the page, and the location of each device. It begins with totals and
+the devices that are down or can't be read completely.
+
 The SNMP Nodes, Neighbours, Nodes, Energy and Cooling tables each have an **On/Off** slider by
 their title. All are on by default. Switching one off stops the work behind it, for every user,
 and the table collapses to a "Switched off" note:
@@ -180,7 +184,7 @@ such as `{"energy": false}`.
 
 ### Radio
 
-**Settings > Radio** plays Hot 102.7FM or Radio 702 while a page of the hub is open, with a volume. It is off by
+**Settings > Radio** plays Hot 102.7FM, Radio 702, Lekker FM or a station of your own (by the address of its stream) while a page of the hub is open, with a volume. It is off by
 default, and set per browser, so a screen on the wall can stay silent. The speaker in the menu bar pauses it. The
 browser gets the stream from the station itself, so the computer you look from needs internet, not the hub. After a
 page is loaded, browsers only play sound after a first click or key. With several tabs open, the one that started last plays.
@@ -503,8 +507,16 @@ the RIPE NCC, whose route collectors hear from some hundreds of routers around t
   of that AS, which you can choose as well. So the hub needs to reach stat.ripe.net over HTTPS; the
   public address and the prefix are sent there. Answers are kept for an hour, and a replay for 15
   minutes.
+* **Routes to** an address puts all prefixes with it in them together. A router uses the narrowest one that
+  it hears, so when a /23 only goes to peers and its /22 to everyone, peers show with the /23 and the rest of
+  the internet with the /22. **Only** a prefix shows that one by itself.
+* *Transit (IPT)* are the neighbours that carry at least 5% of all routes that RIPE sees through the
+  neighbours of the AS; the others are peers. That is an estimate: a backup transit that is hardly used shows as
+  another neighbour. A square is an internet exchange where the AS and those peers are both present according to
+  [PeeringDB](https://www.peeringdb.com). BGP itself doesn't say where two networks meet, so a peer can also be
+  met by a private link. The hub asks PeeringDB once a day, with the numbers of the AS and its neighbours.
 * Each dot is a network (AS), and each line a stretch of a route to the prefix. The colour is that of the
-  upstream it comes in through. When a router gets another route, the new one lights up green and the old
+  transit or the exchange it comes in through. When a router gets another route, the new one lights up green and the old
   one red; a red circle has lost its route. Hover over a network for its name and only its routes.
 * Play, pause, the speed, and one change forwards or back are below it. Click or drag on the time
   line; the bars are the changes per ten minutes. When a lot happens at once the clock slows down.
@@ -951,6 +963,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.52.0 | **BGP info** puts all prefixes with the address in them together, so that transit and peering both show, and draws the internet exchange where the peers are met (from PeeringDB). **SNMP Nodes** has an icon that downloads the table as a PDF. **Radio**: Lekker FM, and a station of your own by the address of its stream. Only the hub changed. |
 | 0.51.0 | **BGP info** in Network tools: which AS announces the public address of an agent, and a replay of how the routes to it changed in the past day, with data from RIPE. **Subnets** lists the networks that the agents are in, to click on, and shows the agents themselves. The lines of the traceroute also move when Windows or the browser asks for less motion. Update the hub first, then the agents. |
 | 0.50.0 | **Subnets** in Network tools: a subnet calculator for IPv4 and IPv6 that also shows which addresses of a network the hub knows, and plans a network by splitting it or by numbers of hosts. The songololo also moves when Windows or the browser asks for less motion. Only the hub changed. |
 | 0.49.8 | The songololo takes real steps, waves its antennae and now and then arches its back. Only the hub changed. |

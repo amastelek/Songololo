@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { histogram, type PlayData, Replay, shortName } from "./bgp"
+import { combine, histogram, peerGroups, type PlayData, Replay, shortName, withExchanges } from "./bgp"
 
 const H = 3600_000
 const data: PlayData = {
@@ -53,5 +53,31 @@ test("nothing at all", () => {
 })
 
 test("names", () => {
+	expect(["Example (Pty) Ltd - Example (Pty) Ltd", "Angola Cables - Angola Cables, AO", "SEACOM Limited", "SG-GS SG.GS, SG", "X-AS - A - B"].map((x) => shortName(x))).toEqual(["Example (Pty) Ltd", "Angola Cables", "SEACOM Limited", "SG.GS", "A - B"])
 	expect(["SEACOM-AS SEACOM Limited, MU", "GOOGLE - Google LLC, US", "HURRICANE, US", undefined].map((x) => shortName(x))).toEqual(["SEACOM Limited", "Google LLC", "HURRICANE", ""])
+})
+
+test("the narrowest prefix counts", () => {
+	const one = { start: 0, end: 24 * H, names: {} }
+	const src = (n: number) => ({ asn: n, rrc: "00", ip: `${n}` })
+	// 1 and 2 have the wide one from transit 7; 2 also has the narrow one from peer 8, for a while
+	const wide: PlayData = { ...one, prefix: "10.0.0.0/22", sources: [src(1), src(2)], paths: [[1, 7, 9], [2, 7, 9], [2, 6, 7, 9]], initial: [[0, 0], [1, 1]], events: [[H, 1, 2]] }
+	const narrow: PlayData = { ...one, prefix: "10.0.0.0/23", sources: [src(2), src(3)], paths: [[2, 8, 9], [3, 8, 9, 9]], initial: [[0, 0]], events: [[2 * H, 0, -1], [3 * H, 1, 1]] }
+	const all = combine([narrow, wide])
+	const r = new Replay(all)
+	expect(r.upstreams()).toEqual([{ asn: 7, count: 1 }, { asn: 8, count: 1 }])
+	expect(r.changes.map((c) => [c.at / H, c.source, r.paths[c.from] ?? [], r.paths[c.to] ?? [], all.prefixes?.[c.to]])).toEqual([
+		[2, 0, [2, 8, 9], [2, 6, 7, 9], "10.0.0.0/22"],
+		[3, 1, [], [3, 8, 9], "10.0.0.0/23"],
+	])
+	expect(r.same).toBe(1) // the change of the wide one, while the narrow one was used
+	expect(combine([wide])).toBe(wide)
+
+	const groups = peerGroups([{ asn: 7, transit: true, exchanges: ["NAPAfrica IX Johannesburg"] }, { asn: 8, exchanges: ["LINX LON1", "NAPAfrica IX Cape Town", "NAPAfrica IX Johannesburg"] }, { asn: 5, exchanges: ["NAPAfrica IX Johannesburg"] }, { asn: 4 }])
+	expect(groups.map((g) => [g.kind, g.name, [...g.asns]])).toEqual([["transit", "", [7]], ["exchange", "NAPAfrica", [8, 5]], ["other", "", [4]]])
+	const x = new Replay(withExchanges(all, groups))
+	expect(x.data.paths).toEqual([[2, 8, -1, 9], [3, 8, -1, 9, 9], [1, 7, 9], [2, 7, 9], [2, 6, 7, 9]])
+	expect(x.upstreams()).toEqual([{ asn: 7, count: 1 }, { asn: 8, count: 1 }])
+	expect([x.origin, x.label(-1), x.label(8)]).toEqual([9, "NAPAfrica", "AS8"])
+	expect(x.edges.get("-1>9")?.count).toBe(1)
 })

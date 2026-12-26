@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react"
-import type { Change, Edge, Replay } from "@/lib/bgp"
+import { type Change, type Edge, isExchange, type Replay } from "@/lib/bgp"
 
 /** Draws the networks between RIPE's route collectors and a prefix, while the day goes by (fork addition). */
 
-/** of the upstreams, the ones used most first; the rest is grey */
-export const UP_COLORS = ["#3b82f6", "#f59e0b", "#10b981", "#a855f7", "#ec4899", "#06b6d4"]
-const REST = "#8b93a1"
+export const TRANSIT_COLORS = ["#3b82f6", "#a855f7", "#06b6d4"]
+export const EXCHANGE_COLORS = ["#f59e0b", "#ec4899", "#84cc16"]
+export const REST = "#8b93a1"
 const LOST = "#ef4444"
 const FOUND = "#22c55e"
 /** how long a change is shown, ms */
@@ -21,7 +21,10 @@ export interface Player {
 export interface Props {
 	replay: Replay
 	player: React.RefObject<Player>
+	/** of the networks next to the origin, and of the exchanges; the rest is grey */
 	colors: Map<number, string>
+	/** the ones that have their name written first */
+	main: Set<number>
 	/** a network of which only the routes are lit */
 	lit?: number
 	onHover: (asn?: number) => void
@@ -164,7 +167,8 @@ export function BgpGraph(props: Props) {
 				const main = n.asn === replay.origin
 				g.globalAlpha = (n.count ? 1 : 0.3) * (lit !== undefined && !litNodes.has(n.asn) ? 0.2 : 1)
 				g.beginPath()
-				g.arc(X(n.x), Y(n.y), main ? 11 : radius(n.count), 0, 7)
+				if (isExchange(n.asn)) g.roundRect(X(n.x) - 9, Y(n.y) - 9, 18, 18, 4)
+				else g.arc(X(n.x), Y(n.y), main ? 11 : radius(n.count), 0, 7)
 				g.fillStyle = main ? FOUND : (latest.current.colors.get(n.asn) ?? (n.count ? REST : "transparent"))
 				g.fill()
 				g.lineWidth = main ? 3 : 1
@@ -180,12 +184,12 @@ export function BgpGraph(props: Props) {
 			let named = 0
 			for (const n of wanted) {
 				const special = rank(n.asn, lit) > 0
-				if (!special && (n.count < Math.max(2, total * 0.02) || named > 34)) continue
+				if (!special && ((n.count < Math.max(2, total * 0.02) && !(latest.current.colors.has(n.asn) && n.count)) || named > 34)) continue
 				if (lit !== undefined && !litNodes.has(n.asn)) continue
 				const name = replay.name(n.asn)
-				const text = special ? `AS${n.asn}${name ? ` ${name.slice(0, 26)}` : ""}` : name.slice(0, 18) || `AS${n.asn}`
+				const text = isExchange(n.asn) ? name : special ? `AS${n.asn}${name ? ` ${name.slice(0, 26)}` : ""}` : name.slice(0, 18) || `AS${n.asn}`
 				const w = g.measureText(text).width + 6
-				const r = n.asn === replay.origin ? 11 : radius(n.count)
+				const r = n.asn === replay.origin || isExchange(n.asn) ? 11 : radius(n.count)
 				const x = Math.min(width - w / 2, Math.max(w / 2, X(n.x)))
 				const spots = [Y(n.y) - r - 5, Y(n.y) + r + 13]
 				const y = spots.find((s) => s > 10 && s < height - 2 && !taken.some(([l, t, rr, b]) => x - w / 2 < rr && x + w / 2 > l && s - 11 < b && s + 3 > t))
@@ -202,7 +206,7 @@ export function BgpGraph(props: Props) {
 			}
 			g.globalAlpha = 1
 		}
-		const rank = (asn: number, lit?: number) => (asn === lit ? 3 : asn === replay.origin ? 2 : latest.current.colors.has(asn) ? 1 : 0)
+		const rank = (asn: number, lit?: number) => (asn === lit ? 3 : asn === replay.origin ? 2 : latest.current.main.has(asn) ? 1 : 0)
 
 		const loop = (time: number) => {
 			frame = requestAnimationFrame(loop)
@@ -231,7 +235,7 @@ export function BgpGraph(props: Props) {
 			if (pointer) {
 				let near = 14
 				for (const n of replay.nodes.values()) {
-					const d = Math.hypot(X(n.x) - pointer.x, Y(n.y) - pointer.y) - (n.asn === replay.origin ? 11 : radius(n.count)) / 2
+					const d = Math.hypot(X(n.x) - pointer.x, Y(n.y) - pointer.y) - (n.asn === replay.origin || isExchange(n.asn) ? 11 : radius(n.count)) / 2
 					if (d < near) [near, over] = [d, n.asn]
 				}
 			}

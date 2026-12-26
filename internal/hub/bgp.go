@@ -117,6 +117,10 @@ func (h *Hub) bgpInfo(e *core.RequestEvent) error {
 			ip, _ := publicIP(a.Ip)
 			out[i].publicAddress = a
 			out[i].Origin, errs[i] = h.ripe.Origin(ctx, ip)
+			if len(out[i].Asns) > 0 {
+				// without it, transit and peering aren't told apart
+				out[i].Peers, _ = h.ripe.Peers(ctx, out[i].Asns[0])
+			}
 		})
 	}
 	wg.Wait()

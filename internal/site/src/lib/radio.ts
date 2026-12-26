@@ -27,14 +27,35 @@ export const STATIONS: Record<string, Station> = {
 			"https://playerservices.streamtheworld.com/api/livestream-redirect/FM702AAC.aac",
 		],
 	},
+	lekkerfm: {
+		name: "Lekker FM",
+		page: "https://www.lekkerfm.com/luister-nou.html",
+		streams: ["https://edge.iono.fm/xice/319_medium.aac", "https://zas3.ndx.co.za:8002/stream"],
+	},
 }
 export const DEFAULT_STATION = "hot1027"
+/** a station that isn't in the list, by the address of its stream */
+export const OWN_STATION = "own"
+
+export function stationOf({ station, ownName, ownStream }: RadioSettings): Station {
+	if (station !== OWN_STATION) return STATIONS[station]
+	return { name: ownName || streamAddress(ownStream)?.hostname || "", page: "", streams: streamAddress(ownStream) ? [ownStream.trim()] : [] }
+}
+
+export function streamAddress(text: string): URL | undefined {
+	try {
+		const u = new URL(text.trim())
+		return u.protocol === "https:" || u.protocol === "http:" ? u : undefined
+	} catch {}
+}
 
 export interface RadioSettings {
 	on: boolean
 	station: string
 	/** 0 to 100 */
 	volume: number
+	ownName: string
+	ownStream: string
 }
 
 /** off: not wanted; paused: by the button, or as another tab plays; waiting: for a first click, which browsers ask for */
@@ -50,8 +71,10 @@ export function readSettings(text: string | null | undefined): RadioSettings {
 	const volume = Number(v.volume ?? 50)
 	return {
 		on: v.on === true,
-		station: v.station && Object.hasOwn(STATIONS, v.station) ? v.station : DEFAULT_STATION,
+		station: v.station && (v.station === OWN_STATION || Object.hasOwn(STATIONS, v.station)) ? v.station : DEFAULT_STATION,
 		volume: Number.isFinite(volume) ? Math.min(100, Math.max(0, volume)) : 50,
+		ownName: typeof v.ownName === "string" ? v.ownName.slice(0, 60) : "",
+		ownStream: typeof v.ownStream === "string" ? v.ownStream.slice(0, 500) : "",
 	}
 }
 
@@ -102,8 +125,9 @@ function stopWaiting() {
 
 function connect() {
 	silence("connecting")
-	const { station, volume } = $radio.get()
-	const { streams } = STATIONS[station]
+	const { volume } = $radio.get()
+	const { streams } = stationOf($radio.get())
+	if (!streams.length) return silence("failed")
 	const a = new Audio()
 	audio = a
 	a.preload = "none"
@@ -155,7 +179,7 @@ function apply(next: RadioSettings, before: RadioSettings) {
 	if (audio) audio.volume = next.volume / 100
 	if (!next.on) {
 		silence("off")
-	} else if (!before.on || next.station !== before.station) {
+	} else if (!before.on || next.station !== before.station || (next.station === OWN_STATION && next.ownStream !== before.ownStream)) {
 		playRadio()
 	}
 }

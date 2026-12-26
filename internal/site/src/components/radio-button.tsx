@@ -4,20 +4,20 @@ import { LoaderCircleIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
 import { useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { $radio, $radioState, beginRadio, endRadio, STATIONS, toggleRadio } from "@/lib/radio"
+import { $radio, $radioState, beginRadio, endRadio, stationOf, toggleRadio } from "@/lib/radio"
 import { cn } from "@/lib/utils"
 
 /** Pauses the radio and plays it again; only there when the radio is on in the settings (fork addition). */
 export function RadioButton() {
 	const { t } = useLingui()
-	const { on, station } = useStore($radio)
+	const settings = useStore($radio)
 	const state = useStore($radioState)
 	useEffect(() => {
 		beginRadio()
 		return endRadio // after signing out
 	}, [])
-	if (!on) return null
-	const name = STATIONS[station].name
+	if (!settings.on) return null
+	const name = stationOf(settings).name || t`Radio`
 	const text = {
 		off: name,
 		paused: t`${name}: paused, click to play`,

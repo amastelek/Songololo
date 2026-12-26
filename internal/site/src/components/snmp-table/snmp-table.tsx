@@ -1,4 +1,4 @@
-import { Trans } from "@lingui/react/macro"
+import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import {
 	flexRender,
@@ -11,7 +11,7 @@ import {
 	useReactTable,
 	type SortingState,
 } from "@tanstack/react-table"
-import { LoaderCircleIcon, PlusIcon, RadarIcon } from "lucide-react"
+import { FileDownIcon, LoaderCircleIcon, PlusIcon, RadarIcon } from "lucide-react"
 import { listenKeys } from "nanostores"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { FeatureGate, FeatureSwitch } from "@/components/feature-switch"
@@ -25,6 +25,8 @@ import { type LocationFilter, NO_LOCATION_FILTER, matchesLocation } from "@/lib/
 import { snmpKind, snmpNodeListFields } from "@/lib/snmp"
 import { $allSystemsById } from "@/lib/stores"
 import { foldSnmpDuplicates } from "@/lib/snmp-dedup"
+import { useToast } from "@/components/ui/use-toast"
+import { deviceTypeLabels } from "@/lib/snmp"
 import { matchesTableFilter, useBrowserStorage } from "@/lib/utils"
 import type { SnmpNodeRecord } from "@/types"
 import { CategorySliders, categoryOf } from "./category-sliders"
@@ -44,6 +46,9 @@ export default function SnmpTable({ systemId }: { systemId?: string }) {
 }
 
 function SnmpTableInner({ systemId }: { systemId?: string }) {
+	const { t } = useLingui()
+	const { toast } = useToast()
+	const [makingPdf, setMakingPdf] = useState(false)
 	const [data, setData] = useState<SnmpNodeRecord[] | undefined>(undefined)
 	const [globalFilter, setGlobalFilter] = useState("")
 	const [addOpen, setAddOpen] = useState(false)
@@ -162,6 +167,32 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 	const system = systemId ? $allSystemsById.get()[systemId] : undefined
 	const canEdit = !isReadOnlyUser()
 
+	/** all pages of the table, as it is narrowed down and sorted now */
+	async function downloadPdf() {
+		setMakingPdf(true)
+		try {
+			const { generateSnmpReport } = await import("@/lib/snmp-report")
+			const present = new Set(dedupedData?.map(categoryOf))
+			const off = hidden.filter((c) => present.has(c)).map((c) => deviceTypeLabels[c]?.() ?? "Other")
+			const places = [...locations.building, ...locations.area, ...locations.placement]
+			generateSnmpReport(
+				table.getSortedRowModel().rows.map((r) => r.original),
+				{
+					columns: visibleColumns.map((c) => c.id),
+					filters: [globalFilter && `with "${globalFilter}"`, places.length > 0 && `in ${places.map((p) => p || "no location").join(", ")}`, off.length > 0 && `without ${off.join(", ")}`].filter(
+						(x): x is string => !!x
+					),
+					total: dedupedData?.length ?? 0,
+					agent: system?.name,
+				}
+			)
+		} catch (e) {
+			toast({ title: t`The PDF could not be created`, description: (e as Error)?.message, variant: "destructive" })
+		} finally {
+			setMakingPdf(false)
+		}
+	}
+
 	// on a system page, only show the card for agents with the SNMP poller
 	if (systemId && !data?.length && !system?.info?.snc) {
 		return null
@@ -226,6 +257,17 @@ function SnmpTableInner({ systemId }: { systemId?: string }) {
 						<TableFilterInput value={globalFilter} onChange={table.setGlobalFilter}>
 							<LocationFilterMenu nodes={dedupedData ?? []} filter={locations} setFilter={changeLocations} />
 						</TableFilterInput>
+						<Button
+							variant="outline"
+							size="icon"
+							className="size-9 shrink-0"
+							disabled={makingPdf || !table.getFilteredRowModel().rows.length}
+							onClick={downloadPdf}
+							title={t`Download these devices as a PDF`}
+							aria-label={t`Download these devices as a PDF`}
+						>
+							{makingPdf ? <LoaderCircleIcon className="size-4 animate-spin" /> : <FileDownIcon className="size-4" />}
+						</Button>
 						<TableSettingsMenu table={table} />
 					</div>
 				</div>

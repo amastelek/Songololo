@@ -126,6 +126,9 @@ func (h *Hub) StartHub() error {
 		h.asns = newAsnCache()
 		ripeURL, _ := utils.GetEnv("RIPESTAT_URL")
 		h.ripe = ripestat.New(ripeURL)
+		if u, ok := utils.GetEnv("PEERINGDB_URL"); ok {
+			h.ripe.PeeringDB = u
+		}
 		h.perf = newPerfState()
 		systems.TablesHook = h.netNodes.Add
 		// Nodes ticker (fork addition)
