@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.49.4** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.49.5** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -912,6 +912,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.49.5 | `install-hub.sh --replace-beszel` takes over a Beszel hub again: it stopped at the service of Beszel's own installer, with that hub switched off. It now works on a copy of the data, keeps the settings, and puts the old hub back when something fails. |
 | 0.49.4 | **Traceroute on Windows** works without Microsoft's Visual C++ runtime ("exit status 0xc0000135"): the trippy for Windows is another build of the same version, and agents replace the copy they got from the hub when the hub has a different one. **Ping**: red begins at 16% above the average unless set otherwise. Update the agents too. |
 | 0.49.3 | The RAG INFRA line also says which **SNMP devices** went down, came back or restarted (a switch in **Settings > Outage notices**). **Performance** keeps its results: a table of all earlier tests, with the address they were made from; the two gauges are side by side. The measuring runs off the page's own thread. Only the hub changed. |
 | 0.49.2 | Hover over the status of an SNMP device to see how long ago it was polled; the hovers of the RAG INFRA line and the Buildings page say it too. The Nodes ticker repeats what happened in the last 15 minutes between the older events, as a full round takes minutes. **Outage notices**: those of the last 24 hours show after a restart, not just of today; the settings list what is in the feed; items that share an address are no longer taken for one. Only the hub changed. |

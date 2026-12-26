@@ -35,7 +35,8 @@ Options:
 | --- | --- |
 | `--http ADDR:PORT` | listen address, default `0.0.0.0:8090`; use `10.10.1.198:8090` for an IPv4-only socket |
 | `--data-dir DIR` | data folder, default `/var/lib/songololo/data` |
-| `--replace-beszel` | stop and disable an upstream `beszel-hub` service and use its data folder and port |
+| `--replace-beszel` | take over a Beszel hub that runs as a service here: a copy of its data, its port and its settings |
+| `--beszel-data DIR` | with it: the data folder of that hub, when it isn't found |
 | `--from DIR\|ZIP` | install from another release folder or straight from the zip |
 | `--no-backup` | skip the backup before an update |
 | `--no-firewall` | leave the firewall alone |
@@ -117,9 +118,26 @@ If you want a plain IPv4 socket, or `sysctl net.ipv6.bindv6only` is 1, use
 
 Open `http://<hub>:8090` and create the admin account. The SNMP tables are created on first start.
 
-**Replacing an existing Beszel hub:** stop it, back up its `beszel_data` folder, and point
-`--dir` at that folder (or copy it to `/var/lib/songololo/data` and `chown -R songololo`).
-Systems, history and users carry over.
+### Coming from Beszel
+
+On the computer with the Beszel hub:
+
+```bash
+sudo sh install-hub.sh --replace-beszel
+```
+
+It finds the service that runs `beszel serve`, whatever its name, stops it with its daily update, copies its data to
+`/var/lib/songololo/data`, and uses its port and settings (`APP_URL` and other variables). Systems, history,
+alerts, users and the key of the hub carry over, so its agents keep working. Tried with hubs from 0.5.3 to
+0.21.2.
+
+* Beszel's own folder isn't touched. Delete it once you are happy. There has to be room for the copy.
+* If Songololo doesn't start, the Beszel hub is started again as it was.
+* A hub in **Docker or Podman** isn't taken over: the script warns and changes nothing. Move it to
+  [Beszel's binary](https://beszel.dev/guide/hub-installation) first, with the same data folder.
+* From another computer: copy its data folder (with `data.db` in it) here, and pass it with `--beszel-data DIR`. The systems
+  need the new address of the hub.
+* `--data-dir` picks another folder for the copy.
 
 ## 2. Agent (SNMP poller)
 

@@ -5,7 +5,7 @@
 #
 #   sh install-hub.sh                 install, or update an existing install
 #   sh install-hub.sh --http 10.10.1.198:8090
-#   sh install-hub.sh --replace-beszel    take over an upstream beszel-hub service and its data
+#   sh install-hub.sh --replace-beszel    take over a Beszel hub, with its data and port
 #   sh install-hub.sh --uninstall     remove the hub (keeps the data folder)
 #
 # A first run installs the hub, the agent binaries it serves, a systemd service and a
@@ -17,7 +17,10 @@
 #   --http ADDR:PORT     listen address (default 0.0.0.0:8090)
 #   --data-dir DIR       data folder (default /var/lib/songololo/data)
 #   --from DIR|ZIP       release folder or zip (default: the folder this script is in)
-#   --replace-beszel     stop and disable beszel-hub and use its data folder
+#   --replace-beszel     take over a Beszel hub that runs as a service here (not in Docker): its
+#                        data is copied, its port and settings are used, and it is stopped.
+#                        If Songololo doesn't start, it is put back.
+#   --beszel-data DIR    with --replace-beszel: the hub's data folder, when it isn't found
 #   --no-backup          skip the data backup before an update
 #   --no-firewall        don't open the port in firewalld/ufw/SuSEfirewall2
 #   --no-speedtest       don't download Ookla's speedtest for the Windows agents
@@ -42,6 +45,7 @@ HTTP=""
 DATA_DIR=""
 FROM=""
 REPLACE_BESZEL=0
+BESZEL_DATA=""
 BACKUP=1
 FIREWALL=1
 UNINSTALL=0
@@ -55,12 +59,13 @@ while [ $# -gt 0 ]; do
 	--data-dir) DATA_DIR="${2:?--data-dir needs a folder}"; shift 2 ;;
 	--from) FROM="${2:?--from needs a folder or zip}"; shift 2 ;;
 	--replace-beszel) REPLACE_BESZEL=1; shift ;;
+	--beszel-data) BESZEL_DATA="${2:?--beszel-data needs a folder}"; REPLACE_BESZEL=1; shift 2 ;;
 	--no-backup) BACKUP=0; shift ;;
 	--no-firewall) FIREWALL=0; shift ;;
 	--no-tuptime) TUPTIME=0; shift ;;
 	--no-speedtest) SPEEDTEST=0; shift ;;
 	--uninstall) UNINSTALL=1; shift ;;
-	-h | --help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) die "unknown option $1 (try --help)" ;;
 	esac
 done
@@ -84,7 +89,32 @@ fi
 
 # ---------------------------------------------------------------- release files
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+# until Songololo runs, a Beszel hub that was stopped for it is started again
+OLD_NAME=""
+OLD_TIMER=""
+OLD_STOPPED=0
+OLD_ENABLED=0
+COPIED=0
+finish() {
+	code=$?
+	if [ "$OLD_STOPPED" -eq 1 ]; then
+		say ""
+		say "Putting the Beszel hub back; its own data wasn't touched."
+		systemctl disable --now "$SERVICE" >/dev/null 2>&1 || true
+		if [ "$COPIED" -eq 1 ]; then
+			mv "$DATA_DIR" "$DATA_DIR.failed-$(date +%Y%m%d-%H%M%S)" 2>/dev/null || true
+			rm -f "$ENV_FILE" "$UNIT" "$BIN"
+			systemctl daemon-reload || true
+		fi
+		[ "$OLD_ENABLED" -eq 0 ] || systemctl enable "$OLD_NAME" >/dev/null 2>&1 || true
+		[ -z "$OLD_TIMER" ] || systemctl enable --now "$OLD_TIMER" >/dev/null 2>&1 || true
+		systemctl start "$OLD_NAME" || true
+	fi
+	rm -rf "$TMP"
+	exit "$code"
+}
+trap finish EXIT
+trap 'exit 130' INT TERM HUP
 
 [ -n "$FROM" ] || FROM=$(cd "$(dirname "$0")" && pwd)
 if [ -f "$FROM" ]; then
@@ -124,33 +154,112 @@ if [ ! -f "$ENV_FILE" ] && [ -f "$UNIT" ]; then
 	SAVED_DATA=$(printf '%s\n' "$exec_line" | sed -n 's/.*--dir[= ]\([^ ]*\).*/\1/p')
 fi
 
+# ---------------------------------------------------------------- a Beszel hub to take over
+unquote() { sed "s/^[\"']//; s/[\"']\$//"; }
+# the value of a flag in a command line, without quotes
+flag_of() { printf '%s\n' "$2" | sed -n "s/.*$1[= ]\{1,\}\([\"'][^\"']*[\"']\|[^ ]*\).*/\1/p" | unquote; }
+
+# services that run "beszel serve", the running ones first
+beszel_services() {
+	for dir in /etc/systemd/system /lib/systemd/system /usr/lib/systemd/system; do
+		grep -lE '^ExecStart=.*beszel[^/ ]*["'"'"']? .*serve' "$dir"/*.service 2>/dev/null
+	done | sed 's|.*/||; s|\.service$||' | grep -vx "$SERVICE" | sort -u | while read -r n; do
+		if systemctl is-active --quiet "$n" 2>/dev/null; then echo "1 $n"; else echo "2 $n"; fi
+	done | sort | cut -d' ' -f2
+}
+
+# the name of a running container of the hub (not of the agent)
+beszel_container() {
+	for engine in docker podman; do
+		command -v $engine >/dev/null 2>&1 || continue
+		$engine ps --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -E ' ([^ ]*/)?beszel(:[^ ]*|@[^ ]*)?$' | head -n1 | cut -d' ' -f1
+	done
+}
+
+CONTAINER=$(beszel_container | head -n1)
+if [ -n "$CONTAINER" ]; then
+	say "Warning: a Beszel hub runs in a container here ($CONTAINER). This script doesn't take over containers."
+	say "         Move it to Beszel's binary first (https://beszel.dev/guide/hub-installation), with the same data"
+	say "         folder, and then run this again with --replace-beszel."
+	[ "$REPLACE_BESZEL" -eq 0 ] || die "nothing was changed"
+fi
+
+if [ "$REPLACE_BESZEL" -eq 1 ] && [ -x "$BIN" ] && [ -f "${DATA_DIR:-${SAVED_DATA:-$HUB_HOME/data}}/data.db" ]; then
+	if [ -n "$(beszel_services | while read -r n; do systemctl is-active --quiet "$n" && echo "$n"; done)" ] || [ -n "$BESZEL_DATA" ]; then
+		die "Songololo has data of its own already, in ${DATA_DIR:-${SAVED_DATA:-$HUB_HOME/data}}. The two can't be
+  merged. To start over with Beszel's: uninstall Songololo, move that folder away, and run this again."
+	fi
+	say "Songololo is installed already; this is an ordinary update."
+	REPLACE_BESZEL=0
+fi
+
 if [ "$REPLACE_BESZEL" -eq 1 ]; then
-	if systemctl cat beszel-hub >/dev/null 2>&1; then
-		exec_line=$(systemctl cat beszel-hub 2>/dev/null | sed -n 's/^ExecStart=//p' | tail -n1)
-		workdir=$(systemctl cat beszel-hub 2>/dev/null | sed -n 's/^WorkingDirectory=//p' | tail -n1)
-		bdir=$(printf '%s\n' "$exec_line" | sed -n 's/.*--dir[= ]\([^ ]*\).*/\1/p')
-		bhttp=$(printf '%s\n' "$exec_line" | sed -n 's/.*--http[= ]\([^ ]*\).*/\1/p')
+	OLD_NAME=$(beszel_services | head -n1)
+	: >"$TMP/beszel.env"
+	bhttp=""
+	if [ -n "$OLD_NAME" ]; then
+		systemctl cat "$OLD_NAME" >"$TMP/unit" 2>/dev/null
+		exec_line=$(sed -n 's/^ExecStart=//p' "$TMP/unit" | tail -n1)
+		workdir=$(sed -n 's/^WorkingDirectory=//p' "$TMP/unit" | tail -n1 | sed 's/^-//' | unquote)
+		# its settings: Environment= lines and EnvironmentFile=
+		sed -n 's/^EnvironmentFile=-\{0,1\}//p' "$TMP/unit" | unquote | while read -r f; do
+			[ ! -r "$f" ] || grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$f" || true
+		done >>"$TMP/beszel.env"
+		sed -n 's/^Environment=//p' "$TMP/unit" | xargs -n1 printf '%s\n' 2>/dev/null | grep -E '^[A-Za-z_][A-Za-z0-9_]*=' >>"$TMP/beszel.env" || true
+		# variables in the command line
+		while read -r line; do
+			k=${line%%=*}
+			v=$(printf '%s' "${line#*=}" | unquote | sed 's/[\\|&]/\\&/g')
+			exec_line=$(printf '%s\n' "$exec_line" | sed "s|\${$k}|$v|g; s|\$$k\([^A-Za-z0-9_]\|\$\)|$v\1|g")
+		done <"$TMP/beszel.env"
+		bhttp=$(flag_of --http "$exec_line")
+		bdir=$(flag_of --dir "$exec_line")
+		case "$bdir" in '' | /*) ;; *) bdir="${workdir:-/}/$bdir" ;; esac
 		if [ -z "$bdir" ]; then
-			# upstream default: beszel_data next to the binary or in the working directory
-			bbin=$(printf '%s\n' "$exec_line" | awk '{print $1}')
+			# the default is beszel_data in the working directory
+			bbin=$(printf '%s\n' "$exec_line" | unquote | awk '{print $1}' | tr -d "\"'")
 			for d in "$workdir/beszel_data" "$(dirname "$bbin")/beszel_data" /opt/beszel/beszel_data; do
 				[ -f "$d/data.db" ] && bdir="$d" && break
 			done
 		fi
-		[ -n "$bdir" ] && [ -f "$bdir/data.db" ] || die "found beszel-hub but not its data folder; pass --data-dir"
-		[ -n "$DATA_DIR" ] || DATA_DIR="$bdir"
-		[ -n "$HTTP" ] || HTTP="${bhttp:-}"
-		step "Stopping and disabling beszel-hub (data: $bdir)"
-		systemctl disable --now beszel-hub
-	else
-		say "No beszel-hub service found; continuing with a normal install."
+		case "$exec_line" in *--https*) say "Note: the Beszel hub serves HTTPS itself (--https). Songololo will be on HTTP; put a proxy before it." ;; esac
+		! systemctl is-enabled --quiet "$OLD_NAME" 2>/dev/null || OLD_ENABLED=1
+		for t in "$OLD_NAME-update.timer" beszel-hub-update.timer; do
+			[ ! -f "/etc/systemd/system/$t" ] || OLD_TIMER=$t
+		done
 	fi
+	[ -z "$BESZEL_DATA" ] || bdir=$BESZEL_DATA
+	[ -n "$OLD_NAME$BESZEL_DATA" ] || die "no Beszel hub found on this computer: no service runs \"beszel serve\".
+  With its data folder at hand: --beszel-data DIR. For a new hub leave out --replace-beszel."
+	[ -n "${bdir:-}" ] && [ -f "$bdir/data.db" ] || die "found the Beszel hub (${OLD_NAME:-$BESZEL_DATA}) but not its data (data.db); pass --beszel-data DIR"
+	bdir=$(cd "$bdir" && pwd -P)
+	[ -n "$HTTP" ] || HTTP="$bhttp"
 fi
 
 HTTP="${HTTP:-${SAVED_HTTP:-0.0.0.0:8090}}"
 DATA_DIR="${DATA_DIR:-${SAVED_DATA:-$HUB_HOME/data}}"
 PORT="${HTTP##*:}"
 case "$PORT" in '' | *[!0-9]*) die "bad --http $HTTP (expected ADDR:PORT)" ;; esac
+
+if [ "$REPLACE_BESZEL" -eq 1 ]; then
+	# all is checked before the hub is stopped
+	[ "$(cd "$DATA_DIR" 2>/dev/null && pwd -P)" != "$bdir" ] || die "Songololo works on a copy of Beszel's data; pass another --data-dir"
+	[ ! -e "$DATA_DIR/data.db" ] || die "$DATA_DIR has data of a hub already; move it away or pass another --data-dir"
+	need=$(du -sk "$bdir" | cut -f1)
+	mkdir -p "$DATA_DIR"
+	free=$(df -Pk "$DATA_DIR" | awk 'NR == 2 { print $4 }')
+	[ "$free" -gt $((need + need / 2 + 102400)) ] || die "not enough room in $DATA_DIR for a copy of the data ($((need / 1024 + 1)) MB)"
+	if [ -n "$OLD_NAME" ]; then
+		step "Stopping the Beszel hub ($OLD_NAME)"
+		OLD_STOPPED=1
+		[ -z "$OLD_TIMER" ] || systemctl disable --now "$OLD_TIMER" >/dev/null 2>&1 || true
+		systemctl disable "$OLD_NAME" >/dev/null 2>&1 || true
+		systemctl stop "$OLD_NAME"
+	fi
+	step "Copying its data from $bdir ($((need / 1024 + 1)) MB)"
+	COPIED=1
+	cp -a "$bdir/." "$DATA_DIR/"
+fi
 
 UPDATE=0
 OLD_VERSION=""
@@ -159,9 +268,9 @@ if [ -x "$BIN" ]; then
 	OLD_VERSION=$("$BIN" --version 2>/dev/null | awk '{print $NF}') || true
 fi
 
-if [ "$UPDATE" -eq 0 ] && systemctl is-active --quiet beszel-hub 2>/dev/null && [ "$REPLACE_BESZEL" -eq 0 ]; then
-	say "Warning: an upstream beszel-hub service is running. Run again with --replace-beszel"
-	say "         to move its data and port to Songololo, or pick another --http port."
+if [ "$UPDATE" -eq 0 ] && [ "$REPLACE_BESZEL" -eq 0 ] && [ -n "$(beszel_services | while read -r n; do systemctl is-active --quiet "$n" && echo "$n"; done)" ]; then
+	say "Warning: there is a Beszel hub on this computer. Run again with --replace-beszel to take over"
+	say "         its data and port, or pick another --http port."
 fi
 
 if [ "$UPDATE" -eq 1 ]; then
@@ -191,7 +300,7 @@ if systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
 	systemctl stop "$SERVICE"
 fi
 
-if [ "$BACKUP" -eq 1 ] && [ -f "$DATA_DIR/data.db" ]; then
+if [ "$BACKUP" -eq 1 ] && [ "$COPIED" -eq 0 ] && [ -f "$DATA_DIR/data.db" ]; then
 	mkdir -p "$BACKUP_DIR"
 	chmod 700 "$BACKUP_DIR"
 	umask 077
@@ -264,10 +373,14 @@ umask 022
 	# keep extra variables that were added by hand (APP_URL, AGENT_BIN_DIR, ...)
 	if [ -f "$ENV_FILE" ]; then
 		grep -v -e '^SONGOLOLO_HTTP=' -e '^SONGOLOLO_DATA=' -e '^# Songololo hub settings' "$ENV_FILE" || true
+	elif [ "$REPLACE_BESZEL" -eq 1 ]; then
+		cat "$TMP/beszel.env" # the Beszel hub's
 	fi
 } >"$TMP/env"
 install -m 640 -g "$(id -gn "$HUB_USER")" "$TMP/env" "$ENV_FILE" 2>/dev/null || install -m 640 "$TMP/env" "$ENV_FILE"
 
+CAPS=""
+[ "$PORT" -ge 1024 ] || CAPS="AmbientCapabilities=CAP_NET_BIND_SERVICE"
 cat >"$UNIT" <<EOF
 [Unit]
 Description=Songololo hub
@@ -281,6 +394,7 @@ ExecStart=$BIN serve --http \${SONGOLOLO_HTTP} --dir \${SONGOLOLO_DATA}
 Restart=on-failure
 RestartSec=5
 LimitNOFILE=65536
+$CAPS
 
 [Install]
 WantedBy=multi-user.target
@@ -328,7 +442,10 @@ while [ $i -lt 30 ]; do
 	sleep 1
 done
 
+sleep 1
+systemctl is-active --quiet "$SERVICE" || ok=0 # something else has the port
 if [ "$ok" -eq 1 ]; then
+	OLD_STOPPED=0 # for good
 	say ""
 	if [ "$UPDATE" -eq 1 ]; then
 		say "Songololo hub updated to $NEW_VERSION and running on $HTTP."
@@ -337,6 +454,11 @@ if [ "$ok" -eq 1 ]; then
 		say "Songololo hub $NEW_VERSION is running on $HTTP."
 		if [ "$HAD_DATA" -eq 1 ]; then
 			say "Open http://<this-server>:$PORT and sign in with your existing account."
+			if [ "$REPLACE_BESZEL" -eq 1 ]; then
+				say "The Beszel hub is stopped, and doesn't start with the computer any more. Its data is still in"
+				say "$bdir; delete it once you are happy."
+				say "Its agents keep working. Install Songololo's agent on them for SNMP and the rest."
+			fi
 		else
 			say "Open http://<this-server>:$PORT and create the admin account."
 		fi
