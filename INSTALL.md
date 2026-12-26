@@ -131,7 +131,8 @@ It finds the service that runs `beszel serve`, whatever its name, stops it with 
 alerts, users and the key of the hub carry over, so its agents keep working. Tried with hubs from 0.5.3 to
 0.21.2.
 
-* Beszel's own folder isn't touched. Delete it once you are happy. There has to be room for the copy.
+* Beszel's own folder isn't touched, so there has to be room for the copy. As long as the old hub is there, the script ends
+  with the commands that remove it from this computer: its service, its daily update, its program, and separately its data.
 * If Songololo doesn't start, the Beszel hub is started again as it was.
 * A hub in **Docker or Podman** isn't taken over: the script warns and changes nothing. Move it to
   [Beszel's binary](https://beszel.dev/guide/hub-installation) first, with the same data folder.

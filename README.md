@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.56.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.56.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -993,6 +993,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.56.1 | `install-hub.sh` prints the commands that remove an old Beszel hub. Nothing else changed. |
 | 0.56.0 | **Traceroute**: a wire from the agent straight to each target with the total response time, and the logo and AS number of the network of each address in the table. **Ping** can be paused. Only the hub changed. |
 | 0.55.0 | **Neighbours** has a slider for SNMP devices that are known from the MAC tables of the switches: the connections that Buildings already had. More neighbours are marked as polled. In **Settings > Outage notices** the switch for SNMP devices goes first. Only the hub changed. |
 | 0.54.0 | The **vulnerability report** starts with what Shodan knows about the public addresses of the agents: open ports, software and the worst vulnerabilities. The RAG INFRA line moves at 80% of the speed of the Nodes ticker. The **SNMP devices** widget looks out for devices that aren't up (hover for their names), and has a songololo when all are. Only the hub changed. |

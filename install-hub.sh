@@ -176,6 +176,42 @@ beszel_container() {
 	done
 }
 
+# prints the commands that remove a Beszel hub; they are for the user to run
+beszel_removal() {
+	n=$1
+	unit=""
+	for dir in /etc/systemd/system /lib/systemd/system /usr/lib/systemd/system; do
+		[ -n "$unit" ] || [ ! -f "$dir/$n.service" ] || unit="$dir/$n.service"
+	done
+	[ -n "$unit" ] || return 0
+	line=$(sed -n 's/^ExecStart=//p' "$unit" | tail -n1)
+	dir=$(sed -n 's/^WorkingDirectory=//p' "$unit" | tail -n1 | sed 's/^-//' | unquote)
+	bin=$(printf '%s\n' "$line" | awk '{print $1}' | tr -d "\"'")
+	data=$(flag_of --dir "$line")
+	case "$data" in '') data="${dir:-$(dirname "$bin")}/beszel_data" ;; /*) ;; *) data="${dir:-/}/$data" ;; esac
+	say "         To remove it:"
+	case "$unit" in
+	/etc/*)
+		say "           systemctl disable --now $n"
+		say "           rm $unit"
+		for t in "$n-update" beszel-hub-update; do
+			[ -f "/etc/systemd/system/$t.timer" ] || continue
+			say "           systemctl disable --now $t.timer"
+			say "           rm /etc/systemd/system/$t.timer$([ ! -f "/etc/systemd/system/$t.service" ] || echo " /etc/systemd/system/$t.service")"
+			break
+		done
+		say "           systemctl daemon-reload"
+		case "${bin##*/}" in beszel*) [ ! -f "$bin" ] || say "           rm $bin" ;; esac
+		;;
+	*) say "           it came with a package ($unit): remove that with the package manager" ;;
+	esac
+	[ ! -f "$data/data.db" ] || [ "$(cd "$data" && pwd -P)" = "$(cd "$DATA_DIR" 2>/dev/null && pwd -P)" ] || {
+		say "         Its systems, users and history are in a folder of their own, which Songololo doesn't use."
+		say "         Only when you are sure that you never need them again:"
+		say "           rm -r $data"
+	}
+}
+
 # says at the end of a run that there is still a Beszel hub, and what to do about it
 beszel_note() {
 	beszel_services | while read -r n; do
@@ -184,13 +220,15 @@ beszel_note() {
 		elif systemctl is-enabled --quiet "$n" 2>/dev/null; then
 			state="is still installed, and starts with the computer"
 		else
+			say ""
 			say "Note: the old Beszel hub (service $n) is still installed, but switched off."
+			beszel_removal "$n"
 			continue
 		fi
 		say ""
 		say "WARNING: the old Beszel hub $state (service $n)."
 		if [ "$HAD_DATA" -eq 1 ] || [ "$UPDATE" -eq 1 ]; then
-			say "         If you no longer need it:  systemctl disable --now $n"
+			beszel_removal "$n"
 		else
 			say "         To take over its systems, history and users, uninstall this empty hub, move"
 			say "         $DATA_DIR away, and run:  sh install-hub.sh --replace-beszel"
@@ -487,8 +525,7 @@ if [ "$ok" -eq 1 ]; then
 		if [ "$HAD_DATA" -eq 1 ]; then
 			say "Open http://<this-server>:$PORT and sign in with your existing account."
 			if [ "$REPLACE_BESZEL" -eq 1 ]; then
-				say "The Beszel hub is stopped, and doesn't start with the computer any more. Its data is still in"
-				say "$bdir; delete it once you are happy."
+				say "The Beszel hub is stopped, and doesn't start with the computer any more. Nothing of it was deleted."
 				say "Its agents keep working. Install Songololo's agent on them for SNMP and the rest."
 			fi
 		else
@@ -496,7 +533,7 @@ if [ "$ok" -eq 1 ]; then
 		fi
 	fi
 	say "Settings: $ENV_FILE   Logs: journalctl -u $SERVICE -f"
-	[ "$REPLACE_BESZEL" -eq 1 ] || beszel_note
+	beszel_note
 	exit 0
 fi
 
