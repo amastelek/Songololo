@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.49.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.49.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -177,6 +177,14 @@ and the table collapses to a "Switched off" note:
 Read-only users see the sliders but can't move them. The states are stored in
 `songololo_settings` (key `features`); the API is `GET`/`PUT /api/beszel/features` with a body
 such as `{"energy": false}`.
+
+### Radio
+
+**Settings > Radio** plays Hot 102.7FM or Radio 702 while a page of the hub is open, with a volume. It is off by
+default, and set per browser, so a screen on the wall can stay silent. The speaker in the menu bar pauses it. The
+browser gets the stream from the station itself, so the computer you look from needs internet, not the hub. After a
+page is loaded, browsers only play sound after a first click or key. With several tabs open, the one that started last plays.
+The stations can move their streams; the addresses are in `internal/site/src/lib/radio.ts`.
 
 ### Outage notices
 
@@ -895,6 +903,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.49.1 | **Radio** in the background: Hot 102.7FM or Radio 702 (**Settings > Radio**, off by default). The hub no longer crashes when it is stopped while it reads the outage feed. Only the hub changed. |
 | 0.49.0 | The **performance test** ends iperf3 in every case, a crash of the agent included, and the installers open its port, TCP 45877, in the firewall: Windows Defender Firewall, firewalld, ufw, nftables or iptables. **System information** names the firewall. **Outage notices** of your internet provider run through the RAG INFRA line, and so do alerts that a monitoring service posts to a **webhook**, over HTTP or HTTPS (**Settings > Outage notices**). Routers and firewalls have a **Routes** button in their details, to see and search the routing table. The hover of a camera has a clear link to the IOT app. Update the agents too; on Linux run the agent installer once more for the firewall. |
 | 0.48.1 | **Ping**: amber now begins at 4% above the average and red at 8%, 1% less for every 100 ms of average, and both are settings (**Settings > Network tools**). The address in the hover of a device (Buildings, RAG lines) opens its web page. Only the hub changed. |
 | 0.48.0 | **Performance** in Network tools: the throughput between your browser and an agent, both ways, with [iperf3](https://github.com/esnet/iperf). The hub hands iperf3 to Linux and Windows agents. **Buildings**: just after a restart, devices are no longer drawn to the uplink of the first switch that answers. Update the agents too. |

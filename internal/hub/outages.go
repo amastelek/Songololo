@@ -36,7 +36,8 @@ type outageSettings struct {
 }
 
 type outageFeed struct {
-	mu sync.Mutex // one change of the state at a time
+	mu     sync.Mutex // one change of the state at a time
+	closed bool       // the hub is stopping, and its database with it
 }
 
 func (h *Hub) setting(key string, value any) bool {
@@ -75,24 +76,28 @@ func (h *Hub) outageState(st outageSettings) (s outages.State) {
 }
 
 func (h *Hub) runOutageFeed(stop <-chan struct{}) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		<-stop
+		cancel()
+	}()
+	select { // the start of the hub goes first
+	case <-stop:
+		return
+	case <-time.After(5 * time.Second):
+	}
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	// after a restart of the hub, the notices of today show again
-	if st := h.outageSettings(); st.Enabled {
-		if s := h.outageState(st); time.Since(time.UnixMilli(s.Checked)) > 5*time.Minute {
-			h.checkOutages()
-		}
-		h.renewOutages()
-	}
+	h.checkOutages(ctx, 5*time.Minute)
+	h.renewOutages()
 	for {
-		st := h.outageSettings()
-		if s := h.outageState(st); st.Enabled && time.Since(time.UnixMilli(s.Checked)) >= outageEvery {
-			h.checkOutages()
-		}
 		select {
 		case <-stop:
 			return
 		case <-t.C:
+			h.checkOutages(ctx, outageEvery)
 		}
 	}
 }
@@ -101,6 +106,9 @@ func (h *Hub) runOutageFeed(stop <-chan struct{}) {
 func (h *Hub) renewOutages() {
 	h.outages.mu.Lock()
 	defer h.outages.mu.Unlock()
+	if h.outages.closed {
+		return
+	}
 	st := h.outageSettings()
 	s := h.outageState(st)
 	if !st.Enabled || s.Read == 0 {
@@ -126,13 +134,29 @@ func (h *Hub) bindOutageEvents() {
 	})
 }
 
-// checkOutages reads the feed now.
-func (h *Hub) checkOutages() {
+// stopOutages waits for a check to end, and allows no more.
+func (h *Hub) stopOutages() {
+	h.outages.mu.Lock()
+	h.outages.closed = true
+	h.outages.mu.Unlock()
+}
+
+// checkOutages reads the feed when the last time is so long ago.
+func (h *Hub) checkOutages(ctx context.Context, age time.Duration) {
 	h.outages.mu.Lock()
 	defer h.outages.mu.Unlock()
+	if h.outages.closed {
+		return
+	}
 	st := h.outageSettings()
 	s := h.outageState(st)
-	entries, err := readFeed(st.URL)
+	if !st.Enabled || time.Since(time.UnixMilli(s.Checked)) < age {
+		return
+	}
+	entries, err := readFeed(ctx, st.URL)
+	if ctx.Err() != nil {
+		return
+	}
 	now := time.Now()
 	s.Checked, s.Error = now.UnixMilli(), ""
 	if err != nil {
@@ -151,17 +175,17 @@ func (h *Hub) checkOutages() {
 
 var outageClient = &http.Client{Timeout: 30 * time.Second}
 
-func readFeed(address string) ([]outages.Entry, error) {
-	entries, err := fetchFeed(address)
+func readFeed(ctx context.Context, address string) ([]outages.Entry, error) {
+	entries, err := fetchFeed(ctx, address)
 	// a page that says where its feed is
 	if page := (outages.PageError{}); errors.As(err, &page) && page.Feed != "" && page.Feed != address {
-		return fetchFeed(page.Feed)
+		return fetchFeed(ctx, page.Feed)
 	}
 	return entries, err
 }
 
-func fetchFeed(address string) ([]outages.Entry, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func fetchFeed(ctx context.Context, address string) ([]outages.Entry, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
@@ -227,11 +251,11 @@ func (h *Hub) outageSettingsRoute(e *core.RequestEvent) error {
 			return err
 		}
 		if body.Enabled && (!st.Enabled || st.URL != body.URL) {
-			h.checkOutages()
+			h.checkOutages(e.Request.Context(), 0)
 		}
 		st = body
 	case http.MethodPost:
-		h.checkOutages()
+		h.checkOutages(e.Request.Context(), 0)
 	}
 	s := h.outageState(st)
 	inFeed := 0

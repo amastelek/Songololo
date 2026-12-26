@@ -10,6 +10,7 @@ import {
 	FingerprintIcon,
 	HeartPulseIcon,
 	MegaphoneIcon,
+	RadioIcon,
 	KeyRoundIcon,
 	RadarIcon,
 	SettingsIcon,
@@ -35,6 +36,7 @@ const apiKeysSettingsImport = () => import("./api-keys.tsx")
 const cameraLoginSettingsImport = () => import("./camera-logins.tsx")
 const networkToolSettingsImport = () => import("./network-tools.tsx")
 const outageSettingsImport = () => import("./outages.tsx")
+const radioSettingsImport = () => import("./radio.tsx")
 const nodeScanSettingsImport = () => import("./node-scans.tsx")
 
 const GeneralSettings = lazy(generalSettingsImport)
@@ -43,6 +45,7 @@ const ConfigYamlSettings = lazy(configYamlSettingsImport)
 const CameraLoginSettings = lazy(cameraLoginSettingsImport)
 const NetworkToolSettings = lazy(networkToolSettingsImport)
 const OutageFeedSettings = lazy(outageSettingsImport)
+const RadioSettings = lazy(radioSettingsImport)
 const NodeScanSettings = lazy(nodeScanSettingsImport)
 const FingerprintsSettings = lazy(fingerprintsSettingsImport)
 const AlertsHistoryDataTableSettings = lazy(alertsHistoryDataTableSettingsImport)
@@ -128,6 +131,12 @@ export default function SettingsLayout() {
 			preload: outageSettingsImport,
 		},
 		{
+			title: t`Radio`,
+			href: getPagePath($router, "settings", { name: "radio" }),
+			icon: RadioIcon,
+			preload: radioSettingsImport,
+		},
+		{
 			title: t`Heartbeat`,
 			href: getPagePath($router, "settings", { name: "heartbeat" }),
 			icon: HeartPulseIcon,
@@ -204,6 +213,8 @@ function SettingsContent({ name }: { name: string }) {
 			return <NetworkToolSettings />
 		case "outages":
 			return <OutageFeedSettings />
+		case "radio":
+			return <RadioSettings />
 		case "node-scans":
 			return <NodeScanSettings />
 	}

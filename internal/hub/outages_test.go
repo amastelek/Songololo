@@ -24,11 +24,11 @@ func TestReadFeedFollowsPage(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	got, err := readFeed(srv.URL + "/")
+	got, err := readFeed(t.Context(), srv.URL+"/")
 	require.NoError(t, err)
 	require.Equal(t, "Outage", got[0].Title)
-	_, err = readFeed(srv.URL + "/none")
+	_, err = readFeed(t.Context(), srv.URL+"/none")
 	require.ErrorContains(t, err, "404")
-	_, err = readFeed("http://127.0.0.1:1/")
+	_, err = readFeed(t.Context(), "http://127.0.0.1:1/")
 	require.ErrorContains(t, err, "can't be reached")
 }

@@ -47,6 +47,7 @@ import { AddSystemDialog } from "./add-system"
 import { HubUptime } from "./hub-uptime"
 import { Logo } from "./logo"
 import { ModeToggle } from "./mode-toggle"
+import { RadioButton } from "./radio-button"
 import { $router, basePath, Link, navigate, prependBasePath } from "./router"
 import { ProxmoxIcon } from "./ui/icons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip"
@@ -430,6 +431,7 @@ export default function Navbar() {
 						<Trans>Network tools</Trans>
 					</TooltipContent>
 				</Tooltip>
+				<RadioButton />
 				<ModeToggle />
 				<Tooltip>
 					<TooltipTrigger asChild>

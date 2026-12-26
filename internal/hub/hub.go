@@ -150,6 +150,7 @@ func (h *Hub) StartHub() error {
 			h.netNodes.Stop()
 			close(stopScheduler)
 			h.stopHook()
+			h.stopOutages()
 			return te.Next()
 		})
 		// start server
