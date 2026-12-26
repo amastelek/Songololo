@@ -13,9 +13,9 @@ const WIDTH = SEGMENTS * STEP + 20
 const HEIGHT = 34
 const BODY = 21 // the middle of the body when it walks
 
-export function Songololo({ color = "#3fbf5f", className }: { color?: string; className?: string }) {
+export function Songololo({ color = "#3fbf5f", className, asleep }: { color?: string; className?: string; /** it stays where it is */ asleep?: boolean }) {
 	return (
-		<div className={cn("songololo-path min-w-28 flex-1 overflow-hidden", className)} style={{ height: HEIGHT }} aria-hidden>
+		<div className={cn("songololo-path min-w-28 flex-1 overflow-hidden", asleep && "songololo-asleep", className)} style={{ height: HEIGHT }} aria-hidden>
 			<svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width={WIDTH} height={HEIGHT} className="songololo" style={{ color }}>
 				{Array.from({ length: SEGMENTS }, (_, i) => {
 					const head = i === SEGMENTS - 1

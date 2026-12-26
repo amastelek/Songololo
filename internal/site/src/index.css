@@ -270,6 +270,13 @@
 	display: block;
 	animation: songololo-crawl 20s linear infinite;
 }
+/* it naps where it was, while something is paused */
+.songololo-path.songololo-asleep * {
+	animation-play-state: paused;
+}
+.songololo-asleep .songololo {
+	opacity: 0.45;
+}
 .songololo-arch {
 	animation: songololo-arch 20s ease-in-out infinite;
 }

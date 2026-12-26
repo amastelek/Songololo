@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro"
-import { ActivityIcon, BombIcon, LoaderCircleIcon, PlayIcon, SquareIcon, TriangleAlertIcon } from "lucide-react"
+import { ActivityIcon, BombIcon, LoaderCircleIcon, PauseIcon, PlayIcon, SquareIcon, TriangleAlertIcon } from "lucide-react"
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { getPagePath } from "@nanostores/router"
 import { $router, Link } from "@/components/router"
@@ -24,10 +24,13 @@ interface PingResponse {
 }
 interface Run {
 	target: string
+	system: string
 	agent: string
 	ip: string
 	results: number[]
 	running: boolean
+	/** it can go on from here */
+	paused?: boolean
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -53,6 +56,8 @@ export function PingTool() {
 	}, [])
 	const session = useRef(0)
 	const current = useRef<{ system: string; id: string } | null>(null)
+	/** how many results of the agent's ping are here */
+	const have = useRef(0)
 
 	const send = (body: Record<string, unknown>) => pb.send<PingResponse>("/api/beszel/tools/ping", { method: "POST", body, requestKey: null })
 
@@ -75,18 +80,34 @@ export function PingTool() {
 		tellAgent()
 		setAway(false)
 		setStarting(false)
-		setRun((r) => r && { ...r, running: false })
+		setRun((r) => r && { ...r, running: false, paused: false })
 	}
 
-	async function start() {
-		const target = text.trim()
+	/** the agent stops, and what is here stays to go on with */
+	function pause() {
+		const me = ++session.current
+		const at = current.current
+		current.current = null
+		setAway(false)
+		setRun((r) => r && { ...r, running: false, paused: true })
+		if (!at) return
+		send({ ...at, op: "stop", since: have.current })
+			// what came in since the last look
+			.then((r) => session.current === me && r.results?.length && setRun((x) => x?.paused ? { ...x, results: x.results.concat(r.results) } : x))
+			.catch(() => {})
+	}
+
+	async function start(on?: Run) {
+		const target = on ? on.ip || on.target : text.trim()
+		const from = on?.system ?? system
 		if (!target) return setProblem(t`Type an address or a host name.`)
 		if (/[\s,;]/.test(target)) return setProblem(t`One target at a time.`)
-		if (!system) return setProblem(t`There is no agent to ping from.`)
-		stop()
+		if (!from) return setProblem(t`There is no agent to ping from.`)
+		if (on) session.current++
+		else stop()
 		const me = session.current
 		setProblem("")
-		setRun(null)
+		if (!on) setRun(null)
 		setStarting(true)
 		const failed = (e: unknown) => {
 			const x = e as { status?: number; response?: { message?: string }; message?: string }
@@ -96,13 +117,13 @@ export function PingTool() {
 		}
 		let r: PingResponse
 		try {
-			r = await send({ system, op: "start", target })
+			r = await send({ system: from, op: "start", target })
 		} catch (e) {
 			if (session.current !== me) return
 			setStarting(false)
 			return setProblem(failed(e) || t`The hub can't be reached`)
 		}
-		const at = { system, id: r.id }
+		const at = { system: from, id: r.id }
 		if (session.current !== me) {
 			// stopped in the meantime
 			send({ ...at, op: "stop", since: MAX_PINGS }).catch(() => {})
@@ -110,14 +131,15 @@ export function PingTool() {
 		}
 		current.current = at
 		setStarting(false)
-		let have = 0
+		have.current = 0
+		const before = on?.results.length ?? 0
 		let failures = 0
-		setRun({ target, agent: systems[system]?.name ?? "", ip: r.ip, results: [], running: true })
+		setRun(on ? { ...on, running: true, paused: false } : { target, system: from, agent: systems[from]?.name ?? "", ip: r.ip, results: [], running: true })
 		while (session.current === me) {
 			await sleep(1000)
 			if (session.current !== me) return
 			try {
-				r = await send({ ...at, op: "state", since: have })
+				r = await send({ ...at, op: "state", since: have.current })
 				if (session.current !== me) return
 				failures = 0
 				setAway(false)
@@ -127,9 +149,11 @@ export function PingTool() {
 					setRun((x) => x && { ...x, running: false })
 					return
 				}
-				have += r.results.length
+				have.current += r.results.length
 				const { results, running } = r
-				setRun((x) => x && { ...x, results: x.results.concat(results), running })
+				setRun((x) => x && { ...x, results: x.results.concat(results).slice(0, MAX_PINGS), running })
+				// those before a pause count too
+				if (running && before + have.current >= MAX_PINGS) return stop()
 				if (!running) {
 					current.current = null
 					return
@@ -148,7 +172,7 @@ export function PingTool() {
 		}
 	}
 
-	const live = starting || !!run?.running
+	const live = starting || !!run?.running || !!run?.paused
 	return (
 		<Card className="w-full px-3 py-5 sm:py-6 sm:px-6">
 			<CardHeader className="p-0 mb-4">
@@ -192,6 +216,18 @@ export function PingTool() {
 					<PlayIcon className="size-4 me-1.5" />
 					<Trans>Ping</Trans>
 				</Button>
+				{run?.running && (
+					<Button type="button" variant="outline" className="h-9 min-w-24" onClick={pause}>
+						<PauseIcon className="size-4 me-1.5" />
+						<Trans>Pause</Trans>
+					</Button>
+				)}
+				{run?.paused && (
+					<Button type="button" variant="outline" className="h-9 min-w-24" onClick={() => start(run)} disabled={starting}>
+						<PlayIcon className="size-4 me-1.5" />
+						<Trans>Resume</Trans>
+					</Button>
+				)}
 				{live && (
 					<Button type="button" variant="outline" className="h-9" onClick={stop}>
 						<SquareIcon className="size-3.5 me-1.5" />
@@ -200,7 +236,7 @@ export function PingTool() {
 				)}
 			</form>
 			{problem && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{problem}</p>}
-			{starting && <LoaderCircleIcon className="size-5 animate-spin opacity-60" />}
+			{starting && !run && <LoaderCircleIcon className="size-5 animate-spin opacity-60" />}
 			{run && <PingView run={run} away={away} levels={levels} />}
 		</Card>
 	)
@@ -230,6 +266,8 @@ function PingView({ run, away, levels: set }: { run: Run; away: boolean; levels:
 							) : (
 								<Trans>Pinging from {run.agent}</Trans>
 							)
+						) : run.paused ? (
+							<Trans>Paused</Trans>
 						) : run.results.length >= MAX_PINGS ? (
 							<Trans>Finished after {MAX_PINGS} pings</Trans>
 						) : (
@@ -251,7 +289,7 @@ function PingView({ run, away, levels: set }: { run: Run; away: boolean; levels:
 					{time(s.p95)}
 				</Figure>
 				<Figure label={<Trans>Slowest</Trans>}>{time(s.max)}</Figure>
-				{run.running && !away && <Songololo />}
+				{((run.running && !away) || run.paused) && <Songololo asleep={run.paused} />}
 			</div>
 
 			<div className="border rounded-md p-3 min-h-24">

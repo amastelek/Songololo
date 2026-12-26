@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -68,7 +70,7 @@ func (h *Hub) traceRoute(e *core.RequestEvent) error {
 			ips = append(ips, host.IP)
 		}
 	}
-	return e.JSON(http.StatusOK, map[string]any{"result": res, "known": h.knownHosts(e.Auth, body.System, res), "asn": h.asns.get(ips)})
+	return e.JSON(http.StatusOK, map[string]any{"result": res, "known": h.knownHosts(e.Auth, body.System, res), "asn": h.networks(ips)})
 }
 
 // pingRoute handles POST /api/beszel/tools/ping: start, state or stop.
@@ -311,4 +313,35 @@ func (h *Hub) statusPagesRoute(e *core.RequestEvent) error {
 	}
 	wg.Wait()
 	return e.JSON(http.StatusOK, map[string]any{"pages": out, "canEdit": e.Auth.GetString("role") == "admin"})
+}
+
+// networks are those that announce the addresses, with their logos.
+func (h *Hub) networks(ips []string) map[string]asn {
+	out := h.asns.get(ips)
+	for ip, a := range out {
+		a.Icon = h.asnIcons.Get(a.Number)
+		out[ip] = a
+	}
+	return out
+}
+
+// serveAsnIcon serves a logo that was found already. Public, so <img> tags can load it.
+func (h *Hub) serveAsnIcon(e *core.RequestEvent) error {
+	path := h.asnIcons.Path(e.Request.PathValue("file"))
+	if fi, err := os.Stat(path); path == "" || err != nil || fi.IsDir() {
+		return e.NotFoundError("", nil)
+	}
+	hd := e.Response.Header()
+	hd.Set("Cache-Control", "public, max-age=604800")
+	hd.Set("X-Content-Type-Options", "nosniff")
+	// SVG files can carry script; never run it, even if opened directly
+	hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	switch filepath.Ext(path) {
+	case ".svg":
+		hd.Set("Content-Type", "image/svg+xml")
+	case ".ico":
+		hd.Set("Content-Type", "image/x-icon")
+	}
+	http.ServeFile(e.Response, e.Request, path)
+	return nil
 }

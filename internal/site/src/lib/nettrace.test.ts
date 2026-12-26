@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { addReport, healthOf, parseTargets, realLoss, shownHops, type TraceHop, type TraceResult, traceGraph } from "./nettrace"
+import { addReport, healthOf, parseTargets, realLoss, shownHops, type TraceHop, type TraceResult, traceGraph, traceRails } from "./nettrace"
 
 const hop = (ttl: number, ip: string, recv = 3, avg = ttl): TraceHop => ({
 	ttl,
@@ -58,4 +58,15 @@ test("shared hops are one node, and no two are in one place", () => {
 	expect(new Set(g.nodes.map((n) => `${n.col}|${n.y}`)).size).toBe(g.nodes.length)
 	expect(g.edges.length).toBe(3 + 4 + 4)
 	expect(g.cols).toBe(5)
+})
+
+test("wires straight to the targets", () => {
+	// the short one is on top, the long one in the middle would cross the lowest
+	const traces = [report("7", true, "1", "2", "7"), report("8", true, "1", "3", "4", "5", "6", "8"), report("9", false, "1", "9a")].map((r) => addReport(undefined, r))
+	const g = traceGraph(traces)
+	const rails = traceRails(g, traces)
+	expect(rails.map((r) => r.trace).sort()).toEqual([0, 1])
+	for (const r of rails) expect(g.nodes.find((n) => n.key === r.to)?.ip).toBe(traces[r.trace].ip)
+	expect(new Set(rails.map((r) => `${r.top}|${r.row}`)).size).toBe(2)
+	expect(traceRails(traceGraph([traces[2]]), [traces[2]])).toEqual([])
 })

@@ -9,6 +9,7 @@ import { $router, Link } from "@/components/router"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
+import { VendorIcon, useVendorIcons, vendorSlug } from "@/components/nodes/vendor-icon"
 import { BgpTool } from "@/components/tools/bgp-tool"
 import { PerfTool } from "@/components/tools/perf-tool"
 import { PingTool } from "@/components/tools/ping-tool"
@@ -36,6 +37,7 @@ import {
 	type Trace,
 	type TraceResult,
 	traceGraph,
+	traceRails,
 } from "@/lib/nettrace"
 import { $allSystemsById } from "@/lib/stores"
 import { cn } from "@/lib/utils"
@@ -108,6 +110,8 @@ interface Asn {
 	asn: string
 	name?: string
 	prefix?: string
+	/** file of its logo on the hub */
+	icon?: string
 }
 interface Run {
 	target: string
@@ -382,6 +386,8 @@ const COL_MAX = 122
 const COL_MIN = 76
 const LANE = 88
 const TOP = 34
+/** the room for a wire from the agent straight to a target */
+const RAIL = 26
 /** for the name of a target, right of it (w-56) */
 const NAME = 200
 
@@ -392,6 +398,9 @@ function Picture({ runs, agent, known, live }: { runs: Run[]; agent: string; kno
 		return { index, traces: index.map((i) => runs[i].trace as Trace) }
 	}, [runs])
 	const graph = useMemo(() => traceGraph(traces), [traces])
+	const rails = useMemo(() => traceRails(graph, traces), [graph, traces])
+	const above = rails.filter((r) => r.top).length * RAIL
+	const below = rails.filter((r) => !r.top).length * RAIL
 	const box = useRef<HTMLDivElement>(null)
 	const [room, setRoom] = useState(0)
 	useEffect(() => {
@@ -402,7 +411,7 @@ function Picture({ runs, agent, known, live }: { runs: Run[]; agent: string; kno
 		return () => o.disconnect()
 	}, [])
 	const col = Math.min(COL_MAX, Math.max(COL_MIN, Math.floor((room - NAME) / graph.cols)))
-	const at = useMemo(() => new Map(graph.nodes.map((n) => [n.key, { x: n.col * col + col / 2, y: n.y * LANE + TOP }])), [graph, col])
+	const at = useMemo(() => new Map(graph.nodes.map((n) => [n.key, { x: n.col * col + col / 2, y: n.y * LANE + TOP + above }])), [graph, col, above])
 	// side by side where traces share the way
 	const shared = useMemo(() => {
 		const m = new Map<string, number[]>()
@@ -410,11 +419,27 @@ function Picture({ runs, agent, known, live }: { runs: Run[]; agent: string; kno
 		return m
 	}, [graph])
 	const width = graph.cols * col + NAME
-	const height = (graph.lanes - 1) * LANE + TOP + 54
+	const height = (graph.lanes - 1) * LANE + TOP + 54 + above + below
 	return (
 		<div ref={box} className="border rounded-md overflow-x-auto py-2">
 			<div className="relative mx-auto" style={{ width, height }}>
 				<svg width={width} height={height} className="absolute inset-0" aria-hidden>
+					{/* from the agent straight to each target: how long the whole way takes */}
+					{rails.map((r) => {
+						const a = at.get("agent")
+						const b = at.get(r.to)
+						if (!a || !b) return null
+						const y = r.top ? (r.row + 0.5) * RAIL : height - (r.row + 0.5) * RAIL
+						const x = a.x - (r.side - 0.5) * 5
+						const turn = (from: number) => (y < from ? 10 : -10)
+						const d = `M${x},${a.y} V${y + turn(a.y)} Q${x},${y} ${x + 10},${y} H${b.x - 10} Q${b.x},${y} ${b.x},${y + turn(b.y)} V${b.y}`
+						return (
+							<g key={r.trace} fill="none" stroke={COLORS[index[r.trace]]} strokeLinecap="round">
+								<path d={d} strokeWidth={1.5} opacity={0.4} />
+								{live && <path d={d} strokeWidth={1.5} strokeDasharray="3 25" className="trace-flow" />}
+							</g>
+						)
+					})}
 					{graph.edges.map((e) => {
 						const a = at.get(e.from)
 						const b = at.get(e.to)
@@ -432,6 +457,25 @@ function Picture({ runs, agent, known, live }: { runs: Run[]; agent: string; kno
 						)
 					})}
 				</svg>
+				{rails.map((r) => {
+					const a = at.get("agent")?.x ?? 0
+					const b = at.get(r.to)?.x ?? 0
+					const color = COLORS[index[r.trace]]
+					const t_ = traces[r.trace]
+					const hops = shownHops(t_)
+					const last = hops[hops.length - 1]
+					return (
+						<div
+							key={r.trace}
+							className="absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border bg-card px-2 text-xs leading-5 tabular-nums cursor-default"
+							style={{ left: (a + b) / 2, top: r.top ? (r.row + 0.5) * RAIL : height - (r.row + 0.5) * RAIL, borderColor: color }}
+							title={t`The whole way to ${t_.target} and back: ${formatMs(last.avg)} ms on average, ${formatMs(last.best)} to ${formatMs(last.worst)}`}
+						>
+							<span className="font-semibold">{formatMs(last.avg)} ms</span>
+							{traces.length > 1 && <span className="text-muted-foreground"> {t_.target.length > 24 ? `${t_.target.slice(0, 23)}…` : t_.target}</span>}
+						</div>
+					)
+				})}
 				{graph.nodes.map((n) => {
 					const p = at.get(n.key)
 					return (
@@ -627,6 +671,7 @@ function Matrix({ runs, known }: { runs: Run[]; known: Record<string, Known> }) 
 }
 
 function MatrixCell({ hops, i, known, color }: { hops: Hop[]; i: number; known: Record<string, Known>; color: string }) {
+	const asns = useStore($asn)
 	const h = hops[i]
 	const health = healthOf(hops, i)
 	const host = h.hosts[0]
@@ -640,6 +685,7 @@ function MatrixCell({ hops, i, known, color }: { hops: Hop[]; i: number; known: 
 		)
 	}
 	const k = known[host.ip]
+	const net = asns[host.ip]
 	const name = k?.name || host.name
 	const loss = lossOf(h)
 	return (
@@ -652,9 +698,20 @@ function MatrixCell({ hops, i, known, color }: { hops: Hop[]; i: number; known: 
 							<DeviceTypeIcon type={k.type} />
 						</span>
 					)}
+					{net && <NetIcon net={net} />}
 					<div className="min-w-0 flex-1 leading-tight">
 						<div className="truncate max-w-64">{name || host.ip}</div>
-						{name && <div className="text-xs text-muted-foreground tabular-nums">{host.ip}</div>}
+						{(name || net) && (
+							<div className="text-xs text-muted-foreground tabular-nums truncate max-w-64">
+								{name && host.ip}
+								{net && (
+									<>
+										{name && " · "}
+										AS{net.asn}
+									</>
+								)}
+							</div>
+						)}
 					</div>
 					<Spark series={h.series} color={color} />
 					<div className="text-right tabular-nums leading-tight w-20 shrink-0">
@@ -677,6 +734,30 @@ function MatrixCell({ hops, i, known, color }: { hops: Hop[]; i: number; known: 
 				</div>
 			</TooltipContent>
 		</Tooltip>
+	)
+}
+
+/** "SEACOM-AS, MU" is "SEACOM" */
+const netName = (net: Asn) => (net.name ?? "").replace(/,\s*[A-Z]{2}$/, "").split(/\s+-\s+|\s/)[0].replace(/[-_](AS|ASN|NET|AP)(\d*)$/i, "") || `AS${net.asn}`
+
+/** the logo of a network: your own from the vendor-icons folder, the one the hub found, or its initials */
+function NetIcon({ net }: { net: Asn }) {
+	const icons = useVendorIcons()
+	const [broken, setBroken] = useState("")
+	const name = netName(net)
+	const title = [`AS${net.asn}`, net.name].filter(Boolean).join(" · ")
+	const own = icons[`as${net.asn}`] ?? icons[vendorSlug(name)]
+	const src = own ? `/api/beszel/vendor-icon/${own}` : net.icon ? `/api/beszel/asn-icon/${net.icon}` : ""
+	return (
+		<span className="inline-flex w-6 shrink-0 justify-center" title={title}>
+			{src && broken !== src ? (
+				<span className="inline-flex size-5.5 items-center justify-center overflow-hidden rounded-[5px] bg-white p-px ring-1 ring-black/5">
+					<img src={pb.buildURL(src)} alt="" className="max-h-full max-w-full object-contain" onError={() => setBroken(src)} loading="lazy" />
+				</span>
+			) : (
+				<VendorIcon vendor={name} icons={{}} />
+			)}
+		</span>
 	)
 }
 

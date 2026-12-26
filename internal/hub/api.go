@@ -283,6 +283,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.PUT("/node-scan-schedule", h.nodeScanSchedule)
 	apiAuth.POST("/nodes/{id}/scan", h.startNodeScan)
 	apiNoAuth.GET("/vendor-icon/{file}", h.serveVendorIcon)
+	apiNoAuth.GET("/asn-icon/{file}", h.serveAsnIcon) // of the networks in a traceroute (fork addition)
 	// get, create, or delete universal tokens (POST keeps tokens out of URLs; GET is kept for legacy clients)
 	apiAuth.GET("/universal-token", h.handleUniversalToken).BindFunc(excludeReadOnlyRole)
 	apiAuth.POST("/universal-token", h.handleUniversalToken).BindFunc(excludeReadOnlyRole)

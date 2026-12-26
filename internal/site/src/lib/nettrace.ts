@@ -204,3 +204,43 @@ export function traceGraph(traces: Trace[]) {
 	}
 	return { nodes: [...nodes.values()], edges, cols: Math.max(1, ...[...nodes.values()].map((n) => n.col)) + 1, lanes: traces.length }
 }
+
+/** a wire from the agent straight to a target, above or below the picture */
+export interface Rail {
+	trace: number
+	/** key of the target's node */
+	to: string
+	top: boolean
+	/** 0 is the outermost */
+	row: number
+	/** place beside the others where they leave the agent */
+	side: number
+}
+
+/** for the traces that reach their target; each on the side where it crosses the least */
+export function traceRails(graph: ReturnType<typeof traceGraph>, traces: Trace[]): Rail[] {
+	const ends = traces.flatMap((t, trace) => {
+		if (!t.reached) return []
+		const hop = shownHops(t).length - 1
+		const node = graph.nodes.find((n) => n.via.some((v) => v.trace === trace && v.hop === hop))
+		return node && hop >= 0 ? [{ trace, node }] : []
+	})
+	const list = ends.map(({ trace, node }) => {
+		// what is in the way: hops, and the name of a target that ends a little before
+		const cross = (up: boolean) =>
+			graph.nodes.filter((n) => {
+				if (up ? n.y >= node.y : n.y <= node.y) return false
+				const isEnd = n.missing || ends.some((e) => e.node === n)
+				return n.col === node.col || (isEnd && n.col < node.col && n.col >= node.col - 2)
+			}).length
+		const top = cross(true) !== cross(false) ? cross(true) < cross(false) : node.y <= (graph.lanes - 1) / 2
+		return { trace, to: node.key, top, col: node.col }
+	})
+	return [true, false].flatMap((top) =>
+		// the longest goes around the others
+		list
+			.filter((r) => r.top === top)
+			.sort((a, b) => b.col - a.col || a.trace - b.trace)
+			.map((r, row) => ({ trace: r.trace, to: r.to, top, row, side: row }))
+	)
+}

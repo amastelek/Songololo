@@ -9,12 +9,14 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 
 	"github.com/henrygd/beszel/internal/alerts"
 	"github.com/henrygd/beszel/internal/email"
 	"github.com/henrygd/beszel/internal/entities/snmp"
+	"github.com/henrygd/beszel/internal/hub/asnicons"
 	"github.com/henrygd/beszel/internal/hub/config"
 	"github.com/henrygd/beszel/internal/hub/heartbeat"
 	"github.com/henrygd/beszel/internal/hub/netnodes"
@@ -58,6 +60,7 @@ type Hub struct {
 	outages         outageFeed
 	hook            outageHook
 	asns            *asnCache        // of the hops of traceroutes (fork addition)
+	asnIcons        *asnicons.Icons  // their logos
 	ripe            *ripestat.Client // for BGP info (fork addition)
 	publicIPs       publicCache
 	addresses       hostAddressCache  // of the agents, for the subnet calculator
@@ -128,6 +131,7 @@ func (h *Hub) StartHub() error {
 		h.loadFeatures() // feature switches (fork addition)
 		h.netNodes = netnodes.New(e.App)
 		h.asns = newAsnCache()
+		h.asnIcons = asnicons.New(filepath.Join(h.DataDir(), "asn-icons"))
 		h.shodan = shodan.New()
 		if u, ok := utils.GetEnv("SHODAN_URL"); ok { // a stand-in or proxy for both of its services
 			h.shodan.HostURL, h.shodan.VulnURL = u, u
@@ -135,7 +139,7 @@ func (h *Hub) StartHub() error {
 		ripeURL, _ := utils.GetEnv("RIPESTAT_URL")
 		h.ripe = ripestat.New(ripeURL)
 		if u, ok := utils.GetEnv("PEERINGDB_URL"); ok {
-			h.ripe.PeeringDB = u
+			h.ripe.PeeringDB, h.asnIcons.PeeringDB = u, u
 		}
 		h.perf = newPerfState()
 		systems.TablesHook = h.netNodes.Add

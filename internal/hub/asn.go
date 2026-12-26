@@ -24,6 +24,7 @@ type asn struct {
 	Number string `json:"asn"`            // "37100"
 	Name   string `json:"name,omitempty"` // "SEACOM-AS, MU"
 	Prefix string `json:"prefix,omitempty"`
+	Icon   string `json:"icon,omitempty"` // file name of its logo
 }
 
 type asnEntry struct {
