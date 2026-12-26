@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.53.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.53.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -973,6 +973,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.53.1 | **SNMP Nodes**: the temperature is before the CPU, also in the PDF. Only the hub changed. |
 | 0.53.0 | **Status pages** in Network tools: public status pages of EishUp, with the uptime per day and the recent incidents, read every minute. Only the hub changed. |
 | 0.52.1 | **Radio**: Country Vibes. Only the hub changed. |
 | 0.52.0 | **BGP info** puts all prefixes with the address in them together, so that transit and peering both show, and draws the internet exchange where the peers are met (from PeeringDB). **SNMP Nodes** has an icon that downloads the table as a PDF. **Radio**: Lekker FM, and a station of your own by the address of its stream. Only the hub changed. |

@@ -262,6 +262,17 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 			),
 	},
 	{
+		id: "temp",
+		accessorFn: (record) => record.summary?.temp,
+		invertSorting: true,
+		meta: { label: () => t`Temp`, Icon: ThermometerIcon },
+		header: sortableHeader,
+		cell: ({ row }) => {
+			const v = row.original.summary?.temp
+			return v === undefined ? notAvailable : <span className="ms-1 tabular-nums">{decimalString(v, 1)} °C</span>
+		},
+	},
+	{
 		id: "cpu",
 		accessorFn: (record) => record.summary?.cpu,
 		invertSorting: true,
@@ -276,17 +287,6 @@ export const snmpNodeCols: ColumnDef<SnmpNodeRecord>[] = [
 		meta: { label: () => t`Memory`, Icon: MemoryStickIcon },
 		header: sortableHeader,
 		cell: ({ row }) => pct(row.original.summary?.mem),
-	},
-	{
-		id: "temp",
-		accessorFn: (record) => record.summary?.temp,
-		invertSorting: true,
-		meta: { label: () => t`Temp`, Icon: ThermometerIcon },
-		header: sortableHeader,
-		cell: ({ row }) => {
-			const v = row.original.summary?.temp
-			return v === undefined ? notAvailable : <span className="ms-1 tabular-nums">{decimalString(v, 1)} °C</span>
-		},
 	},
 	{
 		id: "power",
