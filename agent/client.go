@@ -384,6 +384,7 @@ var slowActions = map[common.WebSocketAction]bool{
 	common.NetPing:        true,
 	common.NetPerf:        true,
 	common.SnmpRoutes:     true,
+	common.PublicIP:       true,
 }
 
 // slowRequests caps how many run at once.

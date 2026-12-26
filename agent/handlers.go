@@ -97,6 +97,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.NetTrace, &NetTraceHandler{})
 	registry.Register(common.NetPing, &NetPingHandler{})
 	registry.Register(common.NetPerf, &NetPerfHandler{})
+	registry.Register(common.PublicIP, &PublicIPHandler{})
 
 	return registry
 }
@@ -622,4 +623,15 @@ func (h *AgentUpdateHandler) Handle(hctx *HandlerContext) error {
 		os.Exit(selfupdate.ExitCode)
 	}()
 	return err
+}
+
+// PublicIPHandler looks up the address the internet sees the agent at (fork addition).
+type PublicIPHandler struct{}
+
+func (h *PublicIPHandler) Handle(hctx *HandlerContext) error {
+	res, err := publicAddresses(context.Background())
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(res, hctx.RequestID)
 }

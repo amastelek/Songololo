@@ -8,6 +8,15 @@ import { cn, copyToClipboard, formatRelativeTime } from "@/lib/utils"
 
 /** The addresses of a network and which of them the hub has seen (fork addition; internal/hub/subnet.go). */
 
+/** a network that an agent is in, or a /24 in which addresses are known */
+export interface SeenNetwork {
+	net: string
+	agents?: { system: string; name: string; ip: string; port: string }[]
+	known: number
+	/** only inside a host, like that of its containers */
+	inside?: boolean
+}
+
 export interface SubnetHost {
 	ip: string
 	name?: string
@@ -17,11 +26,13 @@ export interface SubnetHost {
 	seen?: number
 	/** it is polled */
 	device?: boolean
+	/** it is the host of an agent */
+	agent?: boolean
 	value: bigint
 }
 
 /** what the hub knows, for IPv4 networks of /16 and smaller; undefined for others and until it is there */
-export function useSubnetHosts(net?: Net) {
+export function useSubnetHosts(net?: Net, networks?: SeenNetwork[]) {
 	const [got, setGot] = useState<{ key: string; hosts?: SubnetHost[] }>({ key: "" })
 	const key = net && net.bits === 32 && net.prefix >= 16 ? formatNet(net) : ""
 	useEffect(() => {
@@ -38,7 +49,18 @@ export function useSubnetHosts(net?: Net) {
 			clearTimeout(wait)
 		}
 	}, [key])
-	return { hosts: got.key === key ? got.hosts : undefined, failed: !!key && got.key === key && !got.hosts }
+	// the agents know their neighbours, not themselves
+	const hosts = useMemo(() => {
+		if (got.key !== key || !got.hosts || !net) return
+		const all = new Map(got.hosts.map((h) => [h.value, h]))
+		for (const a of networks?.flatMap((n) => n.agents ?? []) ?? []) {
+			const value = parseAddress(a.ip)
+			if (value?.bits !== 32 || value.value < net.value || value.value > lastOf(net)) continue
+			all.set(value.value, { ...all.get(value.value), ip: a.ip, name: a.name, value: value.value, agent: true })
+		}
+		return [...all.values()].sort((a, b) => (a.value < b.value ? -1 : 1))
+	}, [got, key, networks, net])
+	return { hosts, failed: !!key && got.key === key && !got.hosts }
 }
 
 export function SubnetMap({ net, address, hosts, failed, pick }: { net: Net; address?: Address; hosts?: SubnetHost[]; failed: boolean; pick: (n: Net) => void }) {
@@ -90,7 +112,7 @@ export function SubnetMap({ net, address, hosts, failed, pick }: { net: Net; add
 							{h ? (
 								<>
 									{" · "}
-									{[h.name, h.type && deviceTypeLabels[h.type]?.(), h.vendor, h.mac, h.seen && formatRelativeTime(Math.max(0, (Date.now() - h.seen) / 1000))].filter(Boolean).join(" · ")}
+									{[h.name, h.agent && t`agent`, h.type && deviceTypeLabels[h.type]?.(), h.vendor, h.mac, h.seen && formatRelativeTime(Math.max(0, (Date.now() - h.seen) / 1000))].filter(Boolean).join(" · ")}
 								</>
 							) : (
 								<span className="text-muted-foreground"> · {at === facts.broadcast ? t`Broadcast` : at === net.value && facts.broadcast !== undefined ? t`Network` : t`not seen`}</span>
@@ -150,7 +172,7 @@ export function SubnetMap({ net, address, hosts, failed, pick }: { net: Net; add
 									onClick={() => copyToClipboard(formatValue(v, 32))}
 									className={cn(
 										"h-4 cursor-pointer rounded-[3px] hover:ring-2 hover:ring-ring",
-										x?.device ? "bg-blue-600 dark:bg-blue-500" : x ? "bg-green-600 dark:bg-green-500" : edge ? "bg-muted-foreground/40" : "border border-muted-foreground/25",
+										x?.agent ? "bg-violet-600 dark:bg-violet-500" : x?.device ? "bg-blue-600 dark:bg-blue-500" : x ? "bg-green-600 dark:bg-green-500" : edge ? "bg-muted-foreground/40" : "border border-muted-foreground/25",
 										v === address?.value && "ring-2 ring-amber-500"
 									)}
 								/>
@@ -160,6 +182,7 @@ export function SubnetMap({ net, address, hosts, failed, pick }: { net: Net; add
 					<div className="mt-1.5 flex flex-wrap gap-x-5 text-xs text-muted-foreground">
 						{(
 							[
+								["bg-violet-600 dark:bg-violet-500", t`agent`],
 								["bg-blue-600 dark:bg-blue-500", t`polled device`],
 								["bg-green-600 dark:bg-green-500", t`seen in an ARP table`],
 								["border border-muted-foreground/40", t`not seen, which doesn't have to mean it is free`],

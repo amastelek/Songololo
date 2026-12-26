@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -29,11 +30,25 @@ func (h *Hub) subnetHosts(e *core.RequestEvent) error {
 	if err != nil || !net.Addr().Is4() || net.Bits() < 16 {
 		return e.BadRequestError("An IPv4 network of /16 or smaller is needed", nil)
 	}
-	mine := h.ownSystems(e.Auth)
+	found, err := h.knownIn(e.Auth, net.Contains)
+	if err != nil {
+		return err
+	}
+	keys := slices.SortedFunc(maps.Keys(found), netip.Addr.Compare)
+	out := make([]subnetHost, len(keys))
+	for i, a := range keys {
+		out[i] = found[a]
+	}
+	return e.JSON(http.StatusOK, out)
+}
+
+// knownIn has the addresses that the user's agents know, of those that are wanted.
+func (h *Hub) knownIn(user *core.Record, wanted func(netip.Addr) bool) (map[netip.Addr]subnetHost, error) {
+	mine := h.ownSystems(user)
 	found := map[netip.Addr]subnetHost{}
 	in := func(ip string) (netip.Addr, bool) {
 		a, err := netip.ParseAddr(strings.TrimSpace(ip))
-		return a, err == nil && net.Contains(a)
+		return a, err == nil && wanted(a)
 	}
 
 	var devices []struct {
@@ -47,7 +62,7 @@ func (h *Hub) subnetHosts(e *core.RequestEvent) error {
 	if err := h.DB().NewQuery(`SELECT COALESCE(d.host, '') AS host, COALESCE(d.name, '') AS name, d.system, COALESCE(n.devType, '') AS type,
 			COALESCE(n.vendor, '') AS vendor, lower(COALESCE(n.base_mac, '')) AS mac
 		FROM snmp_devices d LEFT JOIN snmp_nodes n ON n.device = d.id AND n.system = d.system ORDER BY d.name`).All(&devices); err != nil {
-		return err
+		return nil, err
 	}
 	byMac := map[string]int{}
 	for i, d := range devices {
@@ -71,7 +86,7 @@ func (h *Hub) subnetHosts(e *core.RequestEvent) error {
 	}
 	if err := h.DB().NewQuery(`SELECT n.system, lower(n.mac) AS mac, COALESCE(n.vendor, '') AS vendor, COALESCE(n.ips, '') AS ips, COALESCE(c.text, '') AS text
 		FROM network_nodes n LEFT JOIN comments c ON c.key = 'node|' || n.mac WHERE COALESCE(n.ips, '') NOT IN ('', 'null', '[]')`).All(&nodes); err != nil {
-		return err
+		return nil, err
 	}
 	for _, n := range nodes {
 		var ips []netnodes.IP
@@ -102,14 +117,5 @@ func (h *Hub) subnetHosts(e *core.RequestEvent) error {
 			found[a] = x
 		}
 	}
-	keys := make([]netip.Addr, 0, len(found))
-	for a := range found {
-		keys = append(keys, a)
-	}
-	slices.SortFunc(keys, netip.Addr.Compare)
-	out := make([]subnetHost, len(keys))
-	for i, a := range keys {
-		out[i] = found[a]
-	}
-	return e.JSON(http.StatusOK, out)
+	return found, nil
 }

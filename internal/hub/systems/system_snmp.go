@@ -22,6 +22,7 @@ import (
 	"github.com/henrygd/beszel/internal/entities/netping"
 	"github.com/henrygd/beszel/internal/entities/nettrace"
 	"github.com/henrygd/beszel/internal/entities/nodescan"
+	"github.com/henrygd/beszel/internal/entities/publicip"
 	"github.com/henrygd/beszel/internal/entities/snmp"
 	speedtestent "github.com/henrygd/beszel/internal/entities/speedtest"
 	"github.com/henrygd/beszel/internal/entities/sysinfo"
@@ -859,5 +860,19 @@ func (sys *System) AgentUpdate(req agentupdate.Request) (agentupdate.Response, e
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
 	defer cancel()
 	err := sys.request(ctx, common.AgentUpdate, req, &out)
+	return out, err
+}
+
+// SupportsPublicIP says whether the agent can look up its public address (fork addition).
+func (sys *System) SupportsPublicIP() bool {
+	return !sys.getAgentVersion().LT(beszel.MinVersionPublicIP)
+}
+
+// PublicIP asks the agent where the internet sees it (fork addition).
+func (sys *System) PublicIP() (publicip.Response, error) {
+	var out publicip.Response
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	err := sys.request(ctx, common.PublicIP, nil, &out)
 	return out, err
 }

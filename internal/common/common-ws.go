@@ -142,3 +142,6 @@ const NetPerf WebSocketAction = 214
 
 // SnmpRoutes reads the routing table of an SNMP device (fork addition).
 const SnmpRoutes WebSocketAction = 215
+
+// PublicIP looks up the address the internet sees the agent at (fork addition).
+const PublicIP WebSocketAction = 216

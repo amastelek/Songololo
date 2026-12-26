@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.50.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.51.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -479,7 +479,11 @@ source, the Windows one is by [userdocs](https://github.com/userdocs/iperf3-stat
   networks that make it up, and the smallest one that holds them all.
 * The slider, - and +, the up and down arrow keys, or a click on a bit change the prefix. A double
   click on a bit of an IPv4 address turns it. Click a result to copy it.
-* **Seen by the hub** draws the addresses of an IPv4 network of /16 or smaller: blue is polled over
+* **Seen by the agents** lists the networks that the agents' hosts have an address in, with the number
+  of addresses that are known. A dashed one is a /24 in which no agent has an address, but some
+  addresses are known; its real mask can be another one. Networks inside a host, such as Docker's,
+  come last. Click on one to look at it.
+* **Seen by the hub** draws the addresses of an IPv4 network of /16 or smaller: purple is an agent, blue is polled over
   SNMP, green was in an ARP table that the hub collected. Hover for the name, vendor, MAC address and
   when it was last seen. An address that was never seen can still be in use, for instance by a host
   that is behind a router the hub doesn't poll. Users only see addresses from their own systems.
@@ -487,6 +491,25 @@ source, the Windows one is by [userdocs](https://github.com/userdocs/iperf3-stat
   Office 120, WAN link 2* places the largest first and shows what is left. Parts take a name, and
   *Known* counts the addresses the hub has seen in each. Copy it, or save it as CSV. Plans stay in
   this browser, one per network, the last 30.
+
+**BGP info** shows who announces the public address of an agent, and replays the past day of the
+routes to it, after RIPE's BGPlay. The data comes from [RIPEstat](https://stat.ripe.net), a service of
+the RIPE NCC, whose route collectors hear from some hundreds of routers around the world.
+
+* The agent (0.51.0 or later) finds its public address, IPv4 and IPv6, by asking stat.ripe.net over
+  HTTPS, or OpenDNS over DNS when that fails. For an older agent the hub takes the address from its
+  last speed test, or the address of the agent itself when that is public, and says so.
+* The hub looks up the AS, its name, the prefix, whether RPKI has it as valid, and the other prefixes
+  of that AS, which you can choose as well. So the hub needs to reach stat.ripe.net over HTTPS; the
+  public address and the prefix are sent there. Answers are kept for an hour, and a replay for 15
+  minutes.
+* Each dot is a network (AS), and each line a stretch of a route to the prefix. The colour is that of the
+  upstream it comes in through. When a router gets another route, the new one lights up green and the old
+  one red; a red circle has lost its route. Hover over a network for its name and only its routes.
+* Play, pause, the speed, and one change forwards or back are below it. Click or drag on the time
+  line; the bars are the changes per ten minutes. When a lot happens at once the clock slows down.
+* Read-only users can't use it. RIPE asks those who use RIPEstat commercially, or for more than 1000
+  requests a day, to contact them.
 
 ### Several agents
 
@@ -928,6 +951,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.51.0 | **BGP info** in Network tools: which AS announces the public address of an agent, and a replay of how the routes to it changed in the past day, with data from RIPE. **Subnets** lists the networks that the agents are in, to click on, and shows the agents themselves. The lines of the traceroute also move when Windows or the browser asks for less motion. Update the hub first, then the agents. |
 | 0.50.0 | **Subnets** in Network tools: a subnet calculator for IPv4 and IPv6 that also shows which addresses of a network the hub knows, and plans a network by splitting it or by numbers of hosts. The songololo also moves when Windows or the browser asks for less motion. Only the hub changed. |
 | 0.49.8 | The songololo takes real steps, waves its antennae and now and then arches its back. Only the hub changed. |
 | 0.49.7 | The installers say at the end that an old **Beszel hub or agent** is still there, running or set to start with the computer, and how to switch it off. `install-hub.sh` doesn't install when its port is in use. The agent's `-r` stops Beszel's update timer too. |

@@ -249,7 +249,8 @@
 		calc(100% - 4px) 0;
 }
 
-/* the traces of Network tools move towards their targets */
+/* the traces of Network tools move towards their targets, also when less motion is asked for:
+   the movement is what shows the direction, and that the trace goes on */
 @keyframes trace-flow {
 	to {
 		stroke-dashoffset: -28;
@@ -257,11 +258,6 @@
 }
 .trace-flow {
 	animation: trace-flow 0.9s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-	.trace-flow {
-		animation: none;
-	}
 }
 
 /* the songololo of Network tools: to the end of its line, round, and back, with a stop halfway

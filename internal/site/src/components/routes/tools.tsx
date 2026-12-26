@@ -9,6 +9,7 @@ import { $router, Link } from "@/components/router"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
+import { BgpTool } from "@/components/tools/bgp-tool"
 import { PerfTool } from "@/components/tools/perf-tool"
 import { PingTool } from "@/components/tools/ping-tool"
 import { SubnetTool } from "@/components/tools/subnet-tool"
@@ -44,11 +45,12 @@ export default memo(function Tools() {
 	useEffect(() => {
 		document.title = `${t`Network tools`} / Songololo`
 	}, [t])
+	const [bgp, setBgp] = useState(false)
 	return (
 		<>
 			{/* the tools stay as they are, and go on, while another one is shown */}
-			<Tabs defaultValue="trace" className="grid gap-4">
-				<TabsList className="w-fit">
+			<Tabs defaultValue="trace" className="grid gap-4" onValueChange={(v) => v === "bgp" && setBgp(true)}>
+				<TabsList className="w-fit max-w-full justify-start overflow-x-auto">
 					<TabsTrigger value="trace">
 						<Trans>Traceroute</Trans>
 					</TabsTrigger>
@@ -60,6 +62,9 @@ export default memo(function Tools() {
 					</TabsTrigger>
 					<TabsTrigger value="subnet">
 						<Trans>Subnets</Trans>
+					</TabsTrigger>
+					<TabsTrigger value="bgp">
+						<Trans>BGP info</Trans>
 					</TabsTrigger>
 				</TabsList>
 				<TabsContent value="trace" forceMount className="mt-0 data-[state=inactive]:hidden">
@@ -73,6 +78,10 @@ export default memo(function Tools() {
 				</TabsContent>
 				<TabsContent value="subnet" className="mt-0 min-w-0">
 					<SubnetTool />
+				</TabsContent>
+				{/* it asks RIPE as soon as it is there, so not before it is wanted */}
+				<TabsContent value="bgp" forceMount={bgp || undefined} className="mt-0 min-w-0 data-[state=inactive]:hidden">
+					<BgpTool />
 				</TabsContent>
 			</Tabs>
 			<FooterRepoLink />

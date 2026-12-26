@@ -8,7 +8,7 @@ const (
 	// Version is the current version of the application. Songololo (fork) releases are
 	// numbered on from the Beszel code they are based on; hub and agent share the number,
 	// and the hub's feature checks (MinVersion* below) compare against it.
-	Version = "0.50.0"
+	Version = "0.51.0"
 	// AppName is the name of the application.
 	AppName = "beszel"
 )
@@ -45,6 +45,9 @@ var MinVersionPerf = semver.MustParse("0.48.0")
 
 // MinVersionRoutes is the first agent that reads routing tables (fork addition).
 var MinVersionRoutes = semver.MustParse("0.49.0")
+
+// MinVersionPublicIP is the first agent that looks up its public address (fork addition).
+var MinVersionPublicIP = semver.MustParse("0.51.0")
 
 // MinVersionCameras is the first agent that reads cameras for the IOT app (fork addition).
 var MinVersionCameras = semver.MustParse("0.43.0")

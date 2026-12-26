@@ -19,6 +19,7 @@ import (
 	"github.com/henrygd/beszel/internal/hub/heartbeat"
 	"github.com/henrygd/beszel/internal/hub/netnodes"
 	"github.com/henrygd/beszel/internal/hub/nodeevents"
+	"github.com/henrygd/beszel/internal/hub/ripestat"
 	"github.com/henrygd/beszel/internal/hub/systems"
 	"github.com/henrygd/beszel/internal/hub/utils"
 	"github.com/henrygd/beszel/internal/records"
@@ -54,7 +55,10 @@ type Hub struct {
 	perf            *perfState // performance tests (fork addition)
 	outages         outageFeed
 	hook            outageHook
-	asns            *asnCache // of the hops of traceroutes (fork addition)
+	asns            *asnCache        // of the hops of traceroutes (fork addition)
+	ripe            *ripestat.Client // for BGP info (fork addition)
+	publicIPs       publicCache
+	addresses       hostAddressCache // of the agents, for the subnet calculator
 	iotStates       *iotState
 	speedtestOnce   sync.Once // internet speed tests (fork addition)
 	speedtestSched  *speedtestSched
@@ -120,6 +124,8 @@ func (h *Hub) StartHub() error {
 		h.loadFeatures() // feature switches (fork addition)
 		h.netNodes = netnodes.New(e.App)
 		h.asns = newAsnCache()
+		ripeURL, _ := utils.GetEnv("RIPESTAT_URL")
+		h.ripe = ripestat.New(ripeURL)
 		h.perf = newPerfState()
 		systems.TablesHook = h.netNodes.Add
 		// Nodes ticker (fork addition)

@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro"
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, MinusIcon, NetworkIcon, PlusIcon } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { SubnetMap, useSubnetHosts } from "@/components/tools/subnet-map"
+import { type SeenNetwork, SubnetMap, useSubnetHosts } from "@/components/tools/subnet-map"
 import { SubnetPlan } from "@/components/tools/subnet-plan"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -10,6 +10,7 @@ import Slider from "@/components/ui/slider"
 import {
 	type Address, countText, factsOf, formatNet, formatValue, kindOf, maskValue, type Net, netOf, parseInput, reverseZones, sizeOf,
 } from "@/lib/subnet"
+import { pb } from "@/lib/api"
 import { cn, copyToClipboard } from "@/lib/utils"
 
 /** A subnet calculator (fork addition): the arithmetic is in lib/subnet.ts, all in the browser. */
@@ -49,7 +50,17 @@ export function SubnetTool() {
 	const value = address?.value
 	const bits = address?.bits
 	const net = useMemo(() => (value === undefined || !bits ? undefined : netOf({ value, bits }, length)), [value, bits, length])
-	const { hosts, failed } = useSubnetHosts(net)
+	const [seen, setSeen] = useState<{ networks: SeenNetwork[]; silent: string[] }>()
+	useEffect(() => {
+		let left = false
+		pb.send<{ networks: SeenNetwork[]; silent: string[] }>("/api/beszel/tools/subnet/networks", { requestKey: null })
+			.then((s) => !left && setSeen(s))
+			.catch(() => {}) // the calculator does without
+		return () => {
+			left = true
+		}
+	}, [])
+	const { hosts, failed } = useSubnetHosts(net, seen?.networks)
 
 	/** every control writes the text, so there is one thing that counts */
 	const show = (a: Address, p: number) => setText(`${formatValue(a.value, a.bits)}/${p}`)
@@ -107,6 +118,7 @@ export function SubnetTool() {
 					</div>
 				)}
 			</div>
+			{seen && <Seen networks={seen.networks} silent={seen.silent} net={net && formatNet(net)} pick={setText} />}
 			{!parsed && text.trim() && (
 				<p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
 					<Trans>That can't be read as an address, a network, a range or a list yet.</Trans>
@@ -162,6 +174,59 @@ export function SubnetTool() {
 				</div>
 			)}
 		</Card>
+	)
+}
+
+/** the networks that the agents are in or know addresses of, to choose one */
+function Seen({ networks, silent, net, pick }: { networks: SeenNetwork[]; silent: string[]; net?: string; pick: (net: string) => void }) {
+	const { t } = useLingui()
+	const [all, setAll] = useState(false)
+	const FEW = 14
+	if (!networks.length && !silent.length) return null
+	return (
+		<div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
+			<span className="me-1 text-muted-foreground">
+				<Trans>Seen by the agents</Trans>
+			</span>
+			{(all ? networks : networks.slice(0, FEW)).map((n) => (
+				<button
+					key={n.net}
+					type="button"
+					onClick={() => pick(n.net)}
+					className={cn(
+						"cursor-pointer rounded border px-2 py-0.5 tabular-nums hover:bg-accent",
+						!n.agents && "border-dashed",
+						n.inside && "opacity-60",
+						n.net === net && "border-blue-500 bg-blue-500/15"
+					)}
+					title={[
+						...(n.agents ?? []).map((a) => `${a.name}: ${a.ip} (${a.port})`),
+						n.agents ? "" : t`No agent is in it. The hub knows addresses in this /24; the real mask can be another one.`,
+						n.inside ? t`Only inside the host` : "",
+						t`${n.known} addresses known`,
+					]
+						.filter(Boolean)
+						.join("\n")}
+				>
+					<span className="font-medium">{n.net}</span>
+					<span className="ms-1.5 text-muted-foreground">
+						{n.agents && (n.agents.length > 1 ? `${n.agents[0].name} +${n.agents.length - 1}` : n.agents[0].name)}
+						{n.agents && n.known > 0 && " · "}
+						{n.known > 0 && n.known}
+					</span>
+				</button>
+			))}
+			{networks.length > FEW && (
+				<button type="button" className="cursor-pointer px-1 text-muted-foreground underline-offset-2 hover:underline" onClick={() => setAll(!all)}>
+					{all ? <Trans>fewer</Trans> : <Trans>{networks.length - FEW} more</Trans>}
+				</button>
+			)}
+			{silent.length > 0 && (
+				<span className="text-muted-foreground" title={silent.join(", ")}>
+					<Trans>{silent.length} agents can't tell</Trans>
+				</span>
+			)}
+		</div>
 	)
 }
 
