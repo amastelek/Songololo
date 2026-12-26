@@ -14,6 +14,7 @@ interface OutageSettings {
 	enabled: boolean
 	url: string
 	hours: number
+	devices: boolean
 	canEdit: boolean
 	checked: number
 	error: string
@@ -82,6 +83,17 @@ export default function OutageFeedSettings() {
 						/>
 						<Label htmlFor="outages-on">
 							<Trans>Show outage notices</Trans>
+						</Label>
+					</div>
+					<div className="flex items-center gap-3">
+						<Switch
+							id="outages-devices"
+							checked={st.devices}
+							disabled={!st.canEdit || busy}
+							onCheckedChange={(devices) => send("PUT", { devices })}
+						/>
+						<Label htmlFor="outages-devices">
+							<Trans>Also show SNMP devices that go down, come back or restart</Trans>
 						</Label>
 					</div>
 					<div className="grid gap-2">

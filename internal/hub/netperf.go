@@ -31,6 +31,7 @@ type perfTest struct {
 	base          string // address of the hub, for an agent that doesn't know it
 	conns         int
 	until         time.Time
+	saved         bool // its result
 }
 
 type perfState struct {

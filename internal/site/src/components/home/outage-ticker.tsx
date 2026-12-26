@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro"
 import { useStore } from "@nanostores/react"
-import { ArrowDownIcon, CircleCheckIcon, ExternalLinkIcon, MegaphoneIcon, TriangleAlertIcon } from "lucide-react"
+import { ArrowDownIcon, CircleCheckIcon, ExternalLinkIcon, MegaphoneIcon, RotateCcwIcon, TriangleAlertIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pb } from "@/lib/api"
@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils"
 /**
  * The internet provider's outage notices, running through the RAG INFRA line (fork addition).
  * The hub reads the feed once an hour (internal/hub/outages.go); a notice stays a few hours.
- * Alerts that a monitoring service posts to the webhook come with them.
+ * SNMP devices that went down, came back or restarted, and alerts that a monitoring service posts
+ * to the webhook, come with them.
  */
 
 export interface Outage {
@@ -20,12 +21,13 @@ export interface Outage {
 	link?: string
 	at: number
 	resolved?: boolean
-	/** of an alert from the webhook */
-	kind?: "down" | "degraded" | "up" | "test" | "info"
+	/** of an SNMP device, or an alert from the webhook */
+	kind?: "restart" | "down" | "degraded" | "up" | "test" | "info"
 }
 
 function lookOf(o: Outage) {
 	if (o.kind === "down") return { Icon: ArrowDownIcon, color: "text-red-600 dark:text-red-400" }
+	if (o.kind === "restart") return { Icon: RotateCcwIcon, color: "text-amber-600 dark:text-amber-400" }
 	if (o.kind === "test" || o.kind === "info") return { Icon: MegaphoneIcon, color: "text-sky-600 dark:text-sky-400" }
 	return o.resolved
 		? { Icon: CircleCheckIcon, color: "text-green-600 dark:text-green-400" }

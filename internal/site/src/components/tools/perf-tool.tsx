@@ -2,11 +2,13 @@ import { Trans, useLingui } from "@lingui/react/macro"
 import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, LoaderCircleIcon, PlayIcon, SquareIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
+import { type PerfHistory, PerfHistoryTable } from "@/components/tools/perf-history"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { isReadOnlyUser, pb } from "@/lib/api"
-import { type IperfResult, iperf3, openSocket } from "@/lib/iperf3"
+import { type IperfResult, openSocket } from "@/lib/iperf3"
+import type { WorkerJob, WorkerNews } from "@/lib/iperf3-worker"
 import { chartPath, gaugeShare, mbpsOf, niceMax, type Point, pushPoint, rateText } from "@/lib/perf"
 import { cn } from "@/lib/utils"
 
@@ -35,6 +37,33 @@ interface Run {
 	up: Side
 }
 
+/** one direction, in a worker */
+function measure(job: WorkerJob, onProgress: (p: { bytes: number; at: number }) => void, signal: AbortSignal): Promise<IperfResult> {
+	return new Promise((resolve, reject) => {
+		const worker = new Worker(new URL("../../lib/iperf3-worker.ts", import.meta.url), { type: "module" })
+		const end = () => {
+			signal.removeEventListener("abort", stopped)
+			worker.terminate() // closes its connections too
+		}
+		const stopped = () => {
+			end()
+			reject(new Error("stopped"))
+		}
+		signal.addEventListener("abort", stopped)
+		worker.onmessage = ({ data }: MessageEvent<WorkerNews>) => {
+			if ("at" in data) return onProgress(data)
+			end()
+			if ("result" in data) resolve(data.result)
+			else reject(new Error(data.error))
+		}
+		worker.onerror = (e) => {
+			end()
+			reject(new Error(e.message || "the browser couldn't start the test"))
+		}
+		worker.postMessage(job)
+	})
+}
+
 const COLOR: Record<Direction, string> = { down: "var(--chart-1)", up: "var(--chart-2)" }
 const empty = (): Side => ({ points: [] })
 
@@ -45,7 +74,13 @@ export function PerfTool() {
 	const [seconds, setSeconds] = useState("10")
 	const [run, setRun] = useState<Run | null>(null)
 	const [problem, setProblem] = useState("")
+	const [history, setHistory] = useState<PerfHistory | null>(null)
 	const current = useRef<AbortController | null>(null)
+	useEffect(() => {
+		pb.send<PerfHistory>("/api/beszel/tools/perf/results", { requestKey: null })
+			.then(setHistory)
+			.catch(() => {})
+	}, [])
 
 	// leaving the page stops it
 	useEffect(() => () => current.current?.abort(), [])
@@ -66,20 +101,25 @@ export function PerfTool() {
 			if (abort.signal.aborted) return
 			const { url, direct } = await findWay(session)
 			change((r) => ({ ...r, direct }))
+			const bps = { down: 0, up: 0 }
 			for (const side of ["down", "up"] as const) {
 				if (abort.signal.aborted) return
 				change((r) => ({ ...r, busy: side }))
-				const result = await iperf3({
-					connect: () => openSocket(url, 15_000),
-					seconds: Number(seconds),
-					streams: Number(streams),
-					reverse: side === "down",
-					signal: abort.signal,
-					onProgress: (bytes, at) => change((r) => ({ ...r, [side]: { ...r[side], points: pushPoint(r[side].points, { bytes, at }) } })),
-				})
+				const result = await measure(
+					{ url, seconds: Number(seconds), streams: Number(streams), reverse: side === "down" },
+					(point) => change((r) => ({ ...r, [side]: { ...r[side], points: pushPoint(r[side].points, point) } })),
+					abort.signal
+				)
 				change((r) => ({ ...r, [side]: { ...r[side], result } }))
+				bps[side] = Math.round(mbpsOf(result.bytes, result.seconds) * 1e6)
 				await new Promise((r) => setTimeout(r, 400)) // the server gets ready for the next one
 			}
+			if (abort.signal.aborted) return
+			const body = { test: session.id, system, direct: !!direct, streams: Number(streams), seconds: Number(seconds), ...bps }
+			await pb
+				.send<PerfHistory>("/api/beszel/tools/perf/results", { method: "POST", body, requestKey: null })
+				.then(setHistory)
+				.catch(() => {}) // the result is on the page all the same
 		} catch (e) {
 			if (!abort.signal.aborted) {
 				const x = e as { status?: number; response?: { message?: string }; message?: string }
@@ -138,6 +178,7 @@ export function PerfTool() {
 			</form>
 			{problem && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{problem}</p>}
 			{run && <PerfView run={run} seconds={Number(seconds)} />}
+			{history && <PerfHistoryTable history={history} />}
 		</Card>
 	)
 
@@ -198,10 +239,12 @@ function PerfView({ run, seconds }: { run: Run; seconds: number }) {
 					<Trans>By way of the hub, as this browser can't connect to {run.agent} itself: it measures both parts of the way</Trans>
 				)}
 			</div>
-			<div className="grid gap-4 lg:grid-cols-[17rem_1fr_17rem] items-center">
-				<Gauge side={run.down} direction="down" active={run.busy === "down"} />
+			<div className="grid gap-4 lg:grid-cols-[30rem_1fr] items-center">
+				<div className="grid grid-cols-2 gap-4">
+					<Gauge side={run.down} direction="down" active={run.busy === "down"} />
+					<Gauge side={run.up} direction="up" active={run.busy === "up"} />
+				</div>
 				<Chart run={run} max={max} seconds={seconds} />
-				<Gauge side={run.up} direction="up" active={run.busy === "up"} />
 			</div>
 		</div>
 	)

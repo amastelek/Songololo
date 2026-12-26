@@ -229,6 +229,8 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.POST("/tools/trace", h.traceRoute) // Network tools (fork addition)
 	apiAuth.POST("/tools/ping", h.pingRoute)
 	apiAuth.POST("/tools/perf", h.perfRoute)
+	apiAuth.GET("/tools/perf/results", h.listPerfResults)
+	apiAuth.POST("/tools/perf/results", h.savePerfResult).BindFunc(excludeReadOnlyRole)
 	apiNoAuth.GET("/tools/perf/ws", h.perfBrowser)
 	apiNoAuth.GET("/agent/perf", h.perfAgentConn)
 	apiNoAuth.POST("/hooks/{token}", func(e *core.RequestEvent) error {

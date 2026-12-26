@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.49.2** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.49.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -193,7 +193,12 @@ INFRA line of the landing page: amber, or green when the title says that it is r
 notice. It stays for two hours, counted from when the hub first saw it; a notice that is changed shows again.
 When the hub starts, when an agent comes back after it was down, and with **Read it now** in the settings, those
 of the last 24 hours show again.
-**Settings > Outage notices** has a switch, the address of the feed, the hours, and what the last reading found.
+
+SNMP devices are in the same line: red while one is down, amber when it restarted and green when it is back, for the same
+number of hours. Hover for the times. With more than six down at once they are one notice. The Nodes ticker has the
+events themselves.
+
+**Settings > Outage notices** has a switch for each, the address of the feed, the hours, and what the last reading found.
 
 **Webhook.** On the same page is a webhook for a monitoring service, off by default. The service posts JSON:
 
@@ -453,6 +458,9 @@ client of its own, and the agent joins each of its WebSockets to a TCP connectio
   network is yours to open; **System information** tells about the one on the host.
 * iperf3 ends with the test, 20 seconds after the page is gone or out of reach, and after two minutes in any case. If
   the agent itself is killed, the operating system ends iperf3 with it.
+* The table below has the earlier tests of all agents: the date, the address of the browser with its name if the hub
+  knows it, the way, and both speeds. A test that was stopped isn't kept. The hub keeps the last 5000 and shows 500.
+  Behind a proxy the address is the proxy's, unless its header is set as trusted in PocketBase's settings.
 * One test at a time per agent. It uses all the bandwidth it can get for its duration.
 * The browser is part of what is measured: beyond a few Gbps it is the limit, more so on a slow
   computer. For such links use iperf3 itself at both ends.
@@ -904,6 +912,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.49.3 | The RAG INFRA line also says which **SNMP devices** went down, came back or restarted (a switch in **Settings > Outage notices**). **Performance** keeps its results: a table of all earlier tests, with the address they were made from; the two gauges are side by side. The measuring runs off the page's own thread. Only the hub changed. |
 | 0.49.2 | Hover over the status of an SNMP device to see how long ago it was polled; the hovers of the RAG INFRA line and the Buildings page say it too. The Nodes ticker repeats what happened in the last 15 minutes between the older events, as a full round takes minutes. **Outage notices**: those of the last 24 hours show after a restart, not just of today; the settings list what is in the feed; items that share an address are no longer taken for one. Only the hub changed. |
 | 0.49.1 | **Radio** in the background: Hot 102.7FM or Radio 702 (**Settings > Radio**, off by default). The hub no longer crashes when it is stopped while it reads the outage feed. Only the hub changed. |
 | 0.49.0 | The **performance test** ends iperf3 in every case, a crash of the agent included, and the installers open its port, TCP 45877, in the firewall: Windows Defender Firewall, firewalld, ufw, nftables or iptables. **System information** names the firewall. **Outage notices** of your internet provider run through the RAG INFRA line, and so do alerts that a monitoring service posts to a **webhook**, over HTTP or HTTPS (**Settings > Outage notices**). Routers and firewalls have a **Routes** button in their details, to see and search the routing table. The hover of a camera has a clear link to the IOT app. Update the agents too; on Linux run the agent installer once more for the firewall. |

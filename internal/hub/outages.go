@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,10 +10,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/internal/hub/outages"
@@ -32,7 +35,8 @@ const (
 type outageSettings struct {
 	Enabled bool   `json:"enabled"`
 	URL     string `json:"url"`
-	Hours   int    `json:"hours"` // how long a notice stays
+	Hours   int    `json:"hours"`   // how long a notice stays
+	Devices bool   `json:"devices"` // also what happens to the SNMP devices
 }
 
 type outageFeed struct {
@@ -60,7 +64,7 @@ func (h *Hub) saveSetting(key string, value any) error {
 }
 
 func (h *Hub) outageSettings() outageSettings {
-	st := outageSettings{Enabled: true, URL: outageURL, Hours: 2}
+	st := outageSettings{Enabled: true, URL: outageURL, Hours: 2, Devices: true}
 	h.setting(outageKey, &st)
 	return st
 }
@@ -215,11 +219,49 @@ func fetchFeed(ctx context.Context, address string) ([]outages.Entry, error) {
 	return outages.Parse(data, res.Request.URL)
 }
 
-// GET /api/beszel/outages: the alerts from the webhook, and the notices of the feed.
+// deviceNotices are the SNMP devices that went down, came back or restarted.
+func (h *Hub) deviceNotices(user *core.Record, now time.Time, keep time.Duration) []outages.Notice {
+	var rows []struct {
+		outages.DeviceEvent
+		System string `db:"system"`
+	}
+	// a day at least, for what is still down
+	since := now.Add(-max(keep, 24*time.Hour)).UnixMilli()
+	if err := h.DB().NewQuery(`SELECT e.device, n.name, e.kind, e.text, e.at, e.system, n.status FROM node_events e
+		JOIN snmp_nodes n ON n.device = e.device AND n.system = e.system
+		WHERE e.kind IN ('down', 'up', 'reboot') AND e.at > {:since} ORDER BY e.at, e.kind DESC`).Bind(dbx.Params{"since": since}).All(&rows); err != nil {
+		slog.Error("Device notices", "err", err)
+		return nil
+	}
+	mine := h.ownSystems(user)
+	var events []outages.DeviceEvent
+	for _, r := range rows {
+		if mine(r.System) {
+			events = append(events, r.DeviceEvent)
+		}
+	}
+	return outages.DeviceNotices(events, now, keep)
+}
+
+// GET /api/beszel/outages: the SNMP devices, the alerts from the webhook, and the notices of the feed.
 func (h *Hub) listOutages(e *core.RequestEvent) error {
 	now := time.Now()
+	st := h.outageSettings()
 	out := append([]outages.Notice{}, h.hookNotices(now)...)
-	if st := h.outageSettings(); st.Enabled {
+	if st.Devices {
+		out = append(out, h.deviceNotices(e.Auth, now, st.keep())...)
+	}
+	// what is down goes first
+	slices.SortStableFunc(out, func(a, b outages.Notice) int {
+		if (a.Kind == outages.Down) != (b.Kind == outages.Down) {
+			if a.Kind == outages.Down {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(b.At, a.At)
+	})
+	if st.Enabled {
 		s := h.outageState(st)
 		out = append(out, s.Notices(now, st.keep())...)
 	}
@@ -261,6 +303,6 @@ func (h *Hub) outageSettingsRoute(e *core.RequestEvent) error {
 	s := h.outageState(st)
 	now := time.Now()
 	items := s.InFeed(now, st.keep())
-	return e.JSON(http.StatusOK, map[string]any{"enabled": st.Enabled, "url": st.URL, "hours": st.Hours, "canEdit": canEdit,
+	return e.JSON(http.StatusOK, map[string]any{"enabled": st.Enabled, "url": st.URL, "hours": st.Hours, "devices": st.Devices, "canEdit": canEdit,
 		"checked": s.Checked, "error": s.Error, "items": len(items), "showing": len(s.Notices(now, st.keep())), "list": items[:min(len(items), 100)]})
 }
