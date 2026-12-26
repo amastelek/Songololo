@@ -57,6 +57,7 @@ const Page = memo(() => {
 	const rows = useMemo(() => all && all.filter((r) => byMac || r.proto !== "mac"), [all, byMac])
 	const macCount = useMemo(() => all?.filter((r) => r.proto === "mac").length ?? 0, [all])
 	const [filter, setFilter] = useState("")
+	const [waiting, setWaiting] = useState<string[]>([])
 
 	useEffect(() => {
 		document.title = `${t`Neighbours`} / Songololo`
@@ -65,8 +66,11 @@ const Page = memo(() => {
 	useEffect(() => {
 		const load = () =>
 			pb
-				.send<NeighbourRow[]>("/api/beszel/neighbours", { requestKey: "neighbours" })
-				.then(setRows)
+				.send<{ rows: NeighbourRow[]; waiting?: string[] }>("/api/beszel/neighbours", { requestKey: "neighbours" })
+				.then((r) => {
+					setRows(r.rows)
+					setWaiting(r.waiting ?? [])
+				})
 				.catch(() => setRows((r) => r ?? []))
 		load()
 		const i = setInterval(load, 60_000)
@@ -107,13 +111,20 @@ const Page = memo(() => {
 								</Trans>
 							</p>
 						)}
+						{waiting.length > 0 && (
+							<p className="text-xs text-amber-600 dark:text-amber-400 mt-1" title={waiting.join(", ")}>
+								<Trans>
+									The hub has just started: {waiting.length} switches and routers still have to send what is on their ports. That takes up to 10 minutes.
+								</Trans>
+							</p>
+						)}
 						<div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
 							<Slide
 								on={byMac}
 								set={setByMac}
 								label={t`SNMP MAC neighbours`}
 								count={macCount}
-								title={t`Polled devices found by their MAC address on the port of a switch, as they aren't known from LLDP or CDP. The wires on the Buildings page have them too.`}
+								title={t`Polled devices found by their MAC address on the port of a switch, only where there is no LLDP or CDP. The wires on the Buildings page have them too.`}
 							/>
 						</div>
 					</div>

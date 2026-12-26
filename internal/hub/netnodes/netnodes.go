@@ -57,6 +57,9 @@ type Manager struct {
 	mu        sync.Mutex
 	devs      map[string]*devTables
 	dirty     bool
+	file      string // the tables are kept here, for after a restart
+	unsaved   bool
+	kept      bool // there were tables from before the restart
 	retention time.Duration
 	lastPrune time.Time
 	started   time.Time
@@ -101,7 +104,7 @@ func (m *Manager) Add(systemId string, nodes []*snmp.Node) {
 		}
 		m.watchArp(systemId, n.ID, n.Tables.Arp, time.Now())
 		m.devs[n.ID] = &devTables{system: systemId, device: n.ID, name: or(n.Name, n.Host), host: n.Host, t: n.Tables, got: time.Now()}
-		m.dirty = true
+		m.dirty, m.unsaved = true, true
 	}
 }
 
@@ -120,7 +123,7 @@ func (m *Manager) AddHost(systemId, name string, tb *snmp.Tables) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.devs[HostKey(systemId)] = &devTables{system: systemId, device: HostKey(systemId), name: name, t: tb, got: time.Now(), agentHost: true}
-	m.dirty = true
+	m.dirty, m.unsaved = true, true
 }
 
 // snmpDevice is the snmp_devices id to store: none for an agent host.
@@ -140,7 +143,7 @@ func (m *Manager) RemoveHost(systemId string) {
 	defer m.mu.Unlock()
 	if _, ok := m.devs[HostKey(systemId)]; ok {
 		delete(m.devs, HostKey(systemId))
-		m.dirty = true
+		m.dirty, m.unsaved = true, true
 	}
 }
 
@@ -155,6 +158,7 @@ func (m *Manager) Start() {
 			case <-m.stop:
 				return
 			case now := <-tick.C:
+				m.save()
 				if !features.On(features.Nodes) {
 					continue // switched off: tables stay in memory, nothing is written
 				}
@@ -177,7 +181,12 @@ func (m *Manager) Start() {
 }
 
 // Stop ends the background loop. Safe to call more than once.
-func (m *Manager) Stop() { m.stopOnce.Do(func() { close(m.stop) }) }
+func (m *Manager) Stop() {
+	m.stopOnce.Do(func() {
+		close(m.stop)
+		m.save()
+	})
+}
 
 // IP is an address seen for a MAC.
 type IP struct {

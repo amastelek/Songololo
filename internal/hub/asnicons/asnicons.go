@@ -353,3 +353,34 @@ func (c *Icons) Path(name string) string {
 	}
 	return filepath.Join(c.Dir, name)
 }
+
+// Exchange gives the number of the network that has an address on an internet exchange, "" when
+// nobody has. Exchanges don't announce their addresses, so PeeringDB is where to find them.
+func (c *Icons) Exchange(ctx context.Context, a netip.Addr) (string, error) {
+	field := "ipaddr4"
+	if a.Is6() {
+		field = "ipaddr6"
+	}
+	b, _, err := c.fetch(ctx, c.PeeringDB+"/api/netixlan?fields=asn,"+field+"&"+field+"="+url.QueryEscape(a.String()), maxPage)
+	if err != nil {
+		return "", err
+	}
+	var body struct {
+		Data []struct {
+			Asn uint32 `json:"asn"`
+			IP4 string `json:"ipaddr4"`
+			IP6 string `json:"ipaddr6"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(b, &body); err != nil {
+		return "", err
+	}
+	for _, d := range body.Data {
+		for _, s := range []string{d.IP4, d.IP6} {
+			if ip, err := netip.ParseAddr(s); err == nil && ip == a && d.Asn > 0 {
+				return strconv.FormatUint(uint64(d.Asn), 10), nil
+			}
+		}
+	}
+	return "", nil
+}

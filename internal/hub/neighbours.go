@@ -37,14 +37,21 @@ type neighbourRow struct {
 	Near bool `json:"near,omitempty"`
 }
 
-// GET /api/beszel/neighbours
+type neighbourList struct {
+	Rows []neighbourRow `json:"rows"`
+	// Waiting are the switches and routers that haven't sent their tables since the hub started:
+	// what they have on their ports isn't known yet
+	Waiting []string `json:"waiting,omitempty"`
+}
+
+// GET /api/beszel/neighbours: LLDP and CDP first, then the devices only known by their MAC address.
 func (h *Hub) listNeighbours(e *core.RequestEvent) error {
 	out := []neighbourRow{}
 	if e.Auth == nil {
 		return e.UnauthorizedError("", nil)
 	}
 	if h.netNodes == nil {
-		return e.JSON(http.StatusOK, out)
+		return e.JSON(http.StatusOK, neighbourList{Rows: out})
 	}
 	mine := h.ownSystems(e.Auth)
 	for _, d := range h.netNodes.AllLinks() {
@@ -83,14 +90,48 @@ func (h *Hub) listNeighbours(e *core.RequestEvent) error {
 			out[i].PolledId = id
 		}
 	}
-	out = append(out, byMac...)
+	out = append(out, onlyByMac(out, byMac, func(id string) bool {
+		return slices.ContainsFunc(rows, func(r knownDevice) bool { return r.Id == id && isNetworkGear(r.Type) })
+	})...)
 	sort.SliceStable(out, func(i, j int) bool {
+		if a, b := out[i].Proto == "mac", out[j].Proto == "mac"; a != b {
+			return b
+		}
 		if a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name); a != b {
 			return a < b
 		}
 		return out[i].Port < out[j].Port
 	})
-	return e.JSON(http.StatusOK, out)
+	list := neighbourList{Rows: out}
+	if h.netNodes.Fresh() {
+		for _, r := range rows {
+			if tb, _ := h.netNodes.DeviceTables(r.Id); tb == nil && r.Status == "up" && isNetworkGear(r.Type) && mine(r.System) {
+				list.Waiting = append(list.Waiting, r.Name)
+			}
+		}
+		slices.Sort(list.Waiting)
+	}
+	return e.JSON(http.StatusOK, list)
+}
+
+// onlyByMac leaves out what LLDP or CDP tells already: MAC addresses are only for the ports
+// and devices without. Network gear can be connected in several places, so there it goes by
+// the port and the pair.
+func onlyByMac(told, byMac []neighbourRow, gear func(id string) bool) []neighbourRow {
+	ports, pairs, seen := map[[2]string]bool{}, map[[2]string]bool{}, map[string]bool{}
+	for _, r := range told {
+		if r.Port != "" {
+			ports[[2]string{r.Device, r.Port}] = true
+		}
+		if r.PolledId != "" {
+			pairs[[2]string{r.Device, r.PolledId}], pairs[[2]string{r.PolledId, r.Device}] = true, true
+			seen[r.PolledId] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(byMac), func(r neighbourRow) bool {
+		return ports[[2]string{r.Device, r.Port}] || (r.RemPort != "" && ports[[2]string{r.PolledId, r.RemPort}]) ||
+			pairs[[2]string{r.Device, r.PolledId}] || (seen[r.PolledId] && !gear(r.PolledId))
+	})
 }
 
 // macNeighbours are the connections between polled devices that aren't known from LLDP or CDP,
@@ -152,13 +193,14 @@ type knownDevice struct {
 	Type   string `db:"type"`
 	Vendor string `db:"vendor"`
 	Model  string `db:"model"`
+	Status string `db:"status"`
 }
 
 // knownDevices are the polled devices, with what tells where they are connected.
 func (h *Hub) knownDevices() ([]knownDevice, []netnodes.Known, error) {
 	var rows []knownDevice
 	if err := h.DB().NewQuery(`SELECT d.id, d.system, d.name, d.host, COALESCE(n.base_mac, '') AS mac, COALESCE(n.devType, '') AS type,
-			COALESCE(n.vendor, '') AS vendor, COALESCE(n.model, '') AS model
+			COALESCE(n.vendor, '') AS vendor, COALESCE(n.model, '') AS model, COALESCE(n.status, '') AS status
 		FROM snmp_devices d JOIN snmp_nodes n ON n.device = d.id AND n.system = d.system`).All(&rows); err != nil {
 		return nil, nil, err
 	}

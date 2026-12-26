@@ -3,11 +3,14 @@ package hub
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"net"
 	"net/netip"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 // The network that announces an address, for the traceroute (fork addition), from Team
@@ -25,12 +28,16 @@ type asn struct {
 	Name   string `json:"name,omitempty"` // "SEACOM-AS, MU"
 	Prefix string `json:"prefix,omitempty"`
 	Icon   string `json:"icon,omitempty"` // file name of its logo
+	// Via is how it is known when the address isn't announced: "exchange", its port on an
+	// internet exchange, or "name", the domain it shares with others in the trace
+	Via string `json:"via,omitempty"`
 }
 
 type asnEntry struct {
 	asn   asn // no Number: not announced, or not known yet
 	until time.Time
 	busy  bool
+	asked time.Time // PeeringDB, which didn't have it
 }
 
 type asnCache struct {
@@ -38,6 +45,8 @@ type asnCache struct {
 	ips    map[string]*asnEntry
 	slots  chan struct{}
 	lookup func(ctx context.Context, name string) ([]string, error) // of TXT records
+	// exchange finds who has an address on an internet exchange
+	exchange func(ctx context.Context, a netip.Addr) (string, error)
 }
 
 func newAsnCache() *asnCache {
@@ -89,11 +98,23 @@ func (c *asnCache) get(ips []string) map[string]asn {
 func (c *asnCache) find(a netip.Addr, e *asnEntry) {
 	c.slots <- struct{}{}
 	defer func() { <-c.slots }()
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	var found asn
-	if txt, err := c.lookup(ctx, originName(a)); err == nil {
+	txt, err := c.lookup(ctx, originName(a))
+	if err == nil {
 		found = parseOrigin(txt)
+	}
+	c.mu.Lock()
+	asked := e.asked
+	c.mu.Unlock()
+	var none *net.DNSError
+	if found.Number == "" && (err == nil || (errors.As(err, &none) && none.IsNotFound)) && c.exchange != nil && time.Since(asked) > asnKeep {
+		if n, err := c.exchange(ctx, a); err == nil && n != "" {
+			found = asn{Number: n, Via: "exchange"}
+		} else if err == nil {
+			asked = time.Now()
+		}
 	}
 	if found.Number != "" {
 		if txt, err := c.lookup(ctx, "AS"+found.Number+".asn.cymru.com"); err == nil && len(txt) > 0 {
@@ -106,7 +127,7 @@ func (c *asnCache) find(a netip.Addr, e *asnEntry) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	e.busy, e.until = false, time.Now().Add(asnRetry)
+	e.busy, e.until, e.asked = false, time.Now().Add(asnRetry), asked
 	if found.Number != "" {
 		e.asn, e.until = found, time.Now().Add(asnKeep)
 	}
@@ -145,4 +166,36 @@ func parseOrigin(txt []string) (found asn) {
 		found = asn{Number: numbers[0], Prefix: p.String()}
 	}
 	return found
+}
+
+// byName gives the addresses that nobody announces, such as those between the routers of a
+// network, the network of the others in the trace with the same domain. names is by address.
+func byName(found map[string]asn, names map[string]string) {
+	domain := func(ip string) string {
+		d, err := publicsuffix.EffectiveTLDPlusOne(strings.ToLower(strings.TrimSuffix(names[ip], ".")))
+		if err != nil {
+			return ""
+		}
+		return d
+	}
+	of := map[string]asn{}
+	mixed := map[string]bool{}
+	for ip, a := range found {
+		d := domain(ip)
+		if d == "" {
+			continue
+		}
+		if x, ok := of[d]; ok && x.Number != a.Number {
+			mixed[d] = true
+		}
+		of[d] = a
+	}
+	for ip := range names {
+		if _, ok := publicIP(ip); !ok || found[ip].Number != "" {
+			continue
+		}
+		if d := domain(ip); of[d].Number != "" && !mixed[d] {
+			found[ip] = asn{Number: of[d].Number, Name: of[d].Name, Via: "name"}
+		}
+	}
 }

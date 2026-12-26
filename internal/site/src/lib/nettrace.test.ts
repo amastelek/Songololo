@@ -65,8 +65,16 @@ test("wires straight to the targets", () => {
 	const traces = [report("7", true, "1", "2", "7"), report("8", true, "1", "3", "4", "5", "6", "8"), report("9", false, "1", "9a")].map((r) => addReport(undefined, r))
 	const g = traceGraph(traces)
 	const rails = traceRails(g, traces)
-	expect(rails.map((r) => r.trace).sort()).toEqual([0, 1])
-	for (const r of rails) expect(g.nodes.find((n) => n.key === r.to)?.ip).toBe(traces[r.trace].ip)
-	expect(new Set(rails.map((r) => `${r.top}|${r.row}`)).size).toBe(2)
-	expect(traceRails(traceGraph([traces[2]]), [traces[2]])).toEqual([])
+	expect(rails.map((r) => r.trace).sort()).toEqual([0, 1, 2])
+	for (const r of rails.filter((r) => r.trace < 2)) expect(g.nodes.find((n) => n.key === r.to)?.ip).toBe(traces[r.trace].ip)
+	expect(new Set(rails.map((r) => `${r.top}|${r.row}`)).size).toBe(3)
+	// also to a target that doesn't answer, but not when nothing does
+	expect(rails.find((r) => r.trace === 2)?.to).toBe("end|2")
+	const silent = addReport(undefined, report("9", false, "", ""))
+	expect(traceRails(traceGraph([silent]), [silent])).toEqual([])
+})
+
+test("hops that part and meet again don't cover each other", () => {
+	const g = traceGraph([report("90", true, "1", "5a", "6", "90"), report("91", false, "1", "5b", "6b", "9b"), report("92", true, "1", "5b", "6", "92")].map((r) => addReport(undefined, r)))
+	for (const a of g.nodes) for (const b of g.nodes) if (a !== b && a.col === b.col) expect(Math.abs(a.y - b.y)).toBeGreaterThanOrEqual(0.9)
 })

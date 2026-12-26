@@ -194,13 +194,13 @@ export function traceGraph(traces: Trace[]) {
 			edges.push({ from, to: key, trace })
 		}
 	}
-	const taken = new Set<string>()
+	for (const n of nodes.values()) n.y = n.via.reduce((sum, v) => sum + lane[v.trace], 0) / n.via.length
+	// a hop between the lanes of its traces can be in the lane of another: then it goes to one of its own
 	for (const n of nodes.values()) {
-		n.y = n.via.reduce((sum, v) => sum + lane[v.trace], 0) / n.via.length
-		if (taken.has(`${n.col}|${n.y}`)) {
-			n.y = n.via.map((v) => lane[v.trace]).find((l) => !taken.has(`${n.col}|${l}`)) ?? n.y + 0.4
+		const beside = [...nodes.values()].filter((o) => o !== n && o.col === n.col)
+		if (n.via.length > 1 && beside.some((o) => Math.abs(o.y - n.y) < 0.9)) {
+			n.y = n.via.map((v) => lane[v.trace]).find((l) => beside.every((o) => Math.abs(o.y - l) >= 0.9)) ?? n.y
 		}
-		taken.add(`${n.col}|${n.y}`)
 	}
 	return { nodes: [...nodes.values()], edges, cols: Math.max(1, ...[...nodes.values()].map((n) => n.col)) + 1, lanes: traces.length }
 }
@@ -215,13 +215,19 @@ export interface Rail {
 	row: number
 	/** place beside the others where they leave the agent */
 	side: number
+	/** other hops are straight above or below the target */
+	around: boolean
 }
 
-/** for the traces that reach their target; each on the side where it crosses the least */
+/** for every trace with an answer, from the target or else from a hop before it; each on the side where it crosses the least */
 export function traceRails(graph: ReturnType<typeof traceGraph>, traces: Trace[]): Rail[] {
 	const ends = traces.flatMap((t, trace) => {
-		if (!t.reached) return []
-		const hop = shownHops(t).length - 1
+		const hops = shownHops(t)
+		if (!t.reached) {
+			const node = graph.nodes.find((n) => n.key === `end|${trace}`)
+			return node && hops.some((h) => h.recv) ? [{ trace, node }] : []
+		}
+		const hop = hops.length - 1
 		const node = graph.nodes.find((n) => n.via.some((v) => v.trace === trace && v.hop === hop))
 		return node && hop >= 0 ? [{ trace, node }] : []
 	})
@@ -234,13 +240,14 @@ export function traceRails(graph: ReturnType<typeof traceGraph>, traces: Trace[]
 				return n.col === node.col || (isEnd && n.col < node.col && n.col >= node.col - 2)
 			}).length
 		const top = cross(true) !== cross(false) ? cross(true) < cross(false) : node.y <= (graph.lanes - 1) / 2
-		return { trace, to: node.key, top, col: node.col }
+		const around = graph.nodes.some((n) => n !== node && n.col === node.col && (top ? n.y < node.y : n.y > node.y))
+		return { trace, to: node.key, top, col: node.col, around }
 	})
 	return [true, false].flatMap((top) =>
 		// the longest goes around the others
 		list
 			.filter((r) => r.top === top)
 			.sort((a, b) => b.col - a.col || a.trace - b.trace)
-			.map((r, row) => ({ trace: r.trace, to: r.to, top, row, side: row }))
+			.map((r, row) => ({ trace: r.trace, to: r.to, top, row, side: row, around: r.around }))
 	)
 }

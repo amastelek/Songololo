@@ -130,8 +130,10 @@ func (h *Hub) StartHub() error {
 		// Nodes app: MAC/ARP tables from the agents into network_nodes
 		h.loadFeatures() // feature switches (fork addition)
 		h.netNodes = netnodes.New(e.App)
+		h.netNodes.Keep(filepath.Join(h.DataDir(), "nodes-tables.json"))
 		h.asns = newAsnCache()
 		h.asnIcons = asnicons.New(filepath.Join(h.DataDir(), "asn-icons"))
+		h.asns.exchange = h.asnIcons.Exchange
 		h.shodan = shodan.New()
 		if u, ok := utils.GetEnv("SHODAN_URL"); ok { // a stand-in or proxy for both of its services
 			h.shodan.HostURL, h.shodan.VulnURL = u, u

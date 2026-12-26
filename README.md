@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.56.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.57.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -442,12 +442,13 @@ table, hop by hop, with a column per target.
   among them the AS number, name and prefix of a public address. For those the hub asks
   [Team Cymru](https://www.team-cymru.com/ip-asn-mapping) over DNS, once a day per address; private
   addresses are never sent. They show a few seconds after the first round.
-* A thin wire goes from the agent straight to each target that answers, with how long the whole way takes there and
+* A thin wire goes from the agent straight to each target (to one that doesn't answer, with the time to the last hop that does), with how long the whole way takes there and
   back.
 * The table has the logo and the AS number of the network of each public address. The hub looks a network up on
-  [PeeringDB](https://www.peeringdb.com) (only its number is sent) and takes its logo there, or else the icon of the
+  [PeeringDB](https://www.peeringdb.com) (its number is sent, and only for a public address that nobody announces the address itself, to see whether
+  it is a port on an internet exchange) and takes its logo there, or else the icon of the
   website it names; so for this the hub visits those websites. It keeps them for 60 days in `<data dir>/asn-icons`. A
-  network without one has its initials. Your own go in the vendor icons folder, as `as37100.png` or `seacom.png`.
+  network without one has a 🔍. Your own go in the vendor icons folder, as `as37100.png` or `seacom.png`.
 * When the target doesn't answer, the trace ends in a red cross behind the last router that did.
 * Read-only users can't start a trace.
 
@@ -993,6 +994,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.57.0 | **Neighbours**: LLDP and CDP go first, and MAC addresses only fill in where there is neither. The tables of switches are kept (`nodes-tables.json` in the data folder), so neighbours and wires are there at once after a restart of the hub. **Traceroute**: the network and logo of addresses that nobody announces, from PeeringDB (ports on internet exchanges) or the domain they share with others in the trace; 🔍 for a network without a logo; the wire to a target that does not answer has the time to the last hop that does; hops that part and meet again no longer cover each other. **Status pages**: recent incidents in a table below. |
 | 0.56.1 | `install-hub.sh` prints the commands that remove an old Beszel hub. Nothing else changed. |
 | 0.56.0 | **Traceroute**: a wire from the agent straight to each target with the total response time, and the logo and AS number of the network of each address in the table. **Ping** can be paused. Only the hub changed. |
 | 0.55.0 | **Neighbours** has a slider for SNMP devices that are known from the MAC tables of the switches: the connections that Buildings already had. More neighbours are marked as polled. In **Settings > Outage notices** the switch for SNMP devices goes first. Only the hub changed. |

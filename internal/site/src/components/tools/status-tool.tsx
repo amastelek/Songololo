@@ -229,7 +229,7 @@ function PageView({ result, remove }: { result: Result; remove?: () => void }) {
 				</p>
 			)}
 			{page && list && (
-				<div className="grid gap-x-8 gap-y-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
+				<div className="grid gap-y-6">
 					<div className="min-w-0">
 						<div className="mb-1 flex items-center gap-3 text-xs text-muted-foreground">
 							<span className="w-32 sm:w-44 shrink-0" />
@@ -253,28 +253,52 @@ function PageView({ result, remove }: { result: Result; remove?: () => void }) {
 						))}
 					</div>
 					<div className="min-w-0">
-						<div className="mb-1 text-xs text-muted-foreground">
+						<div className="mb-2 text-sm font-medium">
 							<Trans>Recent incidents</Trans>
 						</div>
-						{!page.incidents.length && (
+						{page.incidents.length ? (
+							<div className="overflow-x-auto rounded-md border">
+								<table className="w-full text-sm">
+									<thead>
+										<tr className="border-b text-start text-muted-foreground [&>th]:whitespace-nowrap [&>th]:px-3 [&>th]:py-1.5 [&>th]:text-start [&>th]:font-medium">
+											<th>
+												<Trans>Name</Trans>
+											</th>
+											<th>
+												<Trans>Incident</Trans>
+											</th>
+											<th>
+												<Trans>Started</Trans>
+											</th>
+											<th>
+												<Trans>Resolved after</Trans>
+											</th>
+										</tr>
+									</thead>
+									<tbody>
+										{page.incidents.map((i, k) => {
+											const level = levelOf(i.kind)
+											const open = !/^resolved/i.test(i.result)
+											return (
+												<tr key={k} className={cn("border-b transition-opacity last:border-0 [&>td]:whitespace-nowrap [&>td]:px-3 [&>td]:py-1", over && over !== i.name && "opacity-25")}>
+													<td>
+														<span className={cn("me-2.5 inline-block size-2 rounded-full align-middle", DOT[level], open && "animate-pulse")} />
+														<span className="font-medium">{i.name}</span>
+													</td>
+													<td className={TEXT[level]}>{i.kind}</td>
+													<td className="text-muted-foreground tabular-nums">{i.at}</td>
+													<td className={cn("tabular-nums", open && TEXT[level])}>{i.result.replace(/^resolved after /i, "")}</td>
+												</tr>
+											)
+										})}
+									</tbody>
+								</table>
+							</div>
+						) : (
 							<p className="text-sm text-muted-foreground">
 								<Trans>None</Trans>
 							</p>
 						)}
-						<div className="max-h-[36rem] overflow-y-auto">
-							{page.incidents.map((i, k) => {
-								const level = levelOf(i.kind)
-								const over_ = !/^resolved/i.test(i.result)
-								return (
-									<div key={k} className={cn("flex items-baseline gap-2.5 py-1 text-sm transition-opacity", over && over !== i.name && "opacity-25")} title={`${i.kind}: ${i.name}, ${i.at}`}>
-										<span className={cn("size-2 shrink-0 self-center rounded-full", DOT[level], over_ && "animate-pulse")} />
-										<span className="min-w-0 flex-1 truncate font-medium">{i.name}</span>
-										<span className={cn("tabular-nums", over_ && TEXT[level])}>{i.result.replace(/^resolved after /i, "")}</span>
-										<span className="w-24 shrink-0 text-end text-muted-foreground tabular-nums">{i.at.slice(5, 16)}</span>
-									</div>
-								)
-							})}
-						</div>
 					</div>
 				</div>
 			)}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/netip"
 	"os"
@@ -64,13 +65,13 @@ func (h *Hub) traceRoute(e *core.RequestEvent) error {
 	if err != nil {
 		return agentError(e, err)
 	}
-	var ips []string
+	names := map[string]string{}
 	for _, hop := range res.Hops {
 		for _, host := range hop.Hosts {
-			ips = append(ips, host.IP)
+			names[host.IP] = host.Name
 		}
 	}
-	return e.JSON(http.StatusOK, map[string]any{"result": res, "known": h.knownHosts(e.Auth, body.System, res), "asn": h.networks(ips)})
+	return e.JSON(http.StatusOK, map[string]any{"result": res, "known": h.knownHosts(e.Auth, body.System, res), "asn": h.networks(names)})
 }
 
 // pingRoute handles POST /api/beszel/tools/ping: start, state or stop.
@@ -315,9 +316,10 @@ func (h *Hub) statusPagesRoute(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, map[string]any{"pages": out, "canEdit": e.Auth.GetString("role") == "admin"})
 }
 
-// networks are those that announce the addresses, with their logos.
-func (h *Hub) networks(ips []string) map[string]asn {
-	out := h.asns.get(ips)
+// networks are those of the addresses, with their logos. names has the name of each address.
+func (h *Hub) networks(names map[string]string) map[string]asn {
+	out := h.asns.get(slices.Collect(maps.Keys(names)))
+	byName(out, names)
 	for ip, a := range out {
 		a.Icon = h.asnIcons.Get(a.Number)
 		out[ip] = a

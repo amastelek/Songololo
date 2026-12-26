@@ -9,7 +9,7 @@ import { $router, Link } from "@/components/router"
 import { FooterRepoLink } from "@/components/footer-repo-link"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
-import { VendorIcon, useVendorIcons, vendorSlug } from "@/components/nodes/vendor-icon"
+import { useVendorIcons, vendorSlug } from "@/components/nodes/vendor-icon"
 import { BgpTool } from "@/components/tools/bgp-tool"
 import { PerfTool } from "@/components/tools/perf-tool"
 import { PingTool } from "@/components/tools/ping-tool"
@@ -112,6 +112,8 @@ interface Asn {
 	prefix?: string
 	/** file of its logo on the hub */
 	icon?: string
+	/** how it is known when nobody announces the address */
+	via?: "exchange" | "name"
 }
 interface Run {
 	target: string
@@ -432,7 +434,10 @@ function Picture({ runs, agent, known, live }: { runs: Run[]; agent: string; kno
 						const y = r.top ? (r.row + 0.5) * RAIL : height - (r.row + 0.5) * RAIL
 						const x = a.x - (r.side - 0.5) * 5
 						const turn = (from: number) => (y < from ? 10 : -10)
-						const d = `M${x},${a.y} V${y + turn(a.y)} Q${x},${y} ${x + 10},${y} H${b.x - 10} Q${b.x},${y} ${b.x},${y + turn(b.y)} V${b.y}`
+						// between the columns when there are other hops above or below the target
+						const down = r.around ? b.x - col / 2 : b.x
+						const end = r.around ? `V${b.y - turn(b.y)} Q${down},${b.y} ${down + 10},${b.y} H${b.x}` : `V${b.y}`
+						const d = `M${x},${a.y} V${y + turn(a.y)} Q${x},${y} ${x + 10},${y} H${down - 10} Q${down},${y} ${down},${y + turn(b.y)} ${end}`
 						return (
 							<g key={r.trace} fill="none" stroke={COLORS[index[r.trace]]} strokeLinecap="round">
 								<path d={d} strokeWidth={1.5} opacity={0.4} />
@@ -463,15 +468,26 @@ function Picture({ runs, agent, known, live }: { runs: Run[]; agent: string; kno
 					const color = COLORS[index[r.trace]]
 					const t_ = traces[r.trace]
 					const hops = shownHops(t_)
-					const last = hops[hops.length - 1]
+					const last = [...hops].reverse().find((h) => h.recv) ?? hops[hops.length - 1]
+					const [name, avg, best, worst] = [t_.target, formatMs(last.avg), formatMs(last.best), formatMs(last.worst)]
 					return (
 						<div
 							key={r.trace}
 							className="absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border bg-card px-2 text-xs leading-5 tabular-nums cursor-default"
 							style={{ left: (a + b) / 2, top: r.top ? (r.row + 0.5) * RAIL : height - (r.row + 0.5) * RAIL, borderColor: color }}
-							title={t`The whole way to ${t_.target} and back: ${formatMs(last.avg)} ms on average, ${formatMs(last.best)} to ${formatMs(last.worst)}`}
+							title={
+								t_.reached
+									? t`The whole way to ${name} and back: ${avg} ms on average, ${best} to ${worst}`
+									: t`${name} doesn't answer. Up to hop ${last.ttl}, the last that does, and back: ${avg} ms on average, ${best} to ${worst}`
+							}
 						>
-							<span className="font-semibold">{formatMs(last.avg)} ms</span>
+							<span className="font-semibold">{avg} ms</span>
+							{!t_.reached && (
+								<span>
+									{" "}
+									<Trans>to hop {last.ttl}</Trans>
+								</span>
+							)}
 							{traces.length > 1 && <span className="text-muted-foreground"> {t_.target.length > 24 ? `${t_.target.slice(0, 23)}…` : t_.target}</span>}
 						</div>
 					)
@@ -601,7 +617,7 @@ function Hosts({ hop, known }: { hop: Hop; known: Record<string, Known> }) {
 							{[k?.name, x.ip].filter(Boolean).join(" · ")}
 							{x.name && <span className="font-normal text-muted-foreground"> · {x.name}</span>}
 						</div>
-						{net && <div className="text-xs">{[`AS${net.asn}`, net.name, net.prefix].filter(Boolean).join(" · ")}</div>}
+						{net && <div className="text-xs">{[`AS${net.asn}`, net.name, net.prefix, net.via === "exchange" ? t`a port on an internet exchange` : net.via && t`going by its name`].filter(Boolean).join(" · ")}</div>}
 						{k && <div className="text-xs text-muted-foreground">{t`Known from ${systems[k.system]?.name ?? ""}`}</div>}
 					</div>
 				)
@@ -740,7 +756,7 @@ function MatrixCell({ hops, i, known, color }: { hops: Hop[]; i: number; known: 
 /** "SEACOM-AS, MU" is "SEACOM" */
 const netName = (net: Asn) => (net.name ?? "").replace(/,\s*[A-Z]{2}$/, "").split(/\s+-\s+|\s/)[0].replace(/[-_](AS|ASN|NET|AP)(\d*)$/i, "") || `AS${net.asn}`
 
-/** the logo of a network: your own from the vendor-icons folder, the one the hub found, or its initials */
+/** the logo of a network: your own from the vendor-icons folder, the one the hub found, or a magnifying glass */
 function NetIcon({ net }: { net: Asn }) {
 	const icons = useVendorIcons()
 	const [broken, setBroken] = useState("")
@@ -755,7 +771,7 @@ function NetIcon({ net }: { net: Asn }) {
 					<img src={pb.buildURL(src)} alt="" className="max-h-full max-w-full object-contain" onError={() => setBroken(src)} loading="lazy" />
 				</span>
 			) : (
-				<VendorIcon vendor={name} icons={{}} />
+				<span className="text-base leading-none">🔍</span>
 			)}
 		</span>
 	)
