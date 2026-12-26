@@ -315,7 +315,7 @@ export default function Navbar() {
 						</Link>
 					</TooltipTrigger>
 					<TooltipContent>
-						<Trans>Neighbours (LLDP / CDP)</Trans>
+						<Trans>Neighbours</Trans>
 					</TooltipContent>
 				</Tooltip>
 				<Tooltip>

@@ -230,7 +230,7 @@ export default memo(function CommandPalette({ open, setOpen }: { open: boolean; 
 						>
 							<WaypointsIcon className="me-2 size-4" />
 							<span>
-								<Trans>Neighbours (LLDP / CDP)</Trans>
+								<Trans>Neighbours</Trans>
 							</span>
 							<CommandShortcut>
 								<Trans>Page</Trans>

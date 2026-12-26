@@ -7,7 +7,9 @@ import { FooterRepoLink } from "@/components/footer-repo-link"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { pb } from "@/lib/api"
+import { Switch } from "@/components/ui/switch"
 import { $allSystemsById } from "@/lib/stores"
+import { useBrowserStorage } from "@/lib/utils"
 
 /** Every LLDP/CDP neighbour: from polled SNMP devices, and agent hosts via lldpd (fork addition) */
 
@@ -26,12 +28,34 @@ interface NeighbourRow {
 	addr?: string
 	desc?: string
 	polledId?: string
+	/** of proto mac: something that isn't polled can be in between */
+	near?: boolean
+}
+
+function Slide({ on, set, label, count, title }: { on: boolean; set: (on: boolean) => void; label: string; count: number; title: string }) {
+	return (
+		<label className="inline-flex cursor-pointer select-none items-center gap-2" title={title}>
+			<Switch
+				checked={on}
+				onCheckedChange={set}
+				aria-label={label}
+				className="h-4 w-7 data-[state=checked]:bg-sky-600 [&>span]:size-3 [&>span]:data-[state=checked]:translate-x-3 [&>span]:data-[state=checked]:rtl:-translate-x-3"
+			/>
+			<span className={on ? "" : "opacity-50"}>
+				{label} <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+			</span>
+		</label>
+	)
 }
 
 const Page = memo(() => {
 	const { t } = useLingui()
 	const systems = useStore($allSystemsById)
-	const [rows, setRows] = useState<NeighbourRow[] | null>(null)
+	const [all, setRows] = useState<NeighbourRow[] | null>(null)
+	// connections known from the MAC tables of switches, for this browser
+	const [byMac, setByMac] = useBrowserStorage("neighbours-by-mac", true)
+	const rows = useMemo(() => all && all.filter((r) => byMac || r.proto !== "mac"), [all, byMac])
+	const macCount = useMemo(() => all?.filter((r) => r.proto === "mac").length ?? 0, [all])
 	const [filter, setFilter] = useState("")
 
 	useEffect(() => {
@@ -67,12 +91,12 @@ const Page = memo(() => {
 				<CardHeader className="p-0 mb-4 flex flex-row flex-wrap items-start justify-between gap-3">
 					<div>
 						<CardTitle className="mb-2 flex items-center gap-3">
-							<Trans>Neighbours (LLDP / CDP)</Trans>
+							<Trans>Neighbours</Trans>
 							<FeatureSwitch name="lldp" />
 						</CardTitle>
 						<CardDescription>
 							<Trans>
-								What every polled device and agent host sees on its ports over LLDP and CDP. Agent hosts report theirs
+								What every polled device and agent host sees on its ports over LLDP and CDP, and polled devices found by their MAC address. Agent hosts report theirs
 								through lldpd, which the agent installer sets up. Refreshed every 10 minutes.
 							</Trans>
 						</CardDescription>
@@ -83,6 +107,15 @@ const Page = memo(() => {
 								</Trans>
 							</p>
 						)}
+						<div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+							<Slide
+								on={byMac}
+								set={setByMac}
+								label={t`SNMP MAC neighbours`}
+								count={macCount}
+								title={t`Polled devices found by their MAC address on the port of a switch, as they aren't known from LLDP or CDP. The wires on the Buildings page have them too.`}
+							/>
+						</div>
 					</div>
 					<Input
 						className="w-full sm:w-64"
@@ -139,7 +172,7 @@ const Page = memo(() => {
 							</thead>
 							<tbody>
 								{shown.map((r, i) => (
-									<tr key={i} className="border-b last:border-0 align-top [&>td]:px-3 [&>td]:py-2">
+									<tr key={i} className="border-b last:border-0 align-top [&>td]:px-3 [&>td]:py-1.5">
 										<td className="whitespace-nowrap">
 											<div className="font-medium">{r.name}</div>
 											{r.host && (
@@ -151,7 +184,7 @@ const Page = memo(() => {
 										<td className="font-mono text-xs whitespace-nowrap">{r.port}</td>
 										<td>
 											<div className="flex items-center gap-2 whitespace-nowrap">
-												<span className="font-medium">{r.neighbour || r.mac || "—"}</span>
+												<span className="font-medium">{r.neighbour || r.mac || t`Unknown`}</span>
 												{r.polledId && (
 													<span className="rounded bg-muted px-1.5 py-0.5 text-[0.7rem] text-muted-foreground">
 														<Trans>polled</Trans>
@@ -169,7 +202,14 @@ const Page = memo(() => {
 												{r.desc}
 											</div>
 										</td>
-										<td className="text-xs uppercase text-muted-foreground">{r.proto}</td>
+										<td className="text-xs text-muted-foreground whitespace-nowrap">
+											<span className="uppercase">{r.proto}</span>
+											{r.near && (
+												<div title={t`More is on this port, so something that isn't polled can be in between.`}>
+													<Trans>maybe indirect</Trans>
+												</div>
+											)}
+										</td>
 										<td className="text-muted-foreground whitespace-nowrap">{systems[r.system]?.name ?? ""}</td>
 									</tr>
 								))}
@@ -184,7 +224,7 @@ const Page = memo(() => {
 })
 
 export default memo(() => (
-	<FeatureGate name="lldp" title={<Trans>Neighbours (LLDP / CDP)</Trans>}>
+	<FeatureGate name="lldp" title={<Trans>Neighbours</Trans>}>
 		<Page />
 	</FeatureGate>
 ))

@@ -4,6 +4,7 @@ package hub
 // polled SNMP devices report, and the agent hosts' own (from lldpd).
 
 import (
+	"cmp"
 	"encoding/json"
 	"ganigeorgiev.com/pocketbase/dbx"
 	"github.com/henrygd/beszel/internal/entities/snmp"
@@ -32,6 +33,8 @@ type neighbourRow struct {
 	Addr      string `json:"addr,omitempty"`
 	Desc      string `json:"desc,omitempty"`
 	PolledId  string `json:"polledId,omitempty"` // the neighbour, when it is a polled device
+	// Near is of proto mac: something that isn't polled can be in between
+	Near bool `json:"near,omitempty"`
 }
 
 // GET /api/beszel/neighbours
@@ -65,13 +68,59 @@ func (h *Hub) listNeighbours(e *core.RequestEvent) error {
 			out = append(out, r)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
+	rows, known, err := h.knownDevices()
+	if err != nil {
+		return err
+	}
+	byMac := h.macNeighbours(mine, rows, known)
+	// a neighbour can be polled under another name than the one it gives
+	byHost := map[string]string{}
+	for _, r := range rows {
+		byHost[strings.TrimSpace(r.Host)] = r.Id
+	}
+	for i := range out {
+		if id := byHost[out[i].Addr]; out[i].PolledId == "" && id != out[i].Device {
+			out[i].PolledId = id
+		}
+	}
+	out = append(out, byMac...)
+	sort.SliceStable(out, func(i, j int) bool {
 		if a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name); a != b {
 			return a < b
 		}
 		return out[i].Port < out[j].Port
 	})
 	return e.JSON(http.StatusOK, out)
+}
+
+// macNeighbours are the connections between polled devices that aren't known from LLDP or CDP,
+// but from the MAC addresses on the ports of switches: the same ones as on the Buildings page.
+func (h *Hub) macNeighbours(mine func(system string) bool, rows []knownDevice, known []netnodes.Known) []neighbourRow {
+	type end struct {
+		knownDevice
+		mac string
+	}
+	byId := make(map[string]end, len(rows))
+	for i, r := range rows {
+		byId[r.Id] = end{r, cmp.Or(known[i].Mac, known[i].ArpMac)}
+	}
+	var out []neighbourRow
+	for _, w := range h.netNodes.Wires(known) {
+		if w.How != "mac" {
+			continue
+		}
+		a, b := byId[w.A], byId[w.B]
+		if !mine(a.System) || !mine(b.System) {
+			continue
+		}
+		// from the side of the switch, which has the port
+		if (w.APort == "" && w.BPort != "") || ((w.APort != "") == (w.BPort != "") && !isNetworkGear(a.Type) && isNetworkGear(b.Type)) {
+			a, b, w.APort, w.BPort = b, a, w.BPort, w.APort
+		}
+		out = append(out, neighbourRow{System: a.System, Device: a.Id, Name: a.Name, Host: a.Host, Port: w.APort, Proto: "mac",
+			Neighbour: b.Name, Mac: b.mac, RemPort: w.BPort, Addr: b.Host, Desc: strings.TrimSpace(b.Vendor + " " + b.Model), PolledId: b.Id, Near: w.Near})
+	}
+	return out
 }
 
 // ownSystems reports whether a system may be seen by the user.
@@ -101,12 +150,15 @@ type knownDevice struct {
 	Host   string `db:"host"`
 	Mac    string `db:"mac"`
 	Type   string `db:"type"`
+	Vendor string `db:"vendor"`
+	Model  string `db:"model"`
 }
 
 // knownDevices are the polled devices, with what tells where they are connected.
 func (h *Hub) knownDevices() ([]knownDevice, []netnodes.Known, error) {
 	var rows []knownDevice
-	if err := h.DB().NewQuery(`SELECT d.id, d.system, d.name, d.host, COALESCE(n.base_mac, '') AS mac, COALESCE(n.devType, '') AS type
+	if err := h.DB().NewQuery(`SELECT d.id, d.system, d.name, d.host, COALESCE(n.base_mac, '') AS mac, COALESCE(n.devType, '') AS type,
+			COALESCE(n.vendor, '') AS vendor, COALESCE(n.model, '') AS model
 		FROM snmp_devices d JOIN snmp_nodes n ON n.device = d.id AND n.system = d.system`).All(&rows); err != nil {
 		return nil, nil, err
 	}
