@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.49.8** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.50.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -472,6 +472,22 @@ with it: they let in the ICMP replies of routers. trippy is the work of its auth
 Apache License 2.0. iperf3 is by ESnet, under a BSD license; the Linux programs are built from its
 source, the Windows one is by [userdocs](https://github.com/userdocs/iperf3-static).
 
+**Subnets** is a subnet calculator. The arithmetic is done in the browser, for IPv4 and IPv6.
+
+* Type an address with a prefix or a mask (`10.10.1.40/22`, `10.10.1.40 255.255.252.0`, a wildcard
+  mask, `10.20/16`), a range (`10.0.0.10-50`) or a list of networks. A range or a list gives the fewest
+  networks that make it up, and the smallest one that holds them all.
+* The slider, - and +, the up and down arrow keys, or a click on a bit change the prefix. A double
+  click on a bit of an IPv4 address turns it. Click a result to copy it.
+* **Seen by the hub** draws the addresses of an IPv4 network of /16 or smaller: blue is polled over
+  SNMP, green was in an ARP table that the hub collected. Hover for the name, vendor, MAC address and
+  when it was last seen. An address that was never seen can still be in use, for instance by a host
+  that is behind a router the hub doesn't poll. Users only see addresses from their own systems.
+* **Plan** splits the network evenly, by hand (split and join in the table), or by hosts: *Cameras 200,
+  Office 120, WAN link 2* places the largest first and shows what is left. Parts take a name, and
+  *Known* counts the addresses the hub has seen in each. Copy it, or save it as CSV. Plans stay in
+  this browser, one per network, the last 30.
+
 ### Several agents
 
 An SNMP device is polled by one agent. If more than one system has it in its list, the system
@@ -912,6 +928,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.50.0 | **Subnets** in Network tools: a subnet calculator for IPv4 and IPv6 that also shows which addresses of a network the hub knows, and plans a network by splitting it or by numbers of hosts. The songololo also moves when Windows or the browser asks for less motion. Only the hub changed. |
 | 0.49.8 | The songololo takes real steps, waves its antennae and now and then arches its back. Only the hub changed. |
 | 0.49.7 | The installers say at the end that an old **Beszel hub or agent** is still there, running or set to start with the computer, and how to switch it off. `install-hub.sh` doesn't install when its port is in use. The agent's `-r` stops Beszel's update timer too. |
 | 0.49.6 | A **songololo** crawls along the line of a network tool while it runs. Only the hub changed. |

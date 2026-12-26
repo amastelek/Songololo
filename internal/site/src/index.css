@@ -265,7 +265,8 @@
 }
 
 /* the songololo of Network tools: to the end of its line, round, and back, with a stop halfway
-   to arch its back. The crawl and the arch have to take equally long. */
+   to arch its back. The crawl and the arch have to take equally long. It also moves when less motion
+   is asked for (Windows without animation effects, or over RDP): it shows that a tool is running. */
 .songololo-path {
 	container-type: inline-size;
 }
@@ -361,13 +362,6 @@
 		transform: rotate(24deg);
 	}
 }
-@media (prefers-reduced-motion: reduce) {
-	.songololo,
-	.songololo * {
-		animation: none;
-	}
-}
-
 /* a ping that has just come in */
 @keyframes trace-new {
 	from {

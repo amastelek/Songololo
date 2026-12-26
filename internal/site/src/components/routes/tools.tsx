@@ -11,6 +11,7 @@ import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
 import { AgentSelect, useAgent } from "@/components/tools/agent-select"
 import { PerfTool } from "@/components/tools/perf-tool"
 import { PingTool } from "@/components/tools/ping-tool"
+import { SubnetTool } from "@/components/tools/subnet-tool"
 import { Songololo } from "@/components/tools/songololo"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -57,6 +58,9 @@ export default memo(function Tools() {
 					<TabsTrigger value="perf">
 						<Trans>Performance</Trans>
 					</TabsTrigger>
+					<TabsTrigger value="subnet">
+						<Trans>Subnets</Trans>
+					</TabsTrigger>
 				</TabsList>
 				<TabsContent value="trace" forceMount className="mt-0 data-[state=inactive]:hidden">
 					<TraceTool />
@@ -66,6 +70,9 @@ export default memo(function Tools() {
 				</TabsContent>
 				<TabsContent value="perf" forceMount className="mt-0 data-[state=inactive]:hidden">
 					<PerfTool />
+				</TabsContent>
+				<TabsContent value="subnet" className="mt-0 min-w-0">
+					<SubnetTool />
 				</TabsContent>
 			</Tabs>
 			<FooterRepoLink />
