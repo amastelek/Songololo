@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.49.3** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.49.4** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -431,13 +431,13 @@ table, hop by hop, with a column per target.
 **Ping** pings one target every second from an agent, until **Stop**, 1000 pings, or two and a half
 minutes after the page is closed or out of reach (closing the page normally stops it at once). Each
 answer is a dot; hover for its time. The first five are grey and set the average. After that an
-answer at or below the average is green, up to 4% above it a lighter green, up to 8% amber, and
+answer at or below the average is green, up to 4% above it a lighter green, up to 16% amber, and
 slower than that red, darker the slower. Both levels come down by 1% for every full 100 ms of
-average: 3% and 7% from 100 ms, 2% and 6% from 200 ms, to no less than 1% and 2%. Admins change all
+average: 3% and 15% from 100 ms, 2% and 14% from 200 ms, to no less than 1% and 2%. Admins change all
 three in **Settings > Network tools**. A bomb is a ping without an answer within two seconds. If
 none of the first five is answered, the next five set the average. *Max* is the 95th percentile:
 95 of 100 answers were that fast or faster. The time is measured on the agent. On a LAN, where an
-answer takes a fraction of a millisecond, 8% is very little and many dots can be red.
+answer takes a fraction of a millisecond, 16% is very little and many dots can be red.
 
 **Performance** measures the throughput between your browser and an agent, down and then up. For the
 time of the test the agent runs an [iperf3](https://github.com/esnet/iperf) 3.22.2 server, which only
@@ -466,7 +466,7 @@ client of its own, and the agent joins each of its WebSockets to a TCP connectio
   computer. For such links use iperf3 itself at both ends.
 
 The agent installer puts trippy and iperf3 next to the agent. An agent that was updated with **Update agent**
-gets it from the hub on its first trace. On Linux it needs `CAP_NET_RAW`, which the installer gives
+gets it from the hub on its first trace, and again when the hub has another build. On Linux it needs `CAP_NET_RAW`, which the installer gives
 the agent. On Windows it needs the *Songololo traceroute* rules in the firewall, which are added
 with it: they let in the ICMP replies of routers. trippy is the work of its authors, under the
 Apache License 2.0. iperf3 is by ESnet, under a BSD license; the Linux programs are built from its
@@ -912,6 +912,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.49.4 | **Traceroute on Windows** works without Microsoft's Visual C++ runtime ("exit status 0xc0000135"): the trippy for Windows is another build of the same version, and agents replace the copy they got from the hub when the hub has a different one. **Ping**: red begins at 16% above the average unless set otherwise. Update the agents too. |
 | 0.49.3 | The RAG INFRA line also says which **SNMP devices** went down, came back or restarted (a switch in **Settings > Outage notices**). **Performance** keeps its results: a table of all earlier tests, with the address they were made from; the two gauges are side by side. The measuring runs off the page's own thread. Only the hub changed. |
 | 0.49.2 | Hover over the status of an SNMP device to see how long ago it was polled; the hovers of the RAG INFRA line and the Buildings page say it too. The Nodes ticker repeats what happened in the last 15 minutes between the older events, as a full round takes minutes. **Outage notices**: those of the last 24 hours show after a restart, not just of today; the settings list what is in the feed; items that share an address are no longer taken for one. Only the hub changed. |
 | 0.49.1 | **Radio** in the background: Hot 102.7FM or Radio 702 (**Settings > Radio**, off by default). The hub no longer crashes when it is stopped while it reads the outage feed. Only the hub changed. |

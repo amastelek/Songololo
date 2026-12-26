@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/henrygd/beszel/internal/entities/agentupdate"
@@ -136,6 +137,41 @@ func FetchTool(ctx context.Context, baseURL, name, sum string) (string, error) {
 	}
 	to := filepath.Join(dir, name)
 	return to, os.Rename(tmp.Name(), to)
+}
+
+// checked remembers the sums of files, so that a tool isn't read at every use.
+var checked sync.Map // path|size|time -> sha256
+
+// Outdated says whether a tool that this package put next to the agent isn't the one the hub has.
+// One that was installed otherwise is left alone.
+func Outdated(path, sum string) bool {
+	exe, err := executable()
+	if err != nil || sum == "" {
+		return false
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
+	st, err := os.Stat(path)
+	if err != nil || filepath.Dir(path) != filepath.Dir(exe) {
+		return false
+	}
+	key := fmt.Sprintf("%s|%d|%d", path, st.Size(), st.ModTime().UnixNano())
+	have, ok := checked.Load(key)
+	if !ok {
+		f, err := os.Open(path)
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return false
+		}
+		have = hex.EncodeToString(h.Sum(nil))
+		checked.Store(key, have)
+	}
+	return !strings.EqualFold(have.(string), strings.TrimSpace(sum))
 }
 
 // download writes url to w and checks its sha256. The sum came over the authenticated

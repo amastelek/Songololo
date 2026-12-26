@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"runtime"
 	"strconv"
@@ -34,11 +35,18 @@ func Find() string { return utils.FindTool("trip", "/usr/local/bin/trip", "/usr/
 func get(ctx context.Context, req nettrace.Request) (string, error) {
 	getMu.Lock()
 	defer getMu.Unlock()
+	plat := runtime.GOOS + "/" + runtime.GOARCH
 	if bin := Find(); bin != "" {
+		if selfupdate.Outdated(bin, req.Sums[plat]) {
+			if newer, err := selfupdate.FetchTool(ctx, req.BaseURL, "trip", req.Sums[plat]); err == nil {
+				return newer, nil
+			} else {
+				slog.Warn("The hub's trippy couldn't be fetched, the old one is used", "err", err)
+			}
+		}
 		return bin, nil
 	}
 	const install = "run the agent's install command on this host once more"
-	plat := runtime.GOOS + "/" + runtime.GOARCH
 	if req.Sums[plat] == "" {
 		return "", fmt.Errorf("trippy isn't installed on this agent and the hub has none for %s", plat)
 	}
@@ -102,6 +110,9 @@ func explain(output string, err error) error {
 			return errors.New("trippy may not send raw packets here: " + line)
 		}
 		return errors.New(line)
+	}
+	if strings.Contains(err.Error(), "0xc0000135") {
+		return errors.New("trippy doesn't start: a library of Windows is missing; update the hub and this agent for a build that doesn't need it")
 	}
 	return fmt.Errorf("trippy: %w", err)
 }

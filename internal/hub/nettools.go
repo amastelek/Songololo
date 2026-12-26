@@ -267,7 +267,7 @@ func (h *Hub) toolSettingsRoute(e *core.RequestEvent) error {
 		st.Targets = []string{}
 	}
 	if st.Ping == nil {
-		st.Ping = &pingLevels{Amber: 4, Red: 8, Drop: 1}
+		st.Ping = &pingLevels{Amber: 4, Red: 16, Drop: 1}
 	}
 	return e.JSON(http.StatusOK, map[string]any{"targets": st.Targets, "ping": st.Ping, "canEdit": canEdit})
 }

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/henrygd/beszel/internal/entities/agentupdate"
+	"github.com/stretchr/testify/require"
 )
 
 // a stand-in agent binary: a script that prints its version
@@ -117,4 +118,23 @@ func TestApplyRefuses(t *testing.T) {
 			t.Fatalf("err %v", err)
 		}
 	})
+}
+
+func TestOutdated(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	old := executable
+	defer func() { executable = old }()
+	executable = func() (string, error) { return filepath.Join(dir, "agent"), nil }
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "agent"), nil, 0o755))
+	sum := func(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
+	own, distro := filepath.Join(dir, "trip"), filepath.Join(other, "trip")
+	require.NoError(t, os.WriteFile(own, []byte("old"), 0o755))
+	require.NoError(t, os.WriteFile(distro, []byte("old"), 0o755))
+	require.False(t, Outdated(own, sum("old")))
+	require.True(t, Outdated(own, sum("new one")))
+	require.False(t, Outdated(own, ""), "the hub has none")
+	require.False(t, Outdated(distro, sum("new one")), "not ours")
+	require.False(t, Outdated(filepath.Join(dir, "none"), sum("x")))
+	require.NoError(t, os.WriteFile(own, []byte("new one"), 0o755))
+	require.False(t, Outdated(own, sum("new one")))
 }

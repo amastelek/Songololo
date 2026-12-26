@@ -9,7 +9,7 @@ export interface PingLevels {
 	red: number
 	drop: number
 }
-export const DEFAULT_LEVELS: PingLevels = { amber: 4, red: 8, drop: 1 }
+export const DEFAULT_LEVELS: PingLevels = { amber: 4, red: 16, drop: 1 }
 /** they don't drop below this, or any answer slower than the average would be red */
 const LEAST = { amber: 1, red: 2 }
 
