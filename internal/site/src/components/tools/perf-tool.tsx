@@ -226,7 +226,7 @@ function PerfView({ run, seconds }: { run: Run; seconds: number }) {
 	const max = niceMax(Math.max(...run.down.points.map((p) => p.mbps ?? 0), ...run.up.points.map((p) => p.mbps ?? 0), 0))
 	return (
 		<div className="grid gap-4">
-			<div className="text-sm text-muted-foreground min-h-5 flex items-center gap-2">
+			<div className="text-sm text-muted-foreground min-h-9 flex items-center gap-2">
 				{run.busy === "start" && <LoaderCircleIcon className="size-4 animate-spin" />}
 				{run.direct === undefined ? (
 					run.busy ? (

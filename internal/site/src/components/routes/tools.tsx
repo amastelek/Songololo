@@ -349,7 +349,7 @@ function TargetLine({ run, color, live }: { run: Run; color: string; live: boole
 					</div>
 				)}
 			</div>
-			{live && trace && !away && <Songololo color={color} className="mt-2" />}
+			{live && trace && !away && <Songololo color={color} />}
 		</div>
 	)
 }

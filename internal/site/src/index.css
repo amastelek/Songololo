@@ -264,41 +264,58 @@
 	}
 }
 
-/* the songololo of Network tools: to the end of its line, round, and back */
+/* the songololo of Network tools: to the end of its line, round, and back, with a stop halfway
+   to arch its back. The crawl and the arch have to take equally long. */
 .songololo-path {
 	container-type: inline-size;
 }
 .songololo {
-	animation: songololo-crawl 18s linear infinite;
+	display: block;
+	animation: songololo-crawl 20s linear infinite;
+}
+.songololo-arch {
+	animation: songololo-arch 20s ease-in-out infinite;
 }
 .songololo-body {
-	animation: songololo-wave 0.8s ease-in-out infinite;
+	animation: songololo-wave 0.9s ease-in-out infinite;
 }
 .songololo-leg,
 .songololo-feeler {
 	fill: none;
 	stroke: currentColor;
-	stroke-width: 1.3;
+	stroke-width: 1.6;
 	stroke-linecap: round;
 }
 .songololo-leg {
-	animation: songololo-step 0.4s ease-in-out infinite alternate;
+	animation: songololo-step 0.45s ease-in-out infinite alternate;
 }
 .songololo-leg-other {
 	animation-direction: alternate-reverse;
 }
 .songololo-feeler {
-	animation: songololo-feel 0.7s ease-in-out infinite alternate;
+	animation: songololo-feel 0.55s ease-in-out infinite alternate;
+}
+.songololo-feeler-other {
+	animation-duration: 0.8s;
+	animation-direction: alternate-reverse;
 }
 @keyframes songololo-crawl {
 	0% {
 		transform: translateX(0) scaleX(1);
+	}
+	20%,
+	29% {
+		transform: translateX(calc((100cqw - 100%) * 0.45)) scaleX(1);
 	}
 	48% {
 		transform: translateX(calc(100cqw - 100%)) scaleX(1);
 	}
 	50% {
 		transform: translateX(calc(100cqw - 100%)) scaleX(-1);
+	}
+	70%,
+	79% {
+		transform: translateX(calc((100cqw - 100%) * 0.55)) scaleX(-1);
 	}
 	98% {
 		transform: translateX(0) scaleX(-1);
@@ -307,25 +324,41 @@
 		transform: translateX(0) scaleX(1);
 	}
 }
+@keyframes songololo-arch {
+	0%,
+	20%,
+	29%,
+	70%,
+	79%,
+	100% {
+		transform: translate(0, 0);
+	}
+	23%,
+	26%,
+	73%,
+	76% {
+		transform: translate(var(--in), var(--up));
+	}
+}
 @keyframes songololo-wave {
 	50% {
-		transform: translateY(-1.6px);
+		transform: translateY(-1.8px);
 	}
 }
 @keyframes songololo-step {
 	from {
-		transform: rotate(-22deg);
+		transform: rotate(-34deg);
 	}
 	to {
-		transform: rotate(22deg);
+		transform: rotate(34deg);
 	}
 }
 @keyframes songololo-feel {
 	from {
-		transform: rotate(-10deg);
+		transform: rotate(-20deg);
 	}
 	to {
-		transform: rotate(12deg);
+		transform: rotate(24deg);
 	}
 }
 @media (prefers-reduced-motion: reduce) {

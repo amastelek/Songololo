@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.49.7** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.49.8** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -912,6 +912,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.49.8 | The songololo takes real steps, waves its antennae and now and then arches its back. Only the hub changed. |
 | 0.49.7 | The installers say at the end that an old **Beszel hub or agent** is still there, running or set to start with the computer, and how to switch it off. `install-hub.sh` doesn't install when its port is in use. The agent's `-r` stops Beszel's update timer too. |
 | 0.49.6 | A **songololo** crawls along the line of a network tool while it runs. Only the hub changed. |
 | 0.49.5 | `install-hub.sh --replace-beszel` takes over a Beszel hub again: it stopped at the service of Beszel's own installer, with that hub switched off. It now works on a copy of the data, keeps the settings, and puts the old hub back when something fails. |
