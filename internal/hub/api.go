@@ -224,6 +224,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.GET("/device-status", h.deviceStatusRoute) // red/amber/green per SNMP device (fork addition)
 	apiAuth.GET("/iot-status", h.iotStatusRoute)       // the same for cameras (fork addition)
 	apiAuth.POST("/cve-info", h.cveInfoRoute)          // vulnerability report (fork addition)
+	apiAuth.GET("/public-findings", h.publicFindings)  // of Shodan, for the same report (fork addition)
 	apiAuth.GET("/hubinfo", h.hubInfoRoute)
 	apiAuth.GET("/speedtest", h.speedtestRoute)
 	apiAuth.POST("/tools/trace", h.traceRoute) // Network tools (fork addition)

@@ -11,6 +11,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel/internal/entities/publicip"
 	"github.com/henrygd/beszel/internal/hub/ripestat"
+	"github.com/henrygd/beszel/internal/hub/systems"
 )
 
 // BGP info of Network tools (fork addition): the network that announces an agent's public
@@ -76,6 +77,24 @@ func (h *Hub) earlierAddress(system string) []publicAddress {
 	return nil
 }
 
+// publicAddresses has the addresses that the internet sees a connected agent at, or why there are none.
+func (h *Hub) publicAddresses(id string, system *systems.System) ([]publicAddress, string) {
+	if have := h.publicIPs.get(id); have != nil {
+		return have, ""
+	}
+	problem := "This agent is too old to look up its public address; use Update agent in its menu"
+	if system.SupportsPublicIP() {
+		res, err := system.PublicIP()
+		if err != nil {
+			problem = err.Error()
+		} else if found := lookedUp(res, time.Now()); len(found) > 0 {
+			h.publicIPs.set(id, found)
+			return found, ""
+		}
+	}
+	return h.earlierAddress(id), problem
+}
+
 type bgpAddress struct {
 	publicAddress
 	ripestat.Origin
@@ -88,23 +107,9 @@ func (h *Hub) bgpInfo(e *core.RequestEvent) error {
 	if err != nil {
 		return err
 	}
-	addresses := h.publicIPs.get(id)
-	if addresses == nil {
-		problem := "This agent is too old to look up its public address; use Update agent in its menu"
-		if system.SupportsPublicIP() {
-			res, err := system.PublicIP()
-			if err != nil {
-				problem = err.Error()
-			} else if addresses = lookedUp(res, time.Now()); len(addresses) > 0 {
-				h.publicIPs.set(id, addresses)
-			}
-		}
-		if len(addresses) == 0 {
-			addresses = h.earlierAddress(id)
-		}
-		if len(addresses) == 0 {
-			return e.BadRequestError(problem, nil)
-		}
+	addresses, problem := h.publicAddresses(id, system)
+	if len(addresses) == 0 {
+		return e.BadRequestError(problem, nil)
 	}
 	// not the request's own context: what is read is kept for others
 	ctx, cancel := context.WithTimeout(context.Background(), bgpTimeout)

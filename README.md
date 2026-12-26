@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.53.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.54.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -352,7 +352,15 @@ answered before, and more than three at once are one event.
 **Vulnerability report.** The **Report** button on the Nodes page makes a PDF of the top five
 vulnerabilities per node with a short description and mitigation. The hub looks the CVE
 numbers up at `cveawg.mitre.org` (allow outbound HTTPS to it; `CVE_API_URL` sets a mirror) and
-keeps the answers for 60 days. Nothing about your network is sent.
+keeps the answers for 60 days.
+
+The report starts with what [Shodan](https://www.shodan.io) knows about the public addresses of your agents: open
+ports, with those that are better not reachable from the internet first, software, and the ten worst known
+vulnerabilities of each address, those that attackers are known to use on top. The hub asks
+`internetdb.shodan.io` and `cvedb.shodan.io`, without a key, when a report is made, and keeps the answers for 12
+hours. For this the public addresses of the agents, and CVE numbers, are sent to Shodan; nothing else about your
+network is. An agent finds its address like it does for **BGP info**. Shodan renews this data weekly, matches by
+version only, and its InternetDB is free for non-commercial use: a company may use it, but not in a product it sells.
 
 **Speed test** (off by default; the antenna-dial icon in the top bar) has each agent run an
 [Ookla speedtest CLI](https://www.speedtest.net/apps/cli) test once a day at a random time
@@ -973,6 +981,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.54.0 | The **vulnerability report** starts with what Shodan knows about the public addresses of the agents: open ports, software and the worst vulnerabilities. The RAG INFRA line moves at 80% of the speed of the Nodes ticker. The **SNMP devices** widget looks out for devices that aren't up (hover for their names), and has a songololo when all are. Only the hub changed. |
 | 0.53.1 | **SNMP Nodes**: the temperature is before the CPU, also in the PDF. Only the hub changed. |
 | 0.53.0 | **Status pages** in Network tools: public status pages of EishUp, with the uptime per day and the recent incidents, read every minute. Only the hub changed. |
 | 0.52.1 | **Radio**: Country Vibes. Only the hub changed. |

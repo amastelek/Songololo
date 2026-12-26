@@ -20,6 +20,7 @@ import (
 	"github.com/henrygd/beszel/internal/hub/netnodes"
 	"github.com/henrygd/beszel/internal/hub/nodeevents"
 	"github.com/henrygd/beszel/internal/hub/ripestat"
+	"github.com/henrygd/beszel/internal/hub/shodan"
 	"github.com/henrygd/beszel/internal/hub/statuspage"
 	"github.com/henrygd/beszel/internal/hub/systems"
 	"github.com/henrygd/beszel/internal/hub/utils"
@@ -61,6 +62,7 @@ type Hub struct {
 	publicIPs       publicCache
 	addresses       hostAddressCache  // of the agents, for the subnet calculator
 	statusPages     statuspage.Reader // for the Status tab of Network tools
+	shodan          *shodan.Client    // for the vulnerability report
 	iotStates       *iotState
 	speedtestOnce   sync.Once // internet speed tests (fork addition)
 	speedtestSched  *speedtestSched
@@ -126,6 +128,10 @@ func (h *Hub) StartHub() error {
 		h.loadFeatures() // feature switches (fork addition)
 		h.netNodes = netnodes.New(e.App)
 		h.asns = newAsnCache()
+		h.shodan = shodan.New()
+		if u, ok := utils.GetEnv("SHODAN_URL"); ok { // a stand-in or proxy for both of its services
+			h.shodan.HostURL, h.shodan.VulnURL = u, u
+		}
 		ripeURL, _ := utils.GetEnv("RIPESTAT_URL")
 		h.ripe = ripestat.New(ripeURL)
 		if u, ok := utils.GetEnv("PEERINGDB_URL"); ok {

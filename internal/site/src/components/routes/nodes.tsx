@@ -537,7 +537,7 @@ function VulnReportButton({ nodes, filter }: { nodes: NetworkNodeRecord[]; filte
 				</button>
 			</TooltipTrigger>
 			<TooltipContent>
-				<Trans>Download a PDF of the top vulnerabilities per node, with mitigations</Trans>
+				<Trans>Download a PDF: what the internet sees of the agents, and the top vulnerabilities per node, with mitigations</Trans>
 			</TooltipContent>
 		</Tooltip>
 	)

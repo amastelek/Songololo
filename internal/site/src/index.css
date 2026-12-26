@@ -358,6 +358,26 @@
 		transform: rotate(24deg);
 	}
 }
+/* the eyes beside the SNMP devices, when some aren't up */
+.look-around {
+	animation: look-around 4s ease-in-out infinite;
+}
+@keyframes look-around {
+	0%,
+	40%,
+	100% {
+		transform: translateX(0);
+	}
+	50%,
+	62% {
+		transform: translateX(-4px) rotate(-7deg);
+	}
+	74%,
+	86% {
+		transform: translateX(4px) rotate(7deg);
+	}
+}
+
 /* a ping that has just come in */
 @keyframes trace-new {
 	from {

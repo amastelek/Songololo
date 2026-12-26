@@ -25,7 +25,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { pb } from "@/lib/api"
 import { repeatFresh } from "@/lib/node-events"
 import { $features } from "@/lib/features"
-import { $sensorTickerSpeed } from "@/lib/ticker-speed"
+import { $sensorTickerSpeed, nodesSpeed } from "@/lib/ticker-speed"
 
 /**
  * Nodes ticker (fork addition): what happened to nodes in the last day. The hub records the
@@ -34,10 +34,6 @@ import { $sensorTickerSpeed } from "@/lib/ticker-speed"
  */
 
 const DAY = 24 * 3600_000
-/** relative to the sensor ticker above it */
-const SPEED = 0.8
-/** pixels per second when there is no sensor ticker to follow */
-const DEFAULT_SPEED = 90
 
 interface NodeEvent {
 	id: string
@@ -169,7 +165,7 @@ export function NodesTicker() {
 	if (!events || (on && !on.snmp && !on.nodes)) return null
 
 	const round = repeatFresh(events, now)
-	const speed = (sensorSpeed || DEFAULT_SPEED) * SPEED
+	const speed = nodesSpeed(sensorSpeed)
 	const items = (n: number) =>
 		Array.from({ length: size.repeat }, (_, r) =>
 			events.length === 0 ? (

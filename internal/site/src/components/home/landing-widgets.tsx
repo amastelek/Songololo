@@ -5,6 +5,8 @@ import { useStore } from "@nanostores/react"
 import { useEffect, useMemo, useState } from "react"
 import { VendorIcon, useVendorIcons } from "@/components/nodes/vendor-icon"
 import { DeviceTypeIcon } from "@/components/snmp-table/device-type"
+import { snmpStatusLabel } from "@/components/snmp-table/snmp-table-columns"
+import { Songololo } from "@/components/tools/songololo"
 import { Card } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pb } from "@/lib/api"
@@ -464,6 +466,7 @@ function SnmpWidget() {
 		return {
 			total: ns.length,
 			up: ns.filter((n) => n.status === "up").length,
+			notUp: ns.filter((n) => n.status !== "up").sort((a, b) => a.name.localeCompare(b.name)),
 			// every category there is, the biggest first
 			categories: [...count].sort((a, b) => b[1] - a[1]),
 		}
@@ -481,6 +484,25 @@ function SnmpWidget() {
 			<div className="flex items-center gap-x-6 gap-y-3 mb-2.5">
 				<InventoryStat value={c.total} label={<Trans>devices</Trans>} />
 				<InventoryStat value={c.up} label={<Trans>up</Trans>} className={c.up === c.total ? "text-green-600 dark:text-green-500" : "text-amber-600 dark:text-amber-400"} />
+				{c.notUp.length ? (
+					<Tooltip>
+						<TooltipTrigger asChild>
+							<span className="look-around cursor-default text-2xl leading-none" role="img" aria-label={t`Not up: ${c.notUp.map((n) => n.name).join(", ")}`}>
+								👀
+							</span>
+						</TooltipTrigger>
+						<TooltipContent>
+							{c.notUp.slice(0, 12).map((n, i) => (
+								<div key={`${n.name}-${i}`}>
+									{n.name} · {snmpStatusLabel(n.status)}
+								</div>
+							))}
+							{c.notUp.length > 12 && <Trans>and {c.notUp.length - 12} more</Trans>}
+						</TooltipContent>
+					</Tooltip>
+				) : (
+					<Songololo />
+				)}
 			</div>
 			<div className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t pt-2.5">
 				{/* the categories and icons of the status display below */}

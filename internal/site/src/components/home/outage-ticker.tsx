@@ -4,7 +4,7 @@ import { ArrowDownIcon, CircleCheckIcon, ExternalLinkIcon, MegaphoneIcon, Rotate
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pb } from "@/lib/api"
-import { $sensorTickerSpeed } from "@/lib/ticker-speed"
+import { $sensorTickerSpeed, infraSpeed } from "@/lib/ticker-speed"
 import { cn } from "@/lib/utils"
 
 /**
@@ -109,7 +109,7 @@ export function OutageTicker({ list }: { list: Outage[] }) {
 			<div
 				className="flex w-max whitespace-nowrap ticker-track"
 				style={{
-					animationDuration: size.width ? `${(size.width / ((sensorSpeed || 90) * 0.8)).toFixed(2)}s` : undefined,
+					animationDuration: size.width ? `${(size.width / infraSpeed(sensorSpeed)).toFixed(2)}s` : undefined,
 					// it also waits while the pointer is on the notice itself
 					animationPlayState: open ? "paused" : undefined,
 				}}
