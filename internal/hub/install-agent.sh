@@ -13,7 +13,7 @@
 #   -url URL       hub URL; the agent connects to it and downloads from it
 #   -p PORT        port (or unix socket path) the agent listens on as fallback (default 45876)
 #   -i             accept the hub's TLS certificate without checking it (self-signed)
-#   -r             stop and disable an existing beszel-agent service
+#   -r             stop and disable Beszel's own agent (its service, under any name)
 #   --no-net-admin don't give the agent CAP_NET_ADMIN (it then can't read SFP module data)
 #   --no-ethtool   don't install ethtool when it is missing
 #   --no-nmap      don't install nmap (Nodes-app scans) when it is missing
@@ -134,15 +134,46 @@ fi
 chmod 755 "$TMP/songololo-agent"
 "$TMP/songololo-agent" -v >/dev/null 2>&1 || die "the downloaded agent does not run on this machine"
 
-if systemctl list-unit-files beszel-agent.service >/dev/null 2>&1 &&
-	systemctl is-active --quiet beszel-agent 2>/dev/null; then
-	if [ "$REPLACE" -eq 1 ]; then
-		say "Stopping and disabling beszel-agent ..."
-		systemctl disable --now beszel-agent
-	else
-		say "Warning: beszel-agent is running here. Run again with -r to stop and disable it,"
-		say "         or two agents will report this machine."
-	fi
+# Beszel's own agent, whatever its service is called: running, or set to start with the computer
+beszel_agents() {
+	for dir in /etc/systemd/system /lib/systemd/system /usr/lib/systemd/system; do
+		grep -lE '^ExecStart=.*beszel-agent' "$dir"/*.service 2>/dev/null
+	done | sed 's|.*/||; s|\.service$||' | grep -vxE 'songololo-agent|.*-update' | sort -u | while read -r n; do
+		if systemctl is-active --quiet "$n" 2>/dev/null; then
+			echo "$n running"
+		elif systemctl is-enabled --quiet "$n" 2>/dev/null; then
+			echo "$n enabled"
+		fi
+	done
+}
+# at the end, where it is seen
+beszel_agent_note() {
+	beszel_agents | while read -r n state; do
+		say ""
+		if [ "$state" = running ]; then
+			say "WARNING: the old Beszel agent is still running (service $n), so two agents report this machine."
+		else
+			say "WARNING: the old Beszel agent is still installed (service $n), and starts with the computer."
+		fi
+		say "         Switch it off:  systemctl disable --now $n   (or run this script again with -r)"
+	done
+	for engine in docker podman; do
+		command -v $engine >/dev/null 2>&1 || continue
+		$engine ps --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -E 'beszel-agent[^ /]*$' | while read -r n _; do
+			say ""
+			say "WARNING: the old Beszel agent is still running in a container ($n), so two agents report this machine."
+			say "         Switch it off:  $engine stop $n && $engine update --restart=no $n"
+		done
+	done
+}
+
+if [ "$REPLACE" -eq 1 ]; then
+	beszel_agents | while read -r n _; do
+		say "Stopping and disabling $n ..."
+		# its daily update would start it again
+		[ ! -f "/etc/systemd/system/$n-update.timer" ] || systemctl disable --now "$n-update.timer" 2>/dev/null || true
+		systemctl disable --now "$n"
+	done
 fi
 
 systemctl stop songololo-agent 2>/dev/null || true
@@ -499,6 +530,7 @@ sleep 2
 if systemctl is-active --quiet songololo-agent; then
 	say "Songololo agent $("$BIN" -v 2>/dev/null | awk '{print $2}') is running and connecting to $HUB_URL"
 	say "Settings: $ENV_FILE   Logs: journalctl -u songololo-agent -f"
+	beszel_agent_note
 else
 	journalctl -u songololo-agent -n 20 --no-pager || true
 	die "the agent did not start"

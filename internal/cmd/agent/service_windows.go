@@ -329,10 +329,29 @@ func installService(p servicePaths, args []string) error {
 	}
 	fmt.Printf("Songololo agent %s is running and connecting to %s\n", beszel.Version, *hub)
 	fmt.Printf("Settings: %s\nLog:      %s\n", p.env, p.log)
+	noteUpstream(m)
 	return nil
 }
 
-// handleUpstream stops an upstream agent, or warns about it.
+// noteUpstream says that the upstream agent is still here, where it is seen: at the end.
+func noteUpstream(m *mgr.Mgr) {
+	s, err := m.OpenService(upstreamName)
+	if err != nil {
+		return
+	}
+	defer s.Close()
+	if c, err := s.Config(); err == nil && c.StartType == mgr.StartDisabled {
+		return
+	}
+	state := "is still installed"
+	if st, err := s.Query(); err == nil && st.State == svc.Running {
+		state = "is still running, so two agents report this computer"
+	}
+	fmt.Printf("\nWARNING: the old Beszel agent %s (service %s).\n", state, upstreamName)
+	fmt.Println("         Run the install command again with -Replace to switch it off.")
+}
+
+// handleUpstream stops an upstream agent when it is to be replaced.
 func handleUpstream(m *mgr.Mgr, replace bool) error {
 	s, err := m.OpenService(upstreamName)
 	if err != nil {
@@ -343,9 +362,7 @@ func handleUpstream(m *mgr.Mgr, replace bool) error {
 		return nil
 	}
 	if !replace {
-		fmt.Println("Warning: the beszel-agent service is installed here. Run again with -Replace to stop and")
-		fmt.Println("         disable it, or two agents will report this machine.")
-		return nil
+		return nil // noteUpstream says so at the end
 	}
 	fmt.Println("Stopping and disabling beszel-agent ...")
 	if err := stop(s); err != nil {

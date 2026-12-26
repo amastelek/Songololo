@@ -176,6 +176,33 @@ beszel_container() {
 	done
 }
 
+# says at the end of a run that there is still a Beszel hub, and what to do about it
+beszel_note() {
+	beszel_services | while read -r n; do
+		if systemctl is-active --quiet "$n" 2>/dev/null; then
+			state="is still running"
+		elif systemctl is-enabled --quiet "$n" 2>/dev/null; then
+			state="is still installed, and starts with the computer"
+		else
+			say "Note: the old Beszel hub (service $n) is still installed, but switched off."
+			continue
+		fi
+		say ""
+		say "WARNING: the old Beszel hub $state (service $n)."
+		if [ "$HAD_DATA" -eq 1 ] || [ "$UPDATE" -eq 1 ]; then
+			say "         If you no longer need it:  systemctl disable --now $n"
+		else
+			say "         To take over its systems, history and users, uninstall this empty hub, move"
+			say "         $DATA_DIR away, and run:  sh install-hub.sh --replace-beszel"
+			say "         If you no longer need it:  systemctl disable --now $n"
+		fi
+	done
+	[ -z "$CONTAINER" ] || { say ""; say "WARNING: the old Beszel hub is still running in a container ($CONTAINER)."; }
+}
+
+# something listens on the port
+port_taken() { grep -qiE "^ *[0-9]+: [0-9A-F]+:$(printf '%04X' "$1") [0-9A-F]+:0000 0A" /proc/net/tcp /proc/net/tcp6 2>/dev/null; }
+
 CONTAINER=$(beszel_container | head -n1)
 if [ -n "$CONTAINER" ]; then
 	say "Warning: a Beszel hub runs in a container here ($CONTAINER). This script doesn't take over containers."
@@ -268,9 +295,14 @@ if [ -x "$BIN" ]; then
 	OLD_VERSION=$("$BIN" --version 2>/dev/null | awk '{print $NF}') || true
 fi
 
-if [ "$UPDATE" -eq 0 ] && [ "$REPLACE_BESZEL" -eq 0 ] && [ -n "$(beszel_services | while read -r n; do systemctl is-active --quiet "$n" && echo "$n"; done)" ]; then
-	say "Warning: there is a Beszel hub on this computer. Run again with --replace-beszel to take over"
-	say "         its data and port, or pick another --http port."
+if [ "$UPDATE" -eq 0 ] && [ "$REPLACE_BESZEL" -eq 0 ]; then
+	OLD=$(beszel_services | head -n1)
+	[ -z "$OLD" ] || {
+		say "WARNING: there is a Beszel hub on this computer (service $OLD). It is left as it is."
+		say "         To take over its data, port and settings:  sh install-hub.sh --replace-beszel"
+	}
+	! port_taken "$PORT" || die "port $PORT is in use${OLD:+, probably by that Beszel hub}, so nothing was installed.
+  $([ -z "$OLD" ] && echo Pick || echo "Use --replace-beszel, or pick") another port: --http 0.0.0.0:$((PORT + 1))"
 fi
 
 if [ "$UPDATE" -eq 1 ]; then
@@ -464,6 +496,7 @@ if [ "$ok" -eq 1 ]; then
 		fi
 	fi
 	say "Settings: $ENV_FILE   Logs: journalctl -u $SERVICE -f"
+	[ "$REPLACE_BESZEL" -eq 1 ] || beszel_note
 	exit 0
 fi
 
