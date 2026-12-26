@@ -12,6 +12,7 @@ import { AgentSelect, useAgent } from "@/components/tools/agent-select"
 import { BgpTool } from "@/components/tools/bgp-tool"
 import { PerfTool } from "@/components/tools/perf-tool"
 import { PingTool } from "@/components/tools/ping-tool"
+import { StatusTool } from "@/components/tools/status-tool"
 import { SubnetTool } from "@/components/tools/subnet-tool"
 import { Songololo } from "@/components/tools/songololo"
 import { Button } from "@/components/ui/button"
@@ -66,6 +67,9 @@ export default memo(function Tools() {
 					<TabsTrigger value="bgp">
 						<Trans>BGP info</Trans>
 					</TabsTrigger>
+					<TabsTrigger value="status">
+						<Trans>Status pages</Trans>
+					</TabsTrigger>
 				</TabsList>
 				<TabsContent value="trace" forceMount className="mt-0 data-[state=inactive]:hidden">
 					<TraceTool />
@@ -82,6 +86,9 @@ export default memo(function Tools() {
 				{/* it asks RIPE as soon as it is there, so not before it is wanted */}
 				<TabsContent value="bgp" forceMount={bgp || undefined} className="mt-0 min-w-0 data-[state=inactive]:hidden">
 					<BgpTool />
+				</TabsContent>
+				<TabsContent value="status" className="mt-0 min-w-0">
+					<StatusTool />
 				</TabsContent>
 			</Tabs>
 			<FooterRepoLink />

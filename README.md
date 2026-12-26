@@ -1,6 +1,6 @@
 # Songololo
 
-**Version in this package: 0.52.1** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
+**Version in this package: 0.53.0** (hub and agent; run `songololo-hub --version`). See [Versions](#versions).
 
 Songololo is a fork of [Beszel](https://github.com/henrygd/beszel) (MIT licence). It turns the Beszel agent into an SNMP (and Modbus TCP) poller and the Beszel
 web UI into the replacement for the NeDi GUI. The SNMP devices an agent polls show up as
@@ -523,6 +523,16 @@ the RIPE NCC, whose route collectors hear from some hundreds of routers around t
 * Read-only users can't use it. RIPE asks those who use RIPEstat commercially, or for more than 1000
   requests a day, to contact them.
 
+**Status pages** shows public status pages of [EishUp](https://eishup.africa): the state, the last 90 days
+and the uptime of everything on them, and the recent incidents. What isn't operational comes first.
+
+* Admins add a page by its address (`https://eishup.africa/s/...`), up to six. They are kept on the hub, and all
+  users see them.
+* While someone looks, the hub reads a page once a minute, for all users together. So the hub needs to reach
+  eishup.africa over HTTPS. When a page can't be read, the last one stays, with its time.
+* EishUp has no API for this, so the hub reads the web page itself. When they change its form, this can stop
+  working until it is adapted.
+
 ### Several agents
 
 An SNMP device is polled by one agent. If more than one system has it in its list, the system
@@ -963,6 +973,7 @@ agent features to use by version), so updates go 0.22.0, 0.22.1...
 | Version | |
 | --- | --- |
 | 0.27.0 | SNMP discovery from the Nodes table (grows with each run); hosts that run SNMP but take none of the credentials (SNMPv3 engine discovery) are listed in the dialog and under the Nodes table |
+| 0.53.0 | **Status pages** in Network tools: public status pages of EishUp, with the uptime per day and the recent incidents, read every minute. Only the hub changed. |
 | 0.52.1 | **Radio**: Country Vibes. Only the hub changed. |
 | 0.52.0 | **BGP info** puts all prefixes with the address in them together, so that transit and peering both show, and draws the internet exchange where the peers are met (from PeeringDB). **SNMP Nodes** has an icon that downloads the table as a PDF. **Radio**: Lekker FM, and a station of your own by the address of its stream. Only the hub changed. |
 | 0.51.0 | **BGP info** in Network tools: which AS announces the public address of an agent, and a replay of how the routes to it changed in the past day, with data from RIPE. **Subnets** lists the networks that the agents are in, to click on, and shows the agents themselves. The lines of the traceroute also move when Windows or the browser asks for less motion. Update the hub first, then the agents. |

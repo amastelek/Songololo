@@ -231,6 +231,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.POST("/tools/perf", h.perfRoute)
 	apiAuth.GET("/tools/perf/results", h.listPerfResults)
 	apiAuth.GET("/tools/subnet", h.subnetHosts)
+	apiAuth.GET("/tools/status", h.statusPagesRoute)
 	apiAuth.GET("/tools/subnet/networks", h.subnetNetworks)
 	apiAuth.GET("/tools/bgp", h.bgpInfo).BindFunc(excludeReadOnlyRole)
 	apiAuth.GET("/tools/bgp/play", h.bgpPlay).BindFunc(excludeReadOnlyRole)

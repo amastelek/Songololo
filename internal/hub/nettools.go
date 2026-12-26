@@ -1,18 +1,22 @@
 package hub
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
+	"sync"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/internal/entities/netping"
 	"github.com/henrygd/beszel/internal/entities/nettrace"
+	"github.com/henrygd/beszel/internal/hub/statuspage"
 )
 
 // The Network tools app (fork addition). The first tool is a traceroute, run by an agent
@@ -198,6 +202,8 @@ const toolsKey = "network-tools"
 type toolSettings struct {
 	Targets []string    `json:"targets"` // what the traceroute starts with
 	Ping    *pingLevels `json:"ping,omitempty"`
+	// StatusPages are the addresses of the Status tab.
+	StatusPages []string `json:"statusPages"`
 }
 
 // pingLevels are the colours of the ping, in percent above the average.
@@ -233,6 +239,22 @@ func (h *Hub) toolSettingsRoute(e *core.RequestEvent) error {
 		if err := e.BindBody(&body); err != nil {
 			return e.BadRequestError("Invalid request", err)
 		}
+		if body.StatusPages != nil { // without the rest
+			if len(body.StatusPages) > maxStatusPages {
+				return e.BadRequestError(fmt.Sprintf("At most %d status pages", maxStatusPages), nil)
+			}
+			st.StatusPages = []string{}
+			for _, text := range body.StatusPages {
+				u, err := statuspage.CheckURL(text)
+				if err != nil {
+					return e.BadRequestError(err.Error(), nil)
+				}
+				if !slices.Contains(st.StatusPages, u) {
+					st.StatusPages = append(st.StatusPages, u)
+				}
+			}
+			body.Targets, body.Ping = st.Targets, nil
+		}
 		if len(body.Targets) > nettrace.MaxTargets {
 			return e.BadRequestError(fmt.Sprintf("At most %d targets", nettrace.MaxTargets), nil)
 		}
@@ -266,8 +288,27 @@ func (h *Hub) toolSettingsRoute(e *core.RequestEvent) error {
 	if st.Targets == nil {
 		st.Targets = []string{}
 	}
+	if st.StatusPages == nil {
+		st.StatusPages = []string{}
+	}
 	if st.Ping == nil {
 		st.Ping = &pingLevels{Amber: 4, Red: 16, Drop: 1}
 	}
-	return e.JSON(http.StatusOK, map[string]any{"targets": st.Targets, "ping": st.Ping, "canEdit": canEdit})
+	return e.JSON(http.StatusOK, map[string]any{"targets": st.Targets, "ping": st.Ping, "statusPages": st.StatusPages, "canEdit": canEdit})
+}
+
+const maxStatusPages = 6
+
+// statusPagesRoute handles GET /api/beszel/tools/status: the status pages of the settings.
+func (h *Hub) statusPagesRoute(e *core.RequestEvent) error {
+	var st toolSettings
+	h.setting(toolsKey, &st)
+	out := make([]statuspage.Result, len(st.StatusPages))
+	var wg sync.WaitGroup
+	for i, u := range st.StatusPages {
+		// not the request's own context: what is read is for others too
+		wg.Go(func() { out[i] = h.statusPages.Get(context.Background(), u) })
+	}
+	wg.Wait()
+	return e.JSON(http.StatusOK, map[string]any{"pages": out, "canEdit": e.Auth.GetString("role") == "admin"})
 }

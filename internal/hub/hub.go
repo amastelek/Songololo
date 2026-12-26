@@ -20,6 +20,7 @@ import (
 	"github.com/henrygd/beszel/internal/hub/netnodes"
 	"github.com/henrygd/beszel/internal/hub/nodeevents"
 	"github.com/henrygd/beszel/internal/hub/ripestat"
+	"github.com/henrygd/beszel/internal/hub/statuspage"
 	"github.com/henrygd/beszel/internal/hub/systems"
 	"github.com/henrygd/beszel/internal/hub/utils"
 	"github.com/henrygd/beszel/internal/records"
@@ -58,7 +59,8 @@ type Hub struct {
 	asns            *asnCache        // of the hops of traceroutes (fork addition)
 	ripe            *ripestat.Client // for BGP info (fork addition)
 	publicIPs       publicCache
-	addresses       hostAddressCache // of the agents, for the subnet calculator
+	addresses       hostAddressCache  // of the agents, for the subnet calculator
+	statusPages     statuspage.Reader // for the Status tab of Network tools
 	iotStates       *iotState
 	speedtestOnce   sync.Once // internet speed tests (fork addition)
 	speedtestSched  *speedtestSched
