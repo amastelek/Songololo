@@ -26,7 +26,8 @@
 #                        If Songololo doesn't start, it is put back.
 #   --beszel-data DIR    with --replace-beszel: the hub's data folder, when it isn't found
 #   --no-backup          skip the data backup before an update
-#   --no-firewall        don't open the ports in firewalld/ufw/SuSEfirewall2, or on an SD-WAN node
+#   --no-firewall        don't open the ports in firewalld/ufw/SuSEfirewall2, or on an SD-WAN node,
+#                        unless Songololo has opened it before
 #   --no-https           no HTTPS on port 4443 (Caddy); it stays off until --https
 #   --no-speedtest       don't download Ookla's speedtest for the Windows agents
 #   --uninstall          stop and remove the hub, keep data and backups
