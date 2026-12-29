@@ -523,8 +523,9 @@ for a in amd64 arm64; do
 	if [ -f "$FROM/bin/linux-$a/songololo-agent" ]; then
 		mkdir -p "$AGENT_DIR/linux-$a"
 		install -m 755 "$FROM/bin/linux-$a/songololo-agent" "$AGENT_DIR/linux-$a/songololo-agent"
+		rm -f "$AGENT_DIR/linux-$a/hadeda" # of 0.70.6
 		# trippy and iperf3 go along to the agents, for Network tools, songololo-vnc for remote access, and fastfetch for systems that don't package it
-		for t in trip iperf3 fastfetch songololo-vnc hadeda; do
+		for t in trip iperf3 fastfetch songololo-vnc; do
 			[ ! -f "$FROM/bin/linux-$a/$t" ] || install -m 755 "$FROM/bin/linux-$a/$t" "$AGENT_DIR/linux-$a/$t"
 		done
 	fi
