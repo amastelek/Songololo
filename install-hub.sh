@@ -538,7 +538,7 @@ if [ -f "$FROM/bin/windows-amd64/songololo-agent.exe" ]; then
 	# goes along to the Windows agents, for System information
 	[ ! -f "$FROM/bin/windows-amd64/fastfetch.exe" ] ||
 		install -m 644 "$FROM/bin/windows-amd64/fastfetch.exe" "$AGENT_DIR/windows-amd64/fastfetch.exe"
-	for t in trip.exe iperf3.exe cygwin1.dll songololo-vnc.exe songololo-tray.exe; do
+	for t in trip.exe iperf3.exe cygwin1.dll songololo-vnc.exe songololo-tray.exe songololo-extcap.exe; do
 		[ ! -f "$FROM/bin/windows-amd64/$t" ] || install -m 644 "$FROM/bin/windows-amd64/$t" "$AGENT_DIR/windows-amd64/$t"
 	done
 	# Ookla's speedtest isn't ours to pass on in the release: the hub gets it from Ookla, once.
